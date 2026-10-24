@@ -67,3 +67,30 @@ end-to-end validation.
 Final workspace `bun fmt`, `bun lint` (zero errors; advisory warnings remain),
 `bun typecheck` (11 tasks) and `git diff --check` passed. The combined RPC/session
 transport regression run passed 34 tests across five files with no skipped tests.
+
+## Backpressured relay writes
+
+A later cancellation review held a relay write's completion after encryption,
+then cancelled its HTTP request. `TunnelChannel.send` awaited the write directly,
+so cancellation could not settle until the network write did. The reproduction
+failed at the test runner deadline (one failed, six existing channel tests passed).
+That wait would also hold an HTTP pump during phone-session cleanup. This is a
+new mobile-path finding, not proof about historical Production stalls.
+
+The relay now retains ownership of the irreversible write and the ordered cipher
+gate; the request owns only its cancelable wait. Cancellation does not remove
+already-written bytes or release their flow credit early. A later callback still
+completes in order and the peer's ACK releases credit. A later write failure still
+destroys the cipher pair. The actual failing writer preserves its original error
+when channel shutdown cancels sibling waiters. An intermediate change relabeled
+that original error as cancellation; the existing regression caught it, and it
+was corrected without weakening the assertion.
+
+The previously failing cancellation case now passes, including an ordered
+subsequent cancellation frame and zero remaining flow credit after ACK. Additional
+tests prove session close while a real HTTP response pump's relay write is held,
+and fail-closed cipher destruction on a write failure arriving after cancellation.
+The combined channel/session/paired-connection/HTTP/WS/relay socket matrix passed
+**36 tests across six files**, none skipped. Final formatting, lint (zero errors),
+workspace typecheck (11 tasks), and diff check passed. Test cleanup releases the
+controlled write even on failure; no sleeps, polling or product timeout was added.
