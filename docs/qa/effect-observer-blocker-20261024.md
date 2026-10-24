@@ -127,3 +127,16 @@ contracts, CLI environment parsing) passed without a cache collision. Final
 `bun fmt`, `bun lint` (zero errors; existing advisory warnings remain) and
 `bun typecheck` (11 tasks) passed. The web fixture uses a standard Promise within
 its existing library target rather than raising that target for a test helper.
+
+## Actual released RPC client follow-up
+
+A real `RpcClient.make` client connected through the authenticated loopback WS
+route, received its result, but the size observer did not attribute the reply to
+its method. This additional reproduction failed before correction. Released
+`RpcMessage.RequestEncoded.id` and reply `requestId` are `string | number`; the
+observer had accepted only strings, and the client generated numbers. The
+observer now keys its map by the declared wire union, preserving numeric `1`
+and string `"1"` as distinct ids. No id conversion or compatibility fallback is
+involved. The new unit case and real-client case pass. The combined transport
+matrix (RPC measurement and lifecycle, paired connection, session owner and relay
+codec) passed **34 tests across five files**, with no skipped tests.
