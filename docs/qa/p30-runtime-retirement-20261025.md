@@ -154,6 +154,9 @@ reads/writes during that interval; readiness followed at 17:02:55Z. No timeout
 or forced restart was used for this work. This evidence does not establish
 that ordinary no-migration startup has the same cost.
 
-Computer Use after successful installation reported the Mac locked. Visual
-Strategy verification therefore remains open; backend readiness is not claimed
-as an end-to-end provider-turn check. The operator was asked to unlock the Mac.
+The initial visual check was blocked by the locked Mac. At 17:05 MDT, after
+reopening the unchanged installed app following the separately diagnosed popup
+crash, Computer Use showed Strategy's transcript, live Working/Thinking output,
+tool rows, Stop control, sidebar and Apps. Its backend reported healthy 0.14.6.
+This verifies the installed live-thread UI, not an induced failed-stop race in
+Production; the failure mechanism is established by the controlled tests above.
