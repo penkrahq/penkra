@@ -29,3 +29,33 @@ warnings); `bun typecheck` (11 tasks successful). This owner is source-only and
 not mounted in the desktop lifecycle yet. No Production installation, network
 deployment, native phone reconnect implementation or end-to-end pairing is
 claimed by these results.
+
+## Real transport binding
+
+`RemoteRelayConnection` binds that owner to the real `ws` transport and waits for
+session cleanup before replacement. HTTP 401/403 are authentication rejection;
+426, invalid configuration and structured protocol failures are protocol
+rejection. WebSocket protocol/data/policy/extension close codes also stop retries.
+Unknown callback defects escape through `finished`, not the network retry loop.
+Parent cancellation removes its listener and joins teardown.
+
+A real oversized-frame test exposed a classification defect in the uninstalled
+transport: `ws` rejected the frame before our decoder, but its error handler
+called it a connection failure. The new owner therefore scheduled a retry. The
+test failed with `waiting` instead of `rejected`. The socket now preserves the
+library's documented structured receiver-error codes as protocol failures; no
+message matching or prefix guessing. The same test passes. Existing oversized
+transport expectations were changed to assert the corrected exact category,
+not broadened to accept either category.
+
+Primary reference: [ws error codes](https://github.com/websockets/ws/blob/master/doc/ws.md#error-codes),
+also checked against the installed 8.21.0 receiver source.
+
+Combined real socket, connection-owner and controlled-clock suite: 28 passed,
+no skips. This includes real HTTP rejection, text/oversized frames, a held
+cleanup that prevents replacement, parent cancellation and an already-cancelled
+owner making no connection. It does not claim the complete desktop lifecycle
+or native transport is mounted.
+
+Real-binding verification also passed `bun fmt`, `bun lint` (0 errors; 869 existing
+advisory warnings) and `bun typecheck` (11 successful tasks).
