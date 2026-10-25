@@ -85,5 +85,23 @@ The four existing desktop host/activation/idle-close/opened-routing suites passe
 these were not assertion failures. Production was reopened unchanged while the
 combined package was prepared; Strategy's live UI was observed working.
 
-The combined local package and installed verification are recorded separately
-when complete; passing the source fixture does not mean it is installed.
+## Combined local Production installation
+
+The combined 0.14.6 build includes P31 mixed media and P32 hosted-page lifecycle
+changes (source `67351b7a6`). Build ran 17:17:14–17:22:09 MDT. Developer ID team
+`Q3DX82J2GK` and deep/strict signature verification passed.
+
+- DMG SHA-256: `3b91b48a67aad4d4fa735a1dfb4d644ec972b1520c0fd073ab02e8907e2f1d5e`.
+- Installed app.asar SHA-256: `d621132685be6a69cb60c1cc9b915f55e60b43480e328e529aea8bfd68b355f9`.
+- Canonical updater `20261025-172255-555880`: UPDATE OK, agent exit 0.
+- App/backend PIDs 88859/88869, fresh backend port 64112, started 23:25:17Z.
+- Independent post-agent check: both PIDs alive, installed hash matches, `/status`
+  reports version 0.14.6 and migration `ok`. No migration or restore occurred.
+- Fresh desktop run `5cc8d65ed3ff` loaded required Apps 0.2.10 for four spaces and
+  rendered a thread-home log. No fatal exception appeared in this run through
+  17:28 MDT. A second pre-update crash at 22:59:32Z had the identical old stack.
+
+Computer Use timed out obtaining the installed window; even its inventory call
+timed out and reset its kernel. Therefore post-install visual QA remains open.
+This limitation does not negate native before/after reproduction, nor does backend
+health prove the installed mixed-media layout. No public release was changed.
