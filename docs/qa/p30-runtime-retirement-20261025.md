@@ -108,3 +108,52 @@ harnesses now register that exact context; the production guard remains intact.
 The final manager run passed 145 tests with one existing opt-in skip, the service
 file passed 83, admission passed 13, and the four renderer files passed 23.
 Changed server/web type checks passed; final lint reported zero errors.
+
+## Local package transaction
+
+The Developer ID signed 0.14.6 candidate built from source `01036954e`, with
+required Apps 0.2.10 at the locked commit and digest. Its app.asar SHA-256 is
+`849be2c0e9cd9fee368bd2008ac49707815e2f4f669281a2881f4cf5a75039e9`.
+
+The first canonical updater (`20261025-104333-621629`) incorrectly treated its
+own migration-log parser error as a candidate failure. The actual logfmt event
+has a repeated `message` field containing JSON-quoted JSON. The candidate had
+successfully applied migration 214 and subsequently logged `Penkra running`.
+The attempted old-app rollback refused schema 214, correctly protecting data.
+The updater recovered the exact snapshot created by that candidate launch,
+preserved the failed database and bundle, and verified the restored database
+(598 threads, 798,294 items). Recovery finished with old app/backend
+58894/58903, port 54546 and `/status` migration `ok`, independently rechecked
+after the launch helper exited. The first updater then exited. This is not a
+successful installation of P30.
+
+The canonical updater instructions now explicitly require preflight against the
+real logfmt event, preserving repeated keys and decoding both quoting layers,
+persisting rollback identity before verification, and distinguishing observer
+failure from app failure.
+
+The second attempt (`20261025-105513-206287`) passed parser preflight but
+failed before candidate launch on unsupported system-Python `KQ_FILTER_USER`.
+It restored the old bundle, ran no migration, and verified old app/backend
+60463/60469 and healthy status after helper exit. The launcher contract now
+requires the actual monitor's HTTP wake path to be tested before shutdown,
+using a socketpair with `KQ_FILTER_READ` rather than unsupported user filters.
+
+The third canonical attempt (`20261025-105821-397927`) succeeded. It tested the
+actual parser and monitor, verified the closed Production database, installed
+the exact candidate archive, saved and verified this launch's v213-to-v214
+snapshot, and obtained healthy 0.14.6 status from port 58616. App/backend
+61934/61959 remained alive and readiness was independently checked after the
+launch helper and command session exited. The signed archive hash above was
+independently checked again against `/Applications/Penkra.app`.
+
+The slow startup after migration was measured rather than treated as failure:
+the SQLite setup runs `VACUUM` after newly applied migrations numbered >=201.
+The native sample at 17:02:05Z captured `StatementSync::Run` and database
+reads/writes during that interval; readiness followed at 17:02:55Z. No timeout
+or forced restart was used for this work. This evidence does not establish
+that ordinary no-migration startup has the same cost.
+
+Computer Use after successful installation reported the Mac locked. Visual
+Strategy verification therefore remains open; backend readiness is not claimed
+as an end-to-end provider-turn check. The operator was asked to unlock the Mac.
