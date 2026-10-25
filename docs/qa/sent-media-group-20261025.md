@@ -30,3 +30,26 @@ native steer at 15:24:32 MDT. The unlocked app rendered live Working/Thinking
 output in another chat. Navigation to Strategy was refused during concurrent
 user interaction; no repeated click or folder change was forced over that work.
 These observations do not prove a new failed-stop race occurred in Production.
+
+## Local package
+
+The local arm64 0.14.6 package built successfully from `92e8ce1e8` without a
+version bump, push or publication. It includes the locked required Apps 0.2.10
+digest `a541ff967066e9e57b7b829093f4b8798342fe9a34476ac8e750199838931c16`.
+The mounted candidate passed `codesign --verify --deep --strict`, with Developer
+ID team `Q3DX82J2GK` and Production bundle identifier `com.penkra.app`.
+
+- app.asar SHA-256: `c67fd5e47613215cf2e01b2f9ca14b0944145930954f0fd235ddcdc2124e050b`
+- DMG SHA-256: `6ba710b44cafb186d78cd3b6bc2f5d6276e8a8ee9a5a82486d3e9203972fddad`
+- Build start 15:29:55 MDT; artifact completion 15:38:57 MDT.
+
+The operator was asked whether to restart active chats or install later. No
+answer had arrived at package verification, so the running app was left alone.
+Only the signed DMG is retained in `.penkra/scratch/p31-local-production/`, with
+its required retention README; disposable browser captures were removed after
+preserving the inspected timeline image above. Installation remains separate
+from this source/package verification.
+
+A single health request timed out during packaging; a subsequent request returned
+healthy 0.14.6 status on the same runtime. Fresh logs also showed normal message
+admission. This does not establish the cause of the transient timeout.
