@@ -2,7 +2,7 @@
 
 Status: APPROVED by the operator on 2026-10-09. Proceed item by item without waiting. Stop and report only when (a) the evidence contradicts this plan, or (b) this plan does not say what to do. Never fill a gap by choosing yourself; a gap is a defect in this document, and the reviewer fixes the document.
 
-This file lists only open work plus the rules finished work must keep true (pruned 2026-10-11, operator). Finished steps and their commit lists are in git history (`git log --grep "Step "`) and in this file's history. One working tree, one implementer: all work happens in `penkra-worktrees/release-0143` on `main`, by the implementation thread. The reviewer thread edits only this file and `docs/`.
+This file lists only open work plus the rules finished work must keep true (pruned 2026-10-11 and 2026-10-14, operator). Finished steps and their commit lists are in git history (`git log --grep "Step "`) and in this file's history. One working tree, one implementer: all work happens in `penkra-worktrees/release-0143` on `main`, by the implementation thread. The reviewer thread edits only this file and `docs/`.
 
 ## 0. Rules
 
@@ -10,27 +10,1145 @@ This file lists only open work plus the rules finished work must keep true (prun
 2. **Tags:** local only: `archive/*` (preserving something being removed) and `v0.14.4` (when the operator asks). Never push or publish.
 3. **Production:** never write to `~/Penkra/.penkra/userdata/state.sqlite` or `/Applications/Penkra.app` by hand. Read it only with `file:<path>?mode=ro&immutable=1`. Rehearsal copies only per 3.0. Production is updated only through 5.A and only when the operator asks.
 4. **Clean cuts:** no legacy compatibility code, no flags that bring back an old path, no patches on the old design, no importers of old client-side state. Code the new design no longer calls is deleted in the same commit that orphaned it, with its tests.
-5. **No guessed numbers:** no fixed timeouts, retries, delays or polling in product code. Wait for the event that means "done". Allowed numbers, with their reason: `data` limit 64 KB and page size 50 (2.1), draft debounce 300 ms (2.6), query target 50 ms (2.8), log rotation 50 MB (2.9), `INLINE_TOOL_RESULT_BYTES` (2.13), retention schedule and 7/30 active days (2.20), Explorer read/preview/write limits as named constants (2.21), outbound network request deadlines as one named constant per caller in `OutboundHttpPolicy.deadlineMs` (decision 3b, operator 2026-10-11: `OAUTH_REFRESH_DEADLINE_MS` 15 s, `USAGE_FETCH_DEADLINE_MS` 10 s, `FAVICON_SOURCE_DEADLINE_MS` 5 s and the direct favicon source 3 s, `VOICE_TRANSCRIBE_DEADLINE_MS` 30 s, restoring the values removed in `342269f38`; the held search-surface deadlines in `findCoordinator.ts` and `pdfFindSurface.ts:48` likewise become named constants; a deadline fires a typed `timeout` error the caller shows, never a silent retry). Tests may use the runner's overall timeout; they may not sleep.
+5. **No guessed numbers:** no fixed timeouts, retries, delays or polling in product code. Wait for the event that means "done". Allowed numbers, with their reason: `data` limit 64 KB and page size 50 (2.1), draft debounce 300 ms (2.6), query target 50 ms (2.8), log rotation 50 MB (2.9), `INLINE_TOOL_RESULT_BYTES` (2.13), retention schedule and 7/30 active days (2.20), App tab idle close 24 h with a 5 min initial and 1 h sweep (P23), process-tree exit proof polling in `supervisedProcessTeardown` (P26 A4), the 1 s display tick of the live Working timer (P11 amended), Explorer read/preview/write limits as named constants (2.21), outbound network request deadlines as one named constant per caller in `OutboundHttpPolicy.deadlineMs` (decision 3b, operator 2026-10-11: `OAUTH_REFRESH_DEADLINE_MS` 15 s, `USAGE_FETCH_DEADLINE_MS` 10 s, `FAVICON_SOURCE_DEADLINE_MS` 5 s and the direct favicon source 3 s, `VOICE_TRANSCRIBE_DEADLINE_MS` 30 s, restoring the values removed in `342269f38`; the held search-surface deadlines in `findCoordinator.ts` and `pdfFindSurface.ts:48` likewise become named constants; a deadline fires a typed `timeout` error the caller shows, never a silent retry). Tests may use the runner's overall timeout; they may not sleep.
+   - **Relay-only reconnect exception (7.5.10):** `RELAY_RECONNECT_BASE_MS = 5000` and `RELAY_RECONNECT_MAX_MS = 30000`, full-jitter exponential backoff after confirmed transport failure. Standard WebSocket guidance spreads reconnects across Macs after a relay restart. No idle watchdog or polling.
+   - **Pairing consent deadline (7.2.6):** `PAIRING_REQUEST_TTL_MS = 120000`, the approved 120-second no-answer window; expiry is explicit, not inferred from connection age.
 6. **Commits:** titled `Step N (<part>): <what>`; each passes `bun typecheck` and `bun lint` (0 errors) and lists the commands run with results. Per commit run only the test files added or changed. Full server, web and browser suites and benchmarks run once, in step F below, before step 13. Never commit a failing or skipped test; never delete a test to go green. A test of a feature this plan deletes is deleted with it and named in the message.
 7. **Reporting:** after each commit, post the commit id, what changed, tests and results, and anything the plan does not cover. Continue with the next item that does not depend on an open question.
 8. **Cleaner over less work:** when two designs both satisfy this plan, choose the one with fewer tables, columns and code paths (operator, 2026-10-11).
 9. **Base:** `origin/main` = `v0.14.3` = `445bc9b8c`.
+10. **UI is planner-owned (operator, 2026-10-20).** The planner thread designs UI and UX directly in code: components, states, styling, copy, interactions. Plan items with UI name those components and their props. The implementer only wires data, RPCs, keybindings and persistence to them. It never designs, restyles or rewords UI; a wiring need the props don't cover goes back to the planner.
 
 ## 1. Open work, in order
 
+### P9. Stop storing provider reasoning: parity across providers (operator, 2026-10-18)
+
+**Symptom:** in Codex threads, reasoning headings ("**Tapping Chats**", "**Inspecting screenshot**") render as finished ✓ tool steps with literal asterisks.
+
+**Evidence (Production DB, installed build, Codex 0.163.0 protocol from `codex app-server generate-ts`, 2026-10-18):**
+- 3,091 Codex reasoning rows are stored as `kind='notice'` with `data` NULL (`source_id` `rs_…`, since 2026-10-14 01:00Z), plus 3 left as `unknown` from incomplete items. 82 older rows are `kind='reasoning'`.
+- Only Codex stores reasoning at all: Claude and OpenCode reasoning is not stored (D3).
+- **Codex has no `item/updated` notification.** Reasoning arrives as `item/reasoning/summaryPartAdded` (`{threadId, turnId, itemId, summaryIndex}`, no type), `summaryTextDelta` and `textDelta`.
+- **Mechanism:**
+  1. The adapter maps `summaryPartAdded` to a typeless `item.updated` (`CodexAdapter.ts:1183-1188`), and `unknown` updates are let through (`:826`).
+  2. The bridge maps `unknown` to `notice` (`providerEventBridge.ts:19-37`) and creates the row.
+  3. The completing reasoning item cannot change `kind` on conflict, and nulls `data`.
+- **Regression from `1a7231f8d`** (Step P0 (5), 2026-10-13), which stopped creating the reasoning row on `item/started`.
+
+**Decision (operator, 2026-10-18, rule 0.8): no provider's reasoning is stored or shown.** This supersedes D3's Codex part. The live "Thinking" placeholder (`MessagesTimeline.tsx:1220`, the `working` row) is unrelated and unchanged.
+
+**Fix:**
+- **Codex adapter:**
+  - `item/reasoning/summaryPartAdded`, `summaryTextDelta` and `textDelta` produce no runtime event, and reasoning `item/started`/`item/completed` produce none either.
+  - Delete the `unknown`-`item.updated` pass-through (`:826`): an unrecognized event produces nothing.
+  - Audit `item/commandExecution/terminalInteraction` (`:1184`), which uses the same typeless mapping.
+- **Bridge:** `itemKind` has no `reasoning` result. `reasoning` and `plan` items produce no rows. The `content.delta` reasoning stream kinds are ignored.
+- **Delete:**
+  - `providerReasoningSummary.ts` and `prepareReasoning`'s wiring in `ProviderService` (`makeManagedProviderServiceLive`)
+  - `readableReasoningDetail`
+  - `reasoning` from `ThreadItemKind`/contracts (`cleanCore.ts:62`), `appendThreadItemText`'s kind union, and the web's reasoning branches (`threadItemMappers.ts:67, 78-85, 98`; `agentActivity.logic.ts:41`)
+  - their tests
+- **Writer guard:** `kind` is fixed at creation. A conflicting `kind` on update is a logged defect and writes nothing (rule 2.1).
+- **Migration:**
+  - delete `kind='reasoning'` rows (expect 82)
+  - delete Codex `kind='notice'` rows with `source_id LIKE 'rs\_%' ESCAPE '\'` (expect about 3,094)
+  - log both counts
+- **New Codex item types** (`functionCallOutput`, `hookPrompt`, `sleep`, `subAgentActivity`) classify as `unknown` and are dropped. Report what each carries (generated schema) and whether any should display; do not map them blindly.
+- **Scenario walkthrough:**
+  - Codex turn: steps, narration and the final answer only; no reasoning rows ✅
+  - Claude/OpenCode: unchanged ✅
+  - live turn with no output yet: the "Thinking" placeholder is unchanged ✅
+  - existing Codex threads after migration: no ✓ heading rows ✅
+  - an unrecognized future Codex item: no row ✅
+- **Done when:**
+  - No `reasoning` rows and no Codex `rs_` notice rows exist after migration, and none after a new Codex turn.
+  - `git grep -nE "providerReasoningSummary|readableReasoningDetail|\"reasoning\"" -- apps/server/src/cleanCore apps/web/src ':!**/*.test.*'` is empty.
+
+### P10. `penkra threads list` fails: "Expected string, got null at latestTurn.requestedAt" (operator, 2026-10-18)
+
+**Cause:**
+- P4's migration (209) backfilled about 35,296 old turn rows with `data={"startedAt":null,"endedAt":null}`.
+- `threadShellFromRow` (`packages/shared/src/threadView.ts:49-58`) sets `requestedAt: row.latestTurn.startedAt`, but `OrchestrationLatestTurn.requestedAt` is required (`packages/contracts/src/orchestration.ts:422`).
+- Every thread whose latest turn is an old one fails to decode: the gateway list (`ThreadReads.ts:371`), shell reads (`:115, :134`), and the web's row-change and bootstrap paths (`__root.tsx:461, 505`).
+
+**Fix: every turn has real times, so no fallback and no nullable contract.** The operator approved backfilling on 2026-10-18; this supersedes decision 6's "old turns show no duration".
+- **Migration:** for each `turn` row with a null `startedAt`:
+  - `startedAt` = its turn's earliest item `created_at`
+  - `endedAt` = its turn's latest item `updated_at`
+  - `status` stays `done`
+  - Log the count (expect about 35,296).
+- **Invariant (rule 2.1):** every `turn` row has `startedAt`; `endedAt` is null only while `running`.
+- **New turns: a turn starts when Penkra first observes it (implementer question, 2026-10-19).**
+  - Today a marker created by an early provider item (`ensureTurnAnchor`, `threadStore.ts:109-118`) gets `startedAt: null` until `turn.started` arrives. If it never arrives, the null persists.
+  - **Rule:** whichever event creates the marker writes `startedAt` = that event's `at`: `ensureTurnAnchor` for an early item, `turn.started` otherwise. `startedAt` is never overwritten.
+  - A later `turn.started` (`providerStreamConsumer.ts:88-97`) sets `status='running'` and the thread state, and merges into `data` with `startedAt = COALESCE(existing startedAt, event.at)` instead of replacing `data` wholesale. It cannot be earlier than an item already observed, so there is no placeholder to correct.
+  - Done check: after any turn, `SELECT count(*) FROM thread_items WHERE kind='turn' AND json_extract(data,'$.startedAt') IS NULL` is 0.
+- `threadShellFromRow` keeps `requestedAt: startedAt` and now always decodes. Old turns show their (approximate) duration.
+- **Scenario walkthrough:**
+  - `penkra threads list` and sidebar updates with old-turn threads decode ✅
+  - an old turn's "Worked for" shows first-to-last item time ✅
+  - new turns: `startedAt` set by whichever event creates the marker; an item before `turn.started` keeps the earliest time ✅
+  - a turn whose `turn.started` never arrives: still has `startedAt` ✅
+- **Done when:** `penkra threads list` succeeds on Production data, and decoding every thread's shell on a Production copy reports 0 failures.
+
+### P11. Live-turn header counts up ("Working for …"), and the bar only above the final answer (operator, 2026-10-18; amended 2026-10-21)
+
+**Amended 2026-10-21 (operator):** the live header **counts up**: "Working for 1m 14s", from the turn's start, continuing after a resume. Only the divider under it stays removed. The 2026-10-18 note was misread. Restored in `Step P11 (amend)`. The phone matches.
+
+- **(c) No time while working.** The live header reads "Working", not "Working for 13m 50s" (`MessagesTimeline.tsx:1198-1210`).
+  - Delete `WorkingTimer` and the `nowIso`/`formatClockElapsed` use there, if nothing else reads them.
+  - "Worked for X" on settled turns is unchanged.
+- **(b) The bar sits only directly above a turn's final answer.**
+  - Today the live `working-header` row draws its own bar under "Working" (`:1211`), so a running turn always shows the bar between the header and its steps.
+  - Delete that bar. Settled turns keep `turn-divider` above the final answer (`:869`; placed in `MessagesTimeline.logic.ts:361`). A running turn shows no bar until it settles.
+- **(a) Resolved by P12:** a cut-off ends with a separator line; Play starts a new turn with its own "Working" (operator, 2026-10-18).
+- **Scenario walkthrough:**
+  - running turn: "Working", its steps, no bar ✅
+  - settled turn: "Worked for X", bar, final answer ✅
+  - turn with no steps: final answer, no toggle (`hasSteps`) ✅
+  - cut-off turn: its block, the P12 separator, then (after Play) the next turn's "Working" ✅
+
+### P12. A cut-off turn ends with a separator line, and Play starts a new turn (operator, 2026-10-18)
+
+**Evidence (Marketing, 2026-10-18 UTC):**
+- 22:40:58: the Codex process stopped mid-turn. Penkra wrote the notice "This turn was cut off because the provider stopped." (`providerStreamConsumer.ts:163-172`, `kind='notice'`, `data` NULL), which renders as a ✓ step.
+- 22:41:05: Play sent the hidden `PLAY_TURN_RECOVERY_PROMPT` (`origin: recovery`; only sent by Play, `wsRpc.ts:457`), which started a new turn with its own "Working" block.
+
+**Decision (operator, 2026-10-18):**
+- The cut-off is a transcript separator line, not a step.
+- Play starts a new turn with its own "Working". It really is a new provider run; no visual merging.
+
+**Fix:**
+- The cut-off writes a transcript event (the shared class defined in P13): turnless `notice`, `data={tone:'info', kind:'provider-stopped', summary:'<Provider> stopped before finishing', payload:{}}`, with no `anchor`, so it renders at its own position after the cut-off turn.
+- The web renders it with the existing transcript separator (`workLog.ts:38-42`, `TimelineWorkEntryRow.tsx:675-690`, `data-transcript-selection-event`), alongside the P13 lines. Add `provider-stopped` to the separator kinds.
+- Migration: existing `provider-cutoff:%` notices with NULL `data` get that `data` (log the count).
+- **Scenario walkthrough:**
+  - provider dies mid-turn: the turn's block, then the separator ✅
+  - Play: a new "Working" turn under the separator ✅
+  - Penkra restart cut-off (startup rule 2.3): same separator ✅
+  - the turn header counts up from the turn start while working (P11 amended) ✅
+
+### P13. Restore the "Connection changed / Model changed" transcript lines (operator, 2026-10-18; regression)
+
+**Evidence:** `docs/thread-selection-line-investigation.md` (2026-10-13).
+- The writer lived in the old `decider.ts` and was deleted with it in `1dc506c87` (Step 12 en).
+- The renderer still works.
+- Migration 176 skipped these kinds, and `projection_thread_activities` was dropped. **Past lines cannot be recovered; going forward only (operator, 2026-10-18).**
+
+**Fix:**
+- At turn admission, `commitThreadTurnSelection` (`cleanCore/threadTurnSelection.ts:24-32`, called from `ProviderThreadSwitchCoordinator.ts:230-244`) compares the new selection with the thread's current one.
+- In the same transaction it writes one `notice` per change, immediately before the turn's user row is delivered:
+  - `data.kind='connection-changed'`, summary `Connection changed to <account label>`
+  - `data.kind='model-changed'`, summary `Model changed to <model label>`
+  - Use the same labels the 0.14.3 decider used (`v0.14.3` `decider.ts:1633, 1667`).
+- No line for the first turn of a thread, or when nothing changed.
+- **Transcript events: one shared row class, stored in true order, anchored for display (operator, 2026-10-19).**
+  - **Rows:**
+    - A transcript event is a **turnless** `notice` (`turn_id` NULL, so it is always an outline row under P4 and never folded into "Worked for").
+    - Shape: `data = {tone:'info', kind:<event kind>, summary, payload:{}, anchor?: {messageId}}`. The anchor names the message the event belongs above (implementer correction, 2026-10-19: the provider's turn id does not exist yet when the switch commits; the delivered message's id does).
+    - Kinds today: `connection-changed`, `model-changed` (P13), `provider-stopped` (P12). Future turn-context changes (effort, traits, runtime mode) add a kind, nothing else.
+  - **Written when the change really commits:** P13 lines in `commitThreadTurnSelection`'s transaction, with `anchor.messageId` = the delivery's `deliveryMessageId` (the message that triggered this delivery). A failed switch writes no line, so nothing needs correcting.
+    - normal send: your message
+    - queued delivery: that message
+    - failed messages re-sent with a new one: the new one
+    - Play: its hidden recovery message, so the line shows directly above "Working"
+    - agent send: the agent's message
+  - **Display rule (`MessagesTimeline.logic.ts`, next to the settled-turn rule):**
+    - Rows render in `seq` order, except an event with `anchor`, which renders immediately before the row whose `source_id = anchor.messageId`. A hidden row's position still counts.
+    - If that row is not loaded, the event renders at its own `seq`. In practice they are adjacent, so they share a page.
+  - **No `seq` ever moves.** Renumbering live rows is rejected: `seq` is the identity for pages, cursors, merges and scroll anchors, and P4's one-off renumbering ran only as an offline migration.
+  - **Result:** `── Model changed to Opus ──`, then `You: …`, then `Working`. Stored message-then-line, which is truthful; shown line-then-message, which is how it reads (operator preference).
+- **Scenario walkthrough:**
+  - switch account, then send: one connection line, shown above your message ✅
+  - switch model: one model line ✅
+  - switch both: two lines ✅
+  - a pick without a send: no line (draft only, 2.4) ✅
+  - old threads: no historical lines ✅
+
+### P14. Composer usage is fetched per window (operator, 2026-10-18)
+
+**Evidence:**
+- `ComposerConnectionControl` fetches `listProviderUsage` when its picker opens (`enabled: open`, `refetchOnMount: "always"`, `ComposerConnectionControl.tsx:213-219`; `serverAllProviderUsageQueryOptions`, `serverReactQuery.ts:150-166`).
+- Every window has its own cache, so one window shows "Loading usage…" while another shows numbers. Each also triggers its own provider usage fetch.
+
+**Fix: usage is server state, pushed to every window** (same pattern as P5's working set):
+- The server keeps the latest usage snapshot per connection (`providerUsage`).
+- It refreshes on the events that change usage: a turn's `account.rate-limits.updated`/`turn.completed` facts (`providerConnectionFacts.ts`), account add/switch, and provider update.
+- It streams `{connectionId, snapshot}` changes over one subscription.
+- Windows render from that stream. Opening the picker reads the current snapshot and fetches nothing. "Loading usage…" appears only before the server's first snapshot for that connection exists.
+- No TTL and no polling (rule 0.5, item E decision 8).
+- Delete the per-window `listProviderUsage` query from the picker.
+- **Scenario walkthrough:**
+  - two windows open the picker: identical numbers, no loading in either once known ✅
+  - a turn updates rate limits: both windows update ✅
+  - a new account: "Loading usage…" until its first snapshot, in all windows equally ✅
+
+### P15. Opening a ChatGPT thread kills the shared Codex process: an 18 MB plugin catalog reply is treated as a broken transport (operator, 2026-10-18; cause found 2026-10-21)
+
+**Cause (implementer reproduction 2026-10-21, checked against the code by the planner):**
+1. **Every thread you open asks Codex for the whole online plugin marketplace.**
+   - `ChatView.tsx:2358-2367` runs `providerPluginsQueryOptions` as soon as the composer mounts. It is enabled whenever the provider supports plugins, not only when a menu opens.
+   - Its key includes `threadId` (`providerDiscoveryReactQuery.ts:401-419`), so each newly opened thread, each window and each reload is a new request.
+   - The server sends `plugin/list` with no `marketplaceKinds` (`codexAppServerManager.ts:2240-2257`), so Codex returns every marketplace: about 18 MB and 7,691 entries.
+   - The same request goes to the thread's shared account process (`resolveProcessForDiscovery`).
+2. **Any reply over 16 MB ends the process.**
+   - `CodexJsonlFramer` caps one stdout line at `CODEX_APP_SERVER_MAX_FRAME_BYTES = 16 MiB` (`codexAppServerTransport.ts:3`).
+   - Over the cap, only a few file-change notifications are compacted (`oversizedNotificationEligibility`). Anything else, including a **response to one request**, throws `CodexAppServerTransportError`.
+   - `attachProcessListeners` → `handleTransportFailure` (`codexAppServerManager.ts:2860-2873`) then terminates the account process. Every thread on that Connection gets `session/exited` → "ChatGPT stopped before finishing".
+3. This matches the evidence above: 21 of 32 cut-offs came 0.5–2.6 s after a thread view, all Codex, and they hit the opened thread or another one on the same Connection.
+
+**Why the 16 MiB cap exists, and stays:**
+- Codex speaks newline-delimited JSON on stdout, and the server buffers and parses each line on its single JS thread.
+- Without a cap, one runaway line (a huge diff, leaked binary output) could exhaust memory or block every window's RPC while it parses.
+- The cap is right. **Killing every thread because one reply was too big is not.**
+
+**Fix: two parts, both required.**
+1. **Superseded by P25 (provider catalog).**
+   - Until P25 lands, the minimal hotfix is to send the composer's request as Codex `plugin/installed` (`{cwds:[cwd]}`), the request Codex provides for mention surfaces, instead of `plugin/list`.
+   - Keep the client query unchanged.
+   - Ship it only if P25 is not ready first; it is deleted by P25.
+2. **An oversized reply fails one request, not the process.**
+   - When the framer's envelope scanner has a `requestId` (the scanner already records it, `codexAppServerTransport.ts:54, 372-381`) and the frame is a response, the framer discards the rest of that line (as it already does for eligible notifications, up to `CODEX_APP_SERVER_MAX_DISCARDED_FRAME_BYTES`).
+   - It yields an `oversized-response {requestId, observedBytes}` frame.
+   - The manager rejects only that pending request with `CodexResponseTooLargeError("Codex's reply to <method> was larger than 16 MiB.")`. The caller gets a normal RPC error; the process and every thread keep running.
+   - The transport still fails, as today, for invalid UTF-8, an unreadable envelope, an oversized frame with no request id that is not an eligible notification, or discarded bytes over the 512 MiB ceiling.
+   - Log one warning per oversized response with method, `requestId` and `observedBytes`.
+
+**Not doing:** raising the cap, retries, restarts, or caching the full marketplace.
+
+**Tests:**
+- Framer: an oversized response with an id yields `oversized-response`, and the next line parses normally; an oversized frame without an id still fails the transport.
+- Manager: an oversized `plugin/list` response rejects that call, the process stays alive, and a running turn on another thread keeps streaming.
+- Web: opening five threads in one folder sends zero `provider.listPlugins` requests until the mention menu opens, then exactly one.
+
+**Done when:**
+1. In Penkra Dev, with a long ChatGPT turn running in thread A, clicking through 10 other ChatGPT threads produces no cut-off and no new `codex app-server` process (`ps`).
+2. A day of Production use after the update shows no `provider-stopped` within 3 s of a `[thread-home] view` except at backend restarts (re-run the join from 2026-10-20). The `provider.process.lifecycle` lines (P15 step 1, `8b63ab99b`) show no exit with `reason: "frame-too-large"`.
+3. Any remaining Codex exits are reported with their lifecycle line before any further fix.
+
+### P16. The server rejects the app's own concurrent requests ("request capacity exceeded"); replace the uncommitted sidebar hotfix (operator, 2026-10-18)
+
+**Symptoms:**
+- "This conversation didn't load. WebSocket expensive-read request capacity exceeded." (operator screenshot, a DeepSeek thread; Try again works).
+- Unarchived (restored) threads do not appear in their sidebar folder, and opening them misbehaved. The operator hot-fixed this; the fix is uncommitted.
+
+**Evidence (code + logs, 2026-10-18/19):**
+- **Fixed limits per window.** `wsRequestAdmission.ts` admits non-stream RPCs per WebSocket client by class: `control` 16, `standard` 12, `expensive-read` **2**.
+  - `expensive-read` covers `cleanCoreGetBootstrap`, `cleanCoreListThreadItemsPage`, `projectsSearchEntries`/`SearchLocalEntries`/`ReadFile`, `filesystemBrowse`, `serverListProviderUsage`, `serverTranscribeVoice`, `providerCompactThread`, `providerListCommands`/`Skills`/`SkillsCatalog`/`Plugins`/`ReadPlugin`/`Models`/`Agents`.
+- **At the limit it rejects; it does not wait** (`Effect.fail(WsRpcError{code:"RPC_EXPENSIVE_READ_CAPACITY_EXCEEDED" | "RPC_REQUEST_CAPACITY_EXCEEDED", retryable:true, retryAfterMs:250})`).
+  - It applies to every non-stream RPC through `WsRequestAdmissionMiddleware` (`wsRpc.ts:106-130`, `admission.guard`).
+  - The web transport honours `retryAfterMs` only for streams (`wsTransport.ts:247-305`), so a rejected request simply fails.
+- **`desktop.log` has 51 rejections, all `expensive-read`** (2026-10-18 13:00Z through 2026-10-19 05:00Z). `server.log` logs none.
+  - Opening a conversation, a new window, the usage picker, file lists and model lists issue several expensive reads at once, so whichever comes third fails.
+  - **This is the actual cause of P8's "didn't load"** (P8's decoupling made the message visible).
+- **The sidebar issues one `listThreads` (standard) per folder × space in parallel** (`Sidebar.tsx`, `loadThreadPage`). With 20+ folders, everything beyond 12 is rejected, and those folders' threads, including newly created or restored ones, never load.
+- **The operator's uncommitted hotfix** (working tree, 2026-10-18):
+  1. `Sidebar.tsx:329-347`: loads folder pages **sequentially** with cancellation. This avoids the 12-request rejection but costs one round trip per folder × space, and leaves every other screen exposed.
+  2. `OrchestrationLatestTurn.requestedAt` and `CleanCoreLatestTurn.startedAt` widened to `NullOr` (`packages/contracts/src/orchestration.ts:422`, `threadSummary.ts:18`), plus a null guard in `apps/web/src/lib/desktopThreadState.ts:11-15`. This lets old turns with null times (P4 migration 209) decode, so restored old threads list and open. It is the design smell P10 removes by backfilling real times.
+  3. Tests: `threadList.test.ts` ("serializes a folder containing historical turn anchors without timing evidence"), `Sidebar.mounted.test.tsx` ("loads late folders after restart without dropping new or restored threads at request capacity").
+
+**Fix: remove the request limit; the hotfix is replaced by root-cause fixes.**
+1. **Delete request admission entirely (operator, 2026-10-18; rule 0.8).**
+   - **Why it goes:** introduced in `af0572204` (2026-07-17, broad "harden" PR #357) with no incident or measurement behind it.
+   - **It limits per WebSocket connection, i.e. per window.** Total backend load scales with windows (3 windows mean 6 concurrent expensive reads), so it protects nothing and only fails the busy window's requests.
+   - **The backend runs SQLite synchronously on one thread** (P0), so a concurrency cap does not reduce work; it only rejects or reorders it.
+   - **Every caller is Penkra's own authenticated UI.**
+   - **P0's freeze came from expensive writes in one stream, not from request concurrency.**
+   - **Delete:**
+     - `apps/server/src/wsRequestAdmission.ts`, `WsRequestAdmissionMiddleware` and its layer (`wsRpc.ts:88, 106-130, 839`), and the `AdmittedWsFeatureRpcGroup` middleware use (the RPC group is served without it)
+     - `WS_REQUEST_CLASS_LIMITS`, `classifyWsRequest`
+     - the `RPC_REQUEST_CAPACITY_EXCEEDED`/`RPC_EXPENSIVE_READ_CAPACITY_EXCEEDED` codes and `retryAfterMs` on request errors
+     - their tests
+   - **Stream admission (`wsStreamAdmission.ts`) is a different rule and stays:** one live subscription per stream key, no duplicates.
+   - **If a specific expensive resource is later measured to need it, limit it at the resource, not at the transport.** Examples: share one in-flight provider discovery per provider and connection when two windows ask at once (`providerListModels`/`Commands`/`Skills`), or one file search per root and query. Report any such need; do not add one speculatively.
+2. **Sidebar:** revert hotfix part 1. Folder pages load in parallel again. Keep only the `cancelled` flag that suppresses error toasts after unmount.
+3. **Old turn times:** revert hotfix part 2 (the contract widening and the `desktopThreadState.ts` guard) **together with** P10's backfill, in the same release so no build decodes null times.
+4. **Tests:**
+   - Keep the hotfix's 20-folder sidebar test; it must pass with parallel loading.
+   - Replace the null-timing `threadList` test with a P10 migration test: every `turn` row has `startedAt` after migration.
+   - Add a test that five concurrent expensive reads from one client all succeed.
+- **Scenario walkthrough:**
+  - new window (bootstrap + conversation page + usage + file tree at once): all complete ✅
+  - sidebar with 20+ folders: every folder loads, no "capacity exceeded" ✅
+  - unarchive a thread: the row arrives via the sidebar change and decodes (P10), and it appears in its folder ✅
+  - open the restored old thread: page and shell load, old turn duration shown ✅
+  - several windows opening at once: every request runs; nothing is rejected ✅
+  - "didn't load" (P8): only for a real read failure ✅
+- **Done when:**
+  - `git grep -nE "wsRequestAdmission|WS_REQUEST_CLASS_LIMITS|RPC_(REQUEST|EXPENSIVE_READ)_CAPACITY_EXCEEDED" -- apps packages ':!**/*.test.*'` is empty; stream admission is unchanged.
+  - `desktop.log` shows no "request capacity exceeded" over a day of operator use.
+  - The hotfix's sequential sidebar loop and the contract widening are gone.
+
+### P17. Steered messages show where they joined the work, labelled as steers (operator, 2026-10-19)
+
+**Symptoms (operator screenshots, Strategy, 2026-10-19):**
+- Several messages delivered while a turn ran ("Sent by Service", "Sent by App", "Sent by App") all **stack together**, followed by one "Worked for" block and the answer(s).
+- A user question followed by an agent's steered message shows both inputs stacked, then both answers stacked, instead of question, answer, steer, answer.
+- A steered agent message reads "Sent by <thread>", the same as a normal agent message.
+
+**Evidence and cause:**
+1. **The stacking is a display rule (every provider).**
+   - P4 collapses a settled turn into one "Worked for" block rendered at its final answer.
+   - User rows (initial and steered) render at their own `seq`, which is earlier than the final answer, so every steer lands above the block, ahead of work that happened before it.
+   - The live turn interleaves correctly today (one row per step, by `seq`). Only the settled view loses the order.
+2. **Where a steer joins differs by provider:**
+   - **Codex:** `turn/steer` requires `expectedTurnId` (the request fails unless that turn is active) and returns that `turnId` (Codex 0.163.0 `TurnSteerParams`/`TurnSteerResponse`). It joins the running turn immediately. It also accepts `clientUserMessageId`, which Penkra sets to the message's `source_id`.
+   - **Claude:** `steerTurn` (`ClaudeAdapter.ts:5073-5102`) offers the message into the SDK's streaming `promptQueue`. The SDK consumes queued input only between model calls.
+     - Strategy, 2026-10-19: A's tools ran at 07:37:23 and 07:37:36, then compaction at 07:37:40. The steer arrived at 07:38:22, during A's last model call (an answer with no tool use). The SDK finished A and answered the steer as turn B (`49f70d1d`, 07:39:17).
+     - Penkra had recorded the steer under A, so B shows as a bare second answer with its own timestamp.
+   - **OpenCode:** no native steer. Penkra interrupts and delivers (2.4), so the steer starts a new turn.
+3. **Labels:** the row already stores `steered: true` (P0.1 `UserItemData`). The chip (`userTurnMarker.ts`) shows the agent origin or the steer, not both.
+
+**Design (simplified 2026-10-19: arrival order, plus one Claude correction):**
+1. **Display: a settled turn renders as segments split at its steered user rows, by `seq` (arrival order).** No new fields: a steer shows where it arrived, and work continued after it.
+
+   ```
+   You: question
+   ▸ Worked for 1m 10s        ← steps before the first steer
+   Steered by Service: …      ← at its seq
+   ▸ Worked for 44s           ← steps after it
+   Final answer
+   ```
+
+   - Each segment is its own fold, with its own duration (first to last step time) and its own `hasSteps`. A segment without steps shows no fold. The final answer follows the last segment.
+   - The live turn already interleaves by row and is unchanged.
+   - **Paging (extends P4):**
+     - The outline page carries, per turn, per-segment `{fromSeq, toSeq, hasSteps, startedAt, endedAt}`, computed with `idx_thread_items_turn_seq` range reads between the turn's steered rows, which are already outline rows.
+     - Expanding a segment reads `listTurnItems` with that segment's `seq` range.
+     - Anchoring (P4.4) applies per segment.
+   - Arrival order is exact for Codex (`turn/steer` joins the active turn immediately: `expectedTurnId`, response `turnId`; Codex 0.163.0) and for OpenCode (interrupt, then a new turn). For Claude, a same-turn steer is read at its next model call, seconds later; arrival order is acceptable.
+2. **Claude correction: a steer answered as a new turn moves to that turn.**
+   - Claude's `steerTurn` (`ClaudeAdapter.ts:5073-5102`) offers into the SDK `promptQueue`. When the steer arrives during the final model call, the SDK answers it as the next turn (Strategy, 2026-10-19: steer at 07:38:22, A's answer at 07:39:11, turn B's answer at 07:39:17).
+   - When Claude's user-message echo for a steered row arrives in a **different** turn than the row's `turn_id`, set the row's `turn_id` to that turn.
+   - Add the P13 anchor `data.anchor = {turnRowSourceId:'turn:<new turn>'}` (P13's anchor becomes `{messageId} | {turnRowSourceId}`; both name a row by `source_id`). The row then renders above that turn's first segment and answer.
+   - Same-turn echoes change nothing.
+   - **Research (light, before building):** confirm Claude's echo carries an id Penkra can set when offering to `promptQueue` (the Agent SDK user-message `uuid`/replay). If it does not, stop and report; do not match on text.
+3. **Labels:**
+   - A steered agent message reads **"Steered by <thread>"**; a non-steered one keeps "Sent by <thread>".
+   - The user's own steer keeps its existing chip.
+   - `userTurnMarker.ts` combines origin and `steered` instead of picking one.
+
+**Scenario walkthrough:**
+- Codex steer mid-turn: segments split at its arrival, rendered "Steered by …" ✅
+- Claude steer during a tool call: same turn; segment split at its arrival ✅
+- Claude steer during the final answer: becomes turn B; shows after A's answer, above B's answer; no bare second answer ✅
+- OpenCode steer: interrupt, then a new turn; shows above that turn ✅
+- three agent steers in one turn: three boundaries, four segments, each steer at its point ✅
+- a user question, then an agent steer: question, segment, answer to the question, steer, segment, its answer ✅
+- normal (queued, non-steered) agent message: "Sent by …", its own turn ✅
+
+**Done when:** in the operator's Strategy pattern, each steer appears between the work before and after it with "Steered by …", and no turn renders a bare second final answer.
+
+### P18. The display still sleeps: the keep-awake stream dies after 5 minutes of quiet and never reconnects (operator, 2026-10-19)
+
+**Evidence:**
+- **Live, 2026-10-19 ~07:45Z:** Strategy, App and Service are `running` with no open question, yet `pmset -g assertions` shows `PreventUserIdleDisplaySleep 0`.
+- **`desktop.log`:**
+  - `02:44:34 [desktop-power] Activity changed. { working: ['c6d1f4e5…'] }`
+  - `02:49:35 [desktop-power] Running-work stream failed: terminated`, then `working: [] … blocksDisplaySleep: false`
+  - No reconnect since.
+
+**Cause:**
+- `DesktopRunningWorkClient` (`apps/desktop/src/desktopRunningWorkClient.ts:19-64`) reads the P5 stream with the global `fetch` (undici). Its default body timeout aborts a response after 300 s without a chunk. The stream only writes when the working set changes, so any 5-minute quiet stretch kills it (02:44:34 → 02:49:35).
+- On end or failure, `start()`'s `finally` clears the working set (`onWorking([])`).
+- **P5 reconnects only on backend readiness**, so with the backend still alive nothing reopens it.
+
+**Fix (no timers, no heartbeat numbers):**
+1. **No idle cut-off.** Open the stream with an HTTP client that has no body or idle timeout: an undici `Agent({ bodyTimeout: 0, headersTimeout: 0 })` passed as `dispatcher`, or Node `http.request`, whose default has no idle timeout on responses. The server writes only on change, as now.
+2. **Reopen on end, event-driven.**
+   - When the stream ends or fails while the backend process is alive (the desktop already supervises it), `start()` runs again once, immediately, from that end event.
+   - If that reopen fails, the client waits for the next backend-ready event (the existing path) and does not loop.
+   - The server sends the full working set on every connect, so nothing is missed.
+3. **No flicker while reopening.** Keep the last working set until the reopen's first line arrives. Clear it only if the reopen fails.
+
+**Scenario walkthrough:**
+- agents working, no changes for an hour: the stream stays open and the display stays awake ✅
+- the backend closes the stream (restart): the reopen fails, the client waits for readiness, then reconnects ✅
+- the last thread stops: set empty, blocker released ✅
+- the stream drops briefly: reopen, no sleep flicker ✅
+
+**Done when:** with threads working and no user input for longer than an hour, `pmset -g assertions` keeps Penkra's `PreventUserIdleDisplaySleep`, and `desktop.log` shows no "Running-work stream failed" without a matching reopen.
+
+### P19. Startup sometimes shows "Add a folder to this Space before starting a thread." (operator, 2026-10-19)
+
+**Cause (race, code):**
+- **The start screen decides too early.** `RestoreOrCreateChatRoute` (`apps/web/src/components/RestoreOrCreateChatRoute.tsx:36-83`) waits only for `threadsHydrated`, then restores the last thread or calls `createFreshChat` (`_chat.index.tsx:42` → `useHandleNewChat`).
+- **`threadsHydrated` covers threads only.** It is set when `cleanCore.getBootstrap` returns `{ runningThreads }` (`__root.tsx:500-507`; server `wsRpc.ts:347`).
+- **Spaces and folders load separately and in parallel** via `getNavigation` (`refreshNavigation`, `__root.tsx:424-443`).
+- When the bootstrap wins and there is nothing to restore, `useHandleNewChat` (`useHandleNewChat.ts:28-41`) finds no folder for the active Space in `state.folders` and returns that error. Retry works once navigation has landed.
+
+**Fix: one startup read for everything the first decision needs.**
+- **Server:** `cleanCore.getBootstrap` returns `{ navigation: {spaces, folders}, runningThreads }`, both read in one transaction. The contracts (`CleanCoreGetBootstrapResult`, `cleanCore.ts:596`; `orchestration.ts:559`) gain `navigation`, using the same shape as `getNavigation`.
+- **Web:**
+  - `loadBootstrap` applies navigation (`syncServerNavigation`) and running threads in one store update, then sets one flag, renamed `startupHydrated`.
+  - `RestoreOrCreateChatRoute` waits on that flag.
+  - `refreshNavigation` remains for later `navigation` sidebar changes only, not for startup.
+- **No second flag and no ordering between requests.** A Space that truly has no folder still shows the message (correct).
+- **Scenario walkthrough:**
+  - cold start with nothing to restore: a fresh chat in the Space's default folder ✅
+  - cold start restoring the last thread: unchanged ✅
+  - a Space without folders: the message, correctly ✅
+  - a navigation change after startup: `refreshNavigation` as today ✅
+  - backend reconnect: the bootstrap re-read applies both together ✅
+- **Done when:** 20 cold launches never show the message for a Space that has folders.
+
+### P20. Cmd+W no longer closes right-panel tabs: clicking an App no longer takes keyboard focus (operator, 2026-10-20; regression)
+
+**How it works (code):**
+- `panelFocusState` decides whether Cmd+W closes the panel tab.
+  - A mousedown inside an App's native view sets it focused (`app-mouse`, `main.ts:7757-7761`).
+  - Every trusted mousedown/keydown in the shell page reports whether it was inside `[data-right-dock-root]` (`shell-input`, `preload.ts:33-52`).
+- Cmd+W routes `close-panel-tab` only when focused: from the App view via its `before-input-event` (`main.ts:7762-7784`), or from the shell when the key target is inside the dock (`preload.ts:41-50`, `main.ts:5049-5066`, `if (command === "close" && !insidePanel) return;`).
+
+**Evidence (`desktop.log`/`desktop.log.1`):**
+- `command=close panelFocused=true` was routed three times, on 2026-10-19 between 11:00 and 12:59Z. None since.
+- Since then, every App click logs `focused=true source=app-mouse`, followed 0.15–0.4 s later by `focused=false source=shell-input` (for example 19:41:43.922 → 19:41:44.071, 19:50:37.964 → 19:50:38.253, 2026-10-20).
+- The key presses after an App click land in the **shell** page, outside the dock, so the App never receives keyboard focus and Cmd+W is ignored.
+- **Regression window:** good build = the bundle replaced by update `20261019-073843` (installed 2026-10-19 02:38 local by `20261019-023855`); bad build = the one installed by `20261019-073843` (07:38 local). Each update directory keeps the previous `Penkra.app`.
+
+**Work (investigation, then fix):**
+1. **Bisect between the two retained bundles.** Click inside an App tab, press Cmd+W, and log `webContents.isFocused()` for the App view and the shell after the click.
+   - Candidates: anything that calls `focus()` on the shell `webContents` or a shell DOM element after a click (composer autofocus, window focus handlers), and P3's attached-views change (`3a8cde01c`) if its focus handoff differs from the old detach and re-present.
+   - Report the exact cause.
+2. **Fix rule:** a mousedown in an App view gives that view keyboard focus (`webContents.focus()` on the App view in the same `before-mouse-event`, where `app-mouse` is recorded). Nothing in the shell takes focus back without a shell interaction.
+   - **After Cmd+W closes a panel tab** that held keyboard focus, the newly active tab's App view receives focus and panel focus stays true, so repeated Cmd+W closes tabs one after another (operator, 2026-10-20: earlier, only the first close worked).
+   - The focus detection stays: it now serves only Cmd+W, since the busy-panel agent denial was removed (`2f88242db`).
+3. **Delete the leftover "don't switch while the user works in the panel" rule (operator, 2026-10-21: agents opening a tab just activate it).**
+   - `2f88242db` removed the refusal but kept a quieter form of it: an agent-opened tab is added without being shown when the operator is focused in that window's panel.
+   - Its parts: `preserveUserSelection` (`appTabOpenedRouting.ts:57-66`, `main.ts:525-533`, `routeAppTab(descriptor, true)` at `main.ts:731, 740`), `backgroundWindowId` (`appTabOpenedRouting.ts:58, 77`; `main.ts:747`), and the `else` branch at `main.ts:764-766`.
+   - **Delete:**
+     - `preserveUserSelection` and `backgroundWindowId`.
+     - `PanelFocusState.shouldPreserveAgentOpen` and `agentSwitchedPanel` (`panelFocus.ts:13-19`; the latter is already called only by tests).
+     - Their tests, named in the commit.
+   - **After:** an agent's `selection: "activate"` open shows the tab in the window chosen by the home-window rule among windows showing the folder, whatever the operator is doing.
+   - `PanelFocusState` keeps only `get`, `recordInteraction` and `delete`: the Cmd+W input.
+   - **Unchanged:**
+     - Listing existing tabs on window load (`main.ts:6731`, `selection: "preserve"`), which restores rather than opens.
+     - An explicit `tabId` navigation that keeps the current selection (`appTabViewHost.ts:1852`).
+   - **Done when:** `git grep -nE "preserveUserSelection|backgroundWindowId|shouldPreserveAgentOpen|agentSwitchedPanel" -- apps/desktop/src` is empty, and an agent opening a tab while the operator is clicked into the panel switches the panel to it.
+4. **Done when:**
+   - Click an App, press Cmd+W: the tab closes, and `desktop.log` shows `command=close panelFocused=true`.
+   - Click the composer, press Cmd+W: no panel close.
+
+### P21. After closing a panel tab, the next tab's close button does not appear until the pointer leaves and re-enters (operator, 2026-10-20)
+
+**Cause:**
+- `PanelTabShared` (`apps/web/src/components/right-panel/panel-tab-shared/PanelTabShared.tsx:17-32`) keeps `hovered` in React state from `onPointerEnter`/`onPointerLeave`.
+- When the closed tab disappears and the next tab moves under a stationary pointer, no `pointerenter` fires, so `showClose` stays false.
+
+**Fix:**
+- Derive hover from CSS `:hover`. Chromium re-evaluates hover when layout under the pointer changes.
+- The close button's visibility uses Tailwind `group`/`group-hover:` (plus the existing `closePressed`/`closeFocused` for keyboard and press).
+- Delete the `hovered` state and the pointer enter/leave handlers.
+
+**Scenario walkthrough:**
+- close a tab with the pointer still: the next tab under it shows its X ✅
+- move away: the X hides ✅
+- keyboard focus on the close button: X shown (`closeFocused`) ✅
+
+**Done when:** closing tabs repeatedly without moving the pointer shows the X on each tab that slides under it.
+
+### P22. App tabs reopen blank after a restart, and agents can't see what an unloaded tab held (operator, 2026-10-20)
+
+**Symptoms:**
+- After quitting and reopening Penkra, a Browser tab opens blank (its link is gone) and an Explorer tab opens with no folder.
+- Agents cannot tell which tab held a given link.
+
+**The contract already exists (App SDK, `packages/sdk/src/runtime.ts:620-650`):**
+- `tab.setRoute({route, state})`: "Record the App's current route so the host can restore it after reloads and updates." `state` is arbitrary JSON the App owns.
+- `tab.onNavigate(({route, state}) => …)`: the App receives it back on restore (`appTabRestore.logic.ts:19-32` sends `route` + `state`).
+- `tab.setPresentation(…)`: the tab's title and icon.
+- **No new API is needed.** The host must keep what the App records.
+
+**Evidence (code + Production DB, 2026-10-20):**
+- **The desktop saves only the route and drops `state`.** `onTabRouteChanged` (`apps/desktop/src/main.ts:8026-8035`) writes `{action:"navigate", paneId, appRoute}`.
+  - The shared record (`projection_folders.app_tabs` panes) holds `id, kind, appId, appSpaceId, appSlug, appName, appRoute` only.
+  - The web reads `appState` from that record when restoring (`createAppTabRestoreRequest`), but it is never there after a restart.
+- **Production records:**
+  - `com.penkra.explorer`: 231 at `/open` (Explorer calls `setRoute("/open", location)`, `penkra-apps/explorer/app.js:482, 500, 1186`), so the location is lost.
+  - `com.penkra.browser`: 132 at `/`. **Browser never calls `setRoute`.** It handles `onNavigate` `state.url` on restore (`penkra-apps/browser/app.js:148-151`), but nothing records the URL.
+- **Agents read live state only.** `tabs list` (`appCommandPipeServer.ts:470-473`) returns `title: presentationTitle ?? name`, and a `url` only for a live page.
+
+**Fix:**
+1. **Record fields** (contracts, the folder App tabs pane):
+   - `appState?: JsonValue`: the last `state` the App passed to `setRoute`.
+   - `title?: string`: the last presentation title.
+   - `lastVisibleAt?: IsoDateTime` (P23).
+2. **Writes** (`updateDesktopFolderAppTabs`, one write and broadcast per change, rule 2.12):
+   - `onTabRouteChanged` sends `{action:"navigate", paneId, appRoute, appState}`, with `appState` present or explicitly cleared.
+   - A presentation-title change sends `{action:"present", paneId, title}`, only when the title differs from the record.
+   - **Size:** `setRoute` rejects with `"Tab state is larger than 10 KB."` when `JSON.stringify(state)` exceeds `INLINE_TOOL_RESULT_BYTES` (10,000 bytes, `packages/shared/src/toolResults.ts:8`), and nothing is written. The App gets the error; nothing is truncated.
+3. **Restore:** unchanged code path. `createAppTabRestoreRequest` already passes `pane.appState` as `state`; it now has a value.
+4. **Agents:** `tabs list` (the only read; no new command) returns, for a tab with no live page, `title` from the record and `url` from `appState.url` when it is a string. For a live tab they use live values, as today.
+   - `url` is a convention, documented in `docs/app-development.md` under `setRoute`: an App that shows a web page puts its URL in `state.url`.
+5. **Apps (`penkra-apps`):**
+   - **Browser:** in `runtime.browser.onState`, when the active page's committed URL differs from the last recorded one, call `runtime.tab.setRoute({route:"/", state:{url}})`. Its existing `onNavigate` already reopens `state.url`.
+   - **Explorer:** no change; it already records its location.
+6. **Migration:** none. Existing tabs have no state until they are next used.
+7. **Rollout: two independent changes, either order.**
+   - **Host** (`penkra`, this repo): steps 1–4.
+   - **Apps** (`penkra-apps`): step 5, released as a Browser App update.
+   - New host with old Browser: Explorer restores; Browser stays blank until its update.
+   - New Browser with old host: `setRoute` already exists, so nothing breaks.
+8. **Why this is the whole strategy:**
+   - One rule for every App: what an App passes to `setRoute` is what it gets back on restore.
+   - The host stores it, never interprets it (except reading `state.url` for agent summaries), and never special-cases Browser.
+   - No new API, no host-side scraping of page URLs, no second persistence path.
+
+**Scenario walkthrough:**
+
+| Scenario | Result |
+|---|---|
+| Open a link in Browser, quit, reopen | The tab opens that URL ✅ |
+| Explorer in a folder, restart | Same folder ✅ |
+| An agent asks which tab has a URL | `tabs list` answers for live and unloaded tabs ✅ |
+| A tab shown in two windows | One record; both see the same state ✅ |
+| An App sends 50 KB of state | `setRoute` fails with the size error; the previous state stays ✅ |
+| Browser navigates via redirects | One write per committed URL change, not per redirect hop ✅ |
+
+**Done when:** in Penkra Dev, a Browser tab on a page and an Explorer tab in a folder both reopen in place after quit and relaunch, and `penkra tabs list` shows both URLs/titles before either tab is clicked.
+
+### P23. Auto-close App tabs not visible for 24 hours (operator, 2026-10-20)
+
+**Evidence:** tabs only accumulate. WorkApp holds 321 and Atferd 39 (2026-10-20).
+
+**Rule (operator):**
+- A tab that has not been **visible in any window for 24 hours** is closed.
+- **Visible = the tab is the shown tab in some window's right panel:** `appTabs.isVisible(tab)` (`appTabViewHost.ts`, `visibleRequested && freezeDepth === 0`).
+  - It does not matter whether that window is minimized, covered or in another Space. That is the same notion of "visible" agents use.
+- **Agent use is covered by visibility, with no separate rule.**
+  - Every agent tab action goes through `activateAppTabForAgent` (`main.ts:553-595`). It makes the tab the shown tab in a window showing its folder, and refuses with `TAB_NOT_ACTIVE` unless `isVisible(tab)` holds.
+  - So an agent can only use a tab while it is visible, and that use keeps it stamped.
+  - An agent-opened tab is shown when it opens (P20 step 3), so it starts visible.
+- `APP_TAB_IDLE_CLOSE_MS = 24 h` is an operator-chosen product constant (rule 0.5, add it to the allowed list).
+
+**Same shape as thread retention (`apps/server/src/threadRetention.ts`), but run by the desktop:**
+- The desktop owns tab visibility and the close path (App runtimes stop there). The server cannot know whether a tab is on screen.
+- `APP_TAB_IDLE_SWEEP_INITIAL_DELAY_MS = 5 min` (like `THREAD_RETENTION_INITIAL_SWEEP_DELAY_MS`).
+- `APP_TAB_IDLE_SWEEP_INTERVAL_MS = 1 h`, so a tab closes at most 1 h after its 24 h.
+
+**Sweep, in order (desktop main, one function `runAppTabIdleSweep(now)`):**
+1. **Stamp:** every tab visible right now gets `lastVisibleAt = now`.
+2. **Close:** every tab whose `lastVisibleAt` is more than 24 h before `now` is closed. A tab with no `lastVisibleAt` (all tabs today) gets `lastVisibleAt = now` instead, so nothing closes on day one.
+   - Batches of 25 with a 50 ms pause, as in retention.
+3. **Close path:** the same as the user's close (`onCloseTab`, `main.ts:8036-8046`), so the runtime stops and every window updates.
+4. **Log:** one `app-tab-idle-sweep` line with `{stamped, closed, at}`.
+
+**Other stamps:**
+- When a tab stops being visible (another tab shown in its panel, pane unmount, window close, quit), write `lastVisibleAt = now`. Minimizing does not change visibility.
+- A newly opened tab gets `lastVisibleAt = now`.
+- A crash loses at most 1 h of visibility (the last sweep's stamp).
+
+**Scenario walkthrough:**
+
+| Scenario | Result |
+|---|---|
+| A tab not looked at for 2 days | Closed within the next hour ✅ |
+| The tab you are looking at overnight | Stamped every hour, never closed ✅ |
+| A visible tab, Penkra quit for 3 days | The quit wrote `lastVisibleAt`, so the first sweep after launch (5 min) closes it unless it is restored visible ✅ |
+| An agent uses a tab daily | Each command presents it, so it stays ✅ |
+| An agent asks for a tab closed by the sweep | "tab not found", the same as a user-closed tab; it opens a new one ✅ |
+| First launch after release | Nothing closes; the 24 h count starts ✅ |
+| A tab visible in window 2, hidden in window 1 | Visible, so it is stamped ✅ |
+| An agent works in a tab while its window is minimized | Shown tab of that window = visible, so it is stamped ✅ |
+
+**Done when:** in Penkra Dev with the constant temporarily set to 2 min, a hidden tab closes on the next sweep, the visible one survives, and the log line reports both.
+
+### P24. Saved prompts: save the composer for later, per thread (operator, 2026-10-20; new feature)
+
+**Operator decisions:**
+- Cmd+S saves the composer's content to the thread's Saved list.
+- A badge shows the count; clicking it lists saved prompts; clicking one restores it.
+- **Per thread.**
+- **Restoring moves it out of Saved**, exactly like editing a queued message, including the rule when the composer already has text.
+- **Attachments are included.**
+- **Stored on the server, like the queue.**
+- UI and UX are designed in code by the planner thread; the implementer wires only (operator, 2026-10-20).
+
+**How the queue works today (the model to copy):**
+- `threads.queue`: a JSON array of `CleanCoreQueuedMessage` (`packages/contracts/src/cleanCore.ts:149-158`).
+- `threads.draft` plus `draft_updated_at`: the server-side composer draft.
+- **Edit** (`ThreadSender.ts:277-345` `removeQueued`, client `ChatView.tsx:4793-4846`):
+  1. The client refuses if the draft is non-empty (toast `QUEUED_MESSAGE_EDIT_NONEMPTY_DRAFT_ERROR`).
+  2. It stages attachment bytes into composer assets under the same ids.
+  3. The server, in one transaction, re-checks the draft is empty (`QueuedEditDraftNotEmptyError`), removes the entry and writes it into `threads.draft`.
+
+**Data:**
+- **Migration (next number):** `ALTER TABLE threads ADD COLUMN saved TEXT NOT NULL DEFAULT '[]'`.
+- **Contract:**
+  ```ts
+  export const CleanCoreSavedPrompt = Schema.Struct({
+    messageId: MessageId,
+    text: Schema.String,
+    attachments: Schema.Array(ChatAttachment),
+    skills: UserItemData.fields.skills,
+    mentions: UserItemData.fields.mentions,
+    savedAt: IsoDateTime,
+  });
+  ```
+- **Read:** `saved` is delivered beside `queue` in the same thread read, covered by the same change signal. No new subscription.
+- Saved prompts live and die with their thread. Archive keeps them; delete removes them with the thread's attachments.
+- Agents have no access. They are the operator's drafts.
+
+**RPCs** (contracts `ws.ts`/`ipc.ts`, `wsRpc.ts`, `wsNativeApi.ts`, all through `withLane(threadId)` like the queue):
+1. **`cleanCore.savePrompt({threadId, message, draftUpdatedAt})`**
+   - The client builds `message` with the **same code the send path uses** for a queued message: text, attachments admitted through the same attachment path, skills, mentions.
+   - The server, in one transaction:
+     - checks `draftUpdatedAt` against `threads.draft_updated_at` with the send path's rule (a stale composer fails with "The draft changed. Try again.");
+     - appends `{…message, savedAt: now}` to `saved`;
+     - clears the draft (prompt, attachments, files, assistantSelections empty; `draft_updated_at` advanced by `nextCommittedDraftTimestamp`).
+   - Then it publishes.
+   - An empty message (no text, no attachments) fails with "Nothing to save." The client never sends one.
+2. **`cleanCore.restoreSavedPrompt({threadId, messageId, updatedAt})`**
+   - Identical to `editQueued`, reading `saved` instead of `queue`.
+   - **Implementation:** generalize `removeQueued`'s draft-fill into one function, `moveIntoDraft(source: "queue" | "saved", …)`, used by both. No second copy.
+   - A non-empty draft fails with `SavedRestoreDraftNotEmptyError` and the message `SAVED_PROMPT_RESTORE_NONEMPTY_DRAFT_ERROR = "Clear or send your message before restoring a saved one."`, defined next to `QUEUED_MESSAGE_EDIT_NONEMPTY_DRAFT_ERROR`.
+3. **`cleanCore.deleteSavedPrompt({threadId, messageId})`**
+   - Removes the entry. Attachment bytes are handled as `cancelQueued` handles a cancelled queued message.
+
+**UI: already built in `55019316e` (planner-owned, 2026-10-20). The implementer wires it and does not change any UI, styling, copy or interaction.** UI feedback goes to the planner thread.
+- **`apps/web/src/components/chat/ComposerSavedPrompts.tsx`:** the bookmark button after "+", its count badge (1–9, then 9+, a 160 ms pop when the count grows), tooltip `Saved ⌘S`, and the popover list (newest first, 📎 count, age that turns into ✕ on hover or focus, ↑/↓/Enter/Delete, empty-state line).
+- **Props, the only interface:**
+  - `prompts: ComposerSavedPrompt[]`, newest first. It is structurally `{messageId, text, attachments: {name}[], savedAt}`; pass `CleanCoreSavedPrompt` entries directly.
+  - `shortcutLabel: string | null`
+  - `onRestore(messageId): boolean`: return `false` when refused synchronously; the list then stays open.
+  - `onDelete(messageId)`
+- **`lib/icons.tsx`:** `BookmarkIcon`.
+- **`ChatView.tsx`:** the button renders in `renderComposerLeadingControls`, fed by `useComposerSavedPromptsDesignPreview()` (sample data, local only).
+
+**Wiring (implementer):**
+1. **Data:** replace `useComposerSavedPromptsDesignPreview()` in `ChatView.tsx` with the thread's `saved` list (newest first), and delete `composerSavedPromptsDesignPreview.ts`.
+2. **`onRestore`:**
+   - If the composer draft is non-empty (the same check as `editQueuedMessage`, `ChatView.tsx:4795-4806`): toast `SAVED_PROMPT_RESTORE_NONEMPTY_DRAFT_ERROR` and return `false`.
+   - Otherwise return `true` and run `editQueuedMessage`'s sequence: stage attachment bytes into composer assets under the same ids, call `restoreSavedPrompt`, then `scheduleComposerFocus()`.
+   - Share that sequence as one function with `editQueuedMessage`; do not copy it.
+   - On `SavedRestoreDraftNotEmptyError`: the same toast. Any other error: toast "Couldn't restore saved prompt" with the message.
+3. **`onDelete`:** call `deleteSavedPrompt`. On error, toast "Couldn't delete saved prompt".
+4. **`shortcutLabel`:** the display label of `composer.saveForLater` from the fixed table, formatted as the shortcuts sheet does (`formatShortcutLabel`).
+5. **Cmd+S:**
+   - Add `composer.saveForLater` → `mod+s` to the fixed shortcut table (`packages/shared/src/keybindings.ts`, P7). `keybindings.json` stays retired. The shortcuts sheet lists it from that table like every other entry.
+   - **Active** when focus is in the thread view (composer or transcript). Not in a terminal, and not in an App view.
+   - Always `preventDefault`.
+   - An empty composer does nothing.
+   - Otherwise, build the message with the send path's code and call `savePrompt` with the draft's `draftUpdatedAt`. The server clears the draft; keep composer focus.
+   - Ignored while a send or save is pending for the thread (the queue actions' pending guard).
+   - **Before the first message** (the thread is still a client draft, `draftThreadsByThreadId`):
+     - Cmd+S first promotes it through the same idempotent creator the first send uses (`promoteThreadCreate` → `cleanCore.createThread`, `lib/threadCreatePromotion.ts`), then calls `savePrompt`.
+     - No message is sent and no provider starts.
+     - The thread then exists like any new thread: it is in the sidebar and keeps its saved prompts across restarts. Retention treats it like any unused thread (2.20); archive keeps saved prompts.
+     - Its server draft is empty, so `savePrompt`'s `draftUpdatedAt` check is the send path's rule for a freshly created thread. There is no special case.
+   - No toast on success; the badge pop is the confirmation.
+
+**Scenario walkthrough:**
+
+| Scenario | Result |
+|---|---|
+| Type, ⌘S | Composer clears, badge 1 pops ✅ |
+| ⌘S on an empty composer | Nothing ✅ |
+| Text + 2 images, ⌘S, restore | Text and both images back in the composer; badge decrements ✅ |
+| Restore while the composer has text | Toast; Saved unchanged ✅ |
+| Two windows on one thread | Both badges update; restoring in one removes it from the other's list ✅ |
+| Save in thread A, open thread B | B's button shows B's count only ✅ |
+| ⌘S while typing in a terminal or an App tab | Not handled by the composer ✅ |
+| New chat, type, Cmd+S before any message | Thread created (no agent started); prompt saved; badge 1; composer clear ✅ |
+| Restart Penkra | Saved prompts still there ✅ |
+| Delete the thread | Its saved prompts and their attachments go with it ✅ |
+
+**Done when:**
+- Every walkthrough row passes in Penkra Dev.
+- `composerSavedPromptsDesignPreview.ts` is gone.
+- `git diff 55019316e -- apps/web/src/components/chat/ComposerSavedPrompts.tsx` is empty.
+- `removeQueued`'s draft-fill exists once (`moveIntoDraft`), used by both queue edit and saved restore.
+
+### P25. One provider catalog: models, commands, skills, plugins and agents are loaded once per scope, refreshed by events, and can never stop a provider (operator, 2026-10-21)
+
+**Why:** P15's cut-offs are one symptom of discovery having no single design. Each kind of list is fetched, cached, scoped and refreshed differently in each layer.
+
+**Evidence (code, 2026-10-21):**
+
+| Concern | Today | Problem |
+|---|---|---|
+| Who caches | Each window's React Query cache (`providerDiscoveryReactQuery.ts`). The server mostly passes through (`cached: false`). | Every window, reload and key change asks the provider again. Two windows ask twice. |
+| Scope / key | Plugins keyed by `threadId` (`:408`); skills by `(cwd, agentDir)`; models by connection/binary; commands by `(cwd, threadId)`. | Opening any thread re-asks. Keys disagree on what a list depends on. |
+| When | Plugins: on composer mount (`ChatView.tsx:2358`). Skills/commands: when the menu opens, **and on every window focus** (`refetchOnWindowFocus: "always"`, `:223, 241, 288`). Models: prefetched. | Constant traffic to providers for lists that rarely change. |
+| Codex process choice | `resolveProcessForDiscovery` **requires an active thread session** and a matching cwd (`codexAppServerManager.ts:2580-2594`). | A folder with no running thread cannot list skills or plugins; discovery is coupled to turns. |
+| Claude | Commands: from "the thread's session, else **any** live session" (`ClaudeAdapter.ts:5343-5346`, possibly another folder's), else a **single-slot cache** for one cwd, else **spawn a temporary Claude process** (`:5363`). Models: a temporary process per identity. Skills: unsupported (`[]`). | Wrong-folder answers, cache thrash between folders, process spawns on cache misses. |
+| OpenCode | `withDiscoveryClient` / `withDiscoveryInventory` per call (`OpenCodeAdapter.ts:4010-4175`). | Same per-call pattern, no shared cache. |
+| Codex request size | `plugin/list` without kinds returns the whole online marketplace (~18 MB). | P15. |
+| Failure isolation | Any oversized reply ends the shared Codex process (`codexAppServerTransport.ts`, `handleTransportFailure`). | One list request stops every running ChatGPT thread. |
+| Compatibility | Retries chosen by **error message text**: `shouldRetryPluginListWithoutMarketplaceKinds`, `isPluginListUnavailable`, `shouldRetrySkillsListWithCwdFallback` (`codexAppServerManager.ts:296-322`). | Codex and Claude are Penkra-managed runtimes (`ManagedProviderSettingsBasePatch`: no custom binary), so the version is always known; string-sniffing fallbacks are guesses (rule 0.4). |
+| Freshness | Window focus or explicit reload; the provider's own change events are ignored. | Codex already emits `skills/changed` (generated protocol 0.163.0, `SkillsChangedNotification`: "treat as an invalidation signal"), `app/list/updated`, `account/updated`. Penkra handles none of them. |
+
+**Design:**
+1. **The server owns one `ProviderCatalog` service.** Clients never call providers for lists directly.
+2. **Scope: what a list actually depends on, and nothing else.**
+
+   | List | Scope | Loaded when |
+   |---|---|---|
+   | models (with efforts, capabilities) | `(provider, connectionId)` | first composer or picker that shows that Connection |
+   | commands, skills, installed plugins, agents | `(provider, connectionId, folderId)` | first time a composer's `/` or `@` menu opens in that folder |
+
+   Never `threadId`, never per window.
+3. **One load per scope:**
+   - single-flight (concurrent requests share it);
+   - kept in server memory with a `version` (monotonic per scope);
+   - an unchanged reload keeps the version.
+4. **Freshness is event-driven.** A scope reloads only on:
+   - **provider events:** Codex `skills/changed` → reload skills for that Connection's loaded folders; `account/updated` → reload models;
+   - **Penkra's own actions:** installing or uninstalling a plugin or skill through Penkra; Connection sign-in, sign-out or switch; a provider runtime update (P5 updater) → reload that provider;
+   - **file changes** where a provider has no events: Claude `<folder>/.claude/{commands,skills,agents}` and `~/.claude/{commands,skills,agents}`, watched only while that scope is loaded;
+
+   No window-focus refetch, no timers, no TTL.
+5. **Clients read and subscribe:**
+   - `provider.getCatalog({provider, connectionId, folderId?, kinds})` → `{version, models?, commands?, skills?, plugins?, agents?}`.
+   - Changes arrive on the existing server change channel as `catalog.changed {scope, version}`; the client re-reads only if it has that scope open.
+   - Delete `providerSkillsQueryOptions`, `providerCommandsQueryOptions`, `providerPluginsQueryOptions`, `providerModelsQueryOptions`, `providerAgentsQueryOptions`, `providerModelPrefetch.ts` and their focus refetches. One `useProviderCatalog(scope, kinds)` hook replaces them.
+6. **Each adapter implements one method, `loadCatalog(scope, kinds)`, using the provider's narrowest native requests:**
+
+   | Provider | models | commands / skills | plugins | agents | Process used |
+   |---|---|---|---|---|---|
+   | Codex | `model/list` | `skills/list {cwds:[cwd]}` | `plugin/installed {cwds:[cwd]}` | (none) | the Connection's account process via `getOrCreateAccountProcess`; **no thread required** |
+   | Claude | SDK model list | SDK `supportedCommands()` (includes skills/commands) | (none) | SDK agents | one discovery `query` per scope load, reused for all kinds of that load, closed after; a running session in the **same folder** may answer instead |
+   | OpenCode | its server API | `command.list` | (none) | `app.agents` | its existing server process |
+
+   - Kinds a provider does not have are absent, not `[]` with `source: "unsupported"`.
+7. **A discovery failure never stops anything.**
+   - A failed or oversized reply (P15 part 2) fails that load; the catalog keeps its previous version and records `error`.
+   - **UI (planner-owned, landed):** `ComposerCommandMenu` prop `loadFailed: {onRetry} | null`. With no items it shows "Couldn't load commands/skills/plugins. Retry"; with previous items, "Couldn't refresh. Retry". Wire it to the catalog scope's `error` and to a catalog reload for that scope. There is **no manual Refresh control**, and `forceRemoteSync`/`forceRefetch` are deleted with the old queries.
+   - No provider process, session or turn is stopped, restarted or retried because of discovery.
+8. **No version guessing:**
+   - Penkra knows each managed runtime's version.
+   - Requests are written for the supported version only. The text-sniffing fallbacks (`shouldRetry…`, `isPluginListUnavailable`) are deleted.
+   - A runtime that lacks a needed method is a version-gate error at startup (`provider.process.lifecycle`), not a silent fallback.
+9. **Bounds:**
+   - Lists contain only usable items: installed plugins, discovered skills and commands, available models.
+   - The 16 MiB frame cap stays (P15).
+   - Nothing is silently truncated.
+
+**Scenario walkthrough:**
+
+| Scenario | Today | After |
+|---|---|---|
+| Open 10 ChatGPT threads in one folder | 10 plugin requests (18 MB each), process killed | 0 requests until a menu opens; then 1 for the folder |
+| Two windows, same folder, both type `/` | 2 provider requests | 1 load; both windows read it |
+| Add a skill file while Penkra is open | seen on next window focus | Codex `skills/changed` / Claude file watch → reload → menu updates |
+| New folder, no thread yet, type `/` | Codex: error (no active session) | loads from the Connection's account process |
+| Codex catalog reply fails | may kill all threads | menu keeps previous items + "Couldn't refresh" |
+| Claude: folder A then folder B menus | cache thrash, temporary process each time | one load per folder, kept |
+| Sign in to a different ChatGPT account | stale lists until focus | Connection change → models and folder scopes reload |
+
+**Done when:**
+- `git grep -nE "refetchOnWindowFocus: \"always\"|providerPluginsQueryOptions|resolveProcessForDiscovery|shouldRetryPluginListWithoutMarketplaceKinds|isPluginListUnavailable|shouldRetrySkillsListWithCwdFallback|discoverCommandsViaTemporaryProcess" -- apps` is empty.
+- A server log of a session that opens 10 threads and both menus shows one catalog load per scope.
+- Each walkthrough row passes in Penkra Dev.
+
+**Operator decisions (2026-10-21):**
+1. Scope: all of it. P25 (discovery) + P15 (failure isolation) + **P26** (the provider runtime layer).
+2. Runtime versions: pinned per Penkra release, bumped locally (P26 §Versions).
+3. `@` plugin mentions: **installed plugins only** (no install suggestions).
+
+### P26. Provider runtime layer: one owner for every start and stop, failures that stay local, no guessed timers or text matching, known versions (operator, 2026-10-21)
+
+**Size:** about 25,000 lines.
+- `ProviderService.ts` 2,571; `ClaudeAdapter.ts` 5,738; `OpenCodeAdapter.ts` 4,289; `CodexAdapter.ts` 2,119; `codexAppServerManager.ts` 4,740; `opencodeRuntime.ts` 1,498.
+- `ProviderHealth.ts` 1,476; `ProviderDiscoveryService.ts` 736 (→ P25).
+
+The planner's review was light. Step 1 is the implementer's full inventory, which the planner checks before any refactor.
+
+**Findings (light review, 2026-10-21):**
+
+| Concern | Today | Problem |
+|---|---|---|
+| Who stops a session | `stopSession` is called from 6 modules: `ProviderService` (7 sites), `ProviderThreadSwitchCoordinator` (2, on Connection/model change), `turnDispatch` (1, runtime-mode change), `threadLifecycle` (2, archive/delete), `CodexAdapter` (1), `codexAppServerManager` (2). | No single owner or reason log. A stop can race a send, and nobody can answer "why did this session end?" |
+| Process ends from a request | P15: one oversized reply ends the shared Codex process. `handleTransportFailure` also fires on other request-level problems. | One request failure stops every thread on the Connection. |
+| Idle stop | Claude only: `THREAD_SESSION_IDLE_MS = 30 min` with generations, in-flight maps and displaced-stop waits (`ProviderService.ts:427-560`). | A resource policy expressed as roughly 130 lines of timer bookkeeping. It applies to one provider, and it hides why a session ended. |
+| Timers | `PROVIDER_START_SESSION_TIMEOUT 60 s`, `STOP 10 s`, `CLAUDE_INTERRUPT_TIMEOUT 10 s`, `CLAUDE_CONTEXT_USAGE_TIMEOUT_MS 1 s`, `OPENCODE_PROMPT_ACCEPTED_ACTIVITY_TIMEOUT_MS 60 s`, `OPENCODE_PROMPT_ACCEPTED_RECOVERY_DELAYS_MS [2, 5, 10, 20 s]`, `DEFAULT_OPENCODE_SERVER_TIMEOUT_MS 20 s`, `CODEX_PENDING_SETTLE_DEADLINE_MS 2 s`, plus 12 timer sites in the Codex manager. | Several are guesses (recovery ladders, "activity" waits), not deadlines on something that can truly hang (rule 0.5). |
+| Retries | Codex manager 16 sites, OpenCode adapter 9, Codex adapter 7, Claude adapter 6. | Retries hide failures and double work (rule 0.5). |
+| Error-text matching | `message.includes(...)` and similar: Claude adapter 38 sites, Codex manager 20, Codex adapter 17, OpenCode adapter 11. | Behaviour depends on provider wording, which changes with each automatic update. |
+| Versions | `providerUpdateCoordinator` checks hourly (`PROVIDER_UPDATE_INTERVAL`) and installs the GitHub **`latest`** release of Codex, Claude and OpenCode when no session is active (`managedProviderArtifact.ts:119`). The adapters declare one protocol each (`MANAGED_PROVIDER_ADAPTER_RELEASES`). | Penkra runs provider versions nobody tested it with. That is why fallbacks and text matching accumulated. |
+| Discovery | See P25. | |
+
+**Design:**
+1. **One owner: `ThreadRuntime`** (in `ProviderService`, replacing the scattered calls). Per thread, one state machine:
+   - States: `none → starting → ready → running → stopping → none`.
+   - The only entry points are `ensure(threadId, selection)`, `stop(threadId, reason)` and `onProviderExit(threadId, exit)`.
+   - `reason` is one of `user-stop | archive | delete | selection-change | runtime-mode-change | connection-removed | runtime-update | idle | app-quit`.
+   - Every transition writes one `provider.session.lifecycle {threadId, provider, from, to, reason}` log line. P15 step 1 already logs process exits.
+   - Thread switch, turn dispatch and lifecycle code call `ensure`/`stop`; they never call `adapter.stopSession` directly.
+   - A `stop` during `running` first interrupts the turn (the same path as the Stop button), then stops.
+2. **Process ownership is explicit per provider.**
+
+   | Provider | Process | Ends only when |
+   |---|---|---|
+   | Codex | one app-server per Connection (exists) | the Connection is removed or signed out; a runtime update (when no turn runs); app quit; or it exits by itself (logged) |
+   | Claude | one SDK process per thread session | its `ThreadRuntime` stops |
+   | OpenCode | its shared server (exists) | as Codex |
+
+   Request failures never end a process (generalizes P15 part 2 to every adapter).
+3. **Failure isolation rule, every adapter:**
+   - A failed request rejects that request.
+   - A broken transport (unparseable framing, closed pipe) or a process exit ends that process. Only the threads it served are cut off, with `provider-stopped` (P12) and the logged exit.
+   - Nothing restarts automatically. Play or the next message starts a new turn (P12).
+4. **Timers are deadlines on things that can truly hang, nothing else:**
+   - A process start that never reports ready.
+   - A stop that never exits (then SIGKILL the process tree).
+   - An interrupt that is never acknowledged.
+
+   Each is one named constant with its reason, ends in a typed error the UI shows, and is never retried. Recovery ladders and "activity" waits are deleted; the inventory (step 1) lists each one and what event replaces it.
+5. **No error-text matching:**
+   - Adapters classify provider errors from structured fields (codes, JSON-RPC error codes, SDK error types) for the pinned version.
+   - Where a provider gives only text, classification lives in one function per adapter with tests against that version's real messages.
+6. **Idle policy:**
+   - Kept only where a process per thread costs memory (Claude).
+   - It becomes `stop(threadId, "idle")` from one place, when the thread has been `ready` (no turn, no open question, no queued message) for `THREAD_SESSION_IDLE_MS`. That constant is kept, operator-approved, rule 0.5: about 200 MB per idle Claude process.
+   - The generation/displacement bookkeeping is replaced by the state machine (an `ensure` during `stopping` waits for `none`, then starts).
+7. **§Versions:** pinned per release (below). Protocol types come from the pinned version.
+
+**§Versions: decided 2026-10-21 (operator): pinned per Penkra release, bumped locally before a release.**
+- **Delete automatic provider updates:**
+  - `providerUpdateCoordinator.ts` (the hourly GitHub `latest` check and install, including first install from `latest`, `:273`).
+  - `versionAdvisory` / `behind_latest` in `packages/contracts/src/server.ts:40-63` and the advisory code in `ProviderHealth.ts` (`:980-1010, 1117-1145, 1273-1280`).
+  - The provider update-check preference and its notifications (Settings, settings search, notification filtering; CHANGELOG lines 1029/1045 describe them).
+  - Their tests.
+- **Keep the installer** (`managedProviderArtifact.ts`, `managedProviderArtifactInstaller.ts`), called only with an exact version.
+- **New file, committed: `providerRuntimes.json`.** It holds the exact version and per-platform `sha256` for `codex`, `claudeAgent` and `opencode`.
+  - At server start, `ensurePinnedProviderRuntimes` installs any provider whose active version differs from the file, verifying the sha256.
+  - It activates the new version only when no thread on that provider is running (the existing safety rule), and otherwise on the next start.
+  - It never asks GitHub for "latest".
+  - Rolling back Penkra brings the previous file, so the previous version is used (it is still on disk).
+- **Bumping is local, before a release (simplest; no CI bot):**
+  - `bun run providers:check` prints each provider's newest release next to the pinned one. Read-only.
+  - `bun run providers:bump <provider> <version>` does three things:
+    1. updates `providerRuntimes.json` (downloads and records sha256);
+    2. regenerates protocol types (Codex `app-server generate-ts` into the repo's generated folder, the Claude SDK package version, the OpenCode SDK);
+    3. runs that provider's contract tests against the real binary: start a session, a turn, steer, a question, stop, the P25 catalog, and **one call to every protocol method Penkra sends, with real params** (the list is generated from the adapter's request call sites, so a new call site is covered automatically).
+  - The bump is an ordinary commit, reviewed and run through CI like any other.
+  - `release.yml` only verifies that `providerRuntimes.json` exists and that each sha256 matches the downloaded artifact. It never bumps.
+- **Writing to update:**
+  - `docs/release.md` gets a "Provider runtimes" step: check → bump → contract tests → release notes list `old → new` per provider.
+  - The release notes template.
+  - `docs/provider-connections.md` and any doc or Settings copy that says providers update themselves (the implementer greps for "update" in `docs/` and Settings strings and lists each change in the commit).
+  - A CHANGELOG entry for the removal.
+- **Trade-off accepted:** a new model that needs a newer provider CLI arrives with the next Penkra release.
+
+**Inventory review (planner, 2026-10-21, `docs/qa/provider-runtime-inventory.md` at `5d37f4ea8`). These amendments override "Design" above where they differ.** Row references (PS, CM, CA, CL, OA) are the inventory's.
+
+**A. Corrections to the design:**
+1. **Process ownership follows the existing launch identity** (`ProviderLaunchResolver.ts:211-214`, checked). It does not follow my "per Connection" shorthand.
+
+   | Provider | Process key (unchanged) | A process ends only on |
+   |---|---|---|
+   | Codex | installation + profile (≈ Connection); threads are native conversations inside it | Connection removed or signed out, runtime activation, app quit, or its own exit |
+   | Claude | one SDK process per thread session | that thread's `stop` (any reason), its own exit |
+   | OpenCode | installation + profile + **native-state identity**, carrying **thread-scoped gateway credentials** (OA `3268, 3274`) | its last lease released by `stop`, Connection removal, runtime activation, app quit, or its own exit |
+
+   - **Superseded by E:** OpenCode moves to one process per Connection with per-call thread identity (`sessionID`). Until E lands, today's per-thread OpenCode processes keep their per-thread gateway identity.
+   - **A session stop is not a process stop** (CM `stopSession:2143` only interrupts and unsubscribes). `ThreadRuntime` logs both levels: `provider.session.lifecycle` and `provider.process.lifecycle`.
+2. **Stop (the button) is an urgent interrupt, not disposal.**
+   - `ThreadRuntime` has a fourth entry point, `interrupt(threadId)`. It never waits behind `ensure`/`starting`/`stopping` serialization (today's urgent path, PS `1838`, CL `5184`, OA `3696`).
+   - If the thread is `starting`, `interrupt` cancels the start (the start's abort signal) and the state returns to `none` with reason `user-stop`.
+   - `stop(threadId, reason)` disposes; `interrupt` never disposes.
+3. **Idle (Claude) also waits for native background tasks.**
+   - A thread is idle-eligible when it is `ready` **and** has no turn, no open question, no queued message, and **no live native background task** (today's PS `2135` check, kept).
+   - The timer starts only when all five hold, and restarts when any of them changes.
+4. **Deadline categories.** These are all bounded external operations, each one named constant with a typed outcome, never retried, never killing anything beyond the operation they bound.
+
+   | Category | Kept as is (inventory rows) |
+   |---|---|
+   | Lifecycle | start 60 s (PS `1459`); timed-out-start cleanup 10 s (PS `1467`); interrupt ack 10 s (CL `5186`); OpenCode server ready 20 s (`opencodeRuntime:1075`) |
+   | Process-tree exit proof | `supervisedProcessTeardown` (`88, 173-245`): TERM grace, force-exit wait, descendant inspection. **Kept, including its polling.** macOS gives no exit event for non-child descendants, so process-table inspection is the proof that prevents overlapping owners. This is the one allowed polling site; rule 0.5 lists it. |
+   | Probes (health, version, connectivity) | CLI probes 4 s; connectivity probes 20 s (CM `2437`, CL `5616`, OA `4005`); health 20 s (`ProviderHealth`). They report `timeout` as a typed outcome; they never end a session. |
+   | Install | artifact install 5 min (`managedProviderArtifactInstaller:484`) |
+   | Auth helpers | browser-open 15 s and exec 30 s (`claudeManagedAccountLogin:81,99`) |
+   | Request | the JSON-RPC default (CM `3877`, 20 s) stays as the deadline for **non-turn requests** and rejects only that request (it already never ends the process). Catalog loads (P25) use it. Turn-start and interrupt use their lifecycle constants. |
+
+**B. Dispositions.** Delete = remove with its tests; Replace = use the named event or field; Classifier = one version-tested function per adapter (allowed by design 5 when only text exists).
+
+| Inventory row | Disposition |
+|---|---|
+| CM `3981` 750 ms synthesized `turn/completed` after legacy `task_complete` | **Delete** once the pinned Codex contract test shows `turn/completed` always arrives (it is the v2 protocol's terminal event). No synthesized completion from silence. |
+| OA `1552, 1595, 1640` quiet windows; OA `1910, 1923` 2/5/10/20 s recovery ladder + 60 s no-activity failure | **Replace** with OpenCode's ordered terminal events on its event stream (session idle / message completed for the pinned version). The contract test must prove them first; if they are not reliable at the pinned version, **stop and report** before deleting. No silence-based completion or failure. |
+| OA `2046, 2102` 500 ms inline wait for prompt admission | **Replace:** admission is the HTTP response of the submit call; progress is the event stream. No window. |
+| CA `99-111` rollout adoption, 50 × 20 ms polling, matched on error copy | **Replace:** adopt when Codex reports the conversation file, `Thread.path` (non-null, generated protocol 0.163.0 `Thread.ts:70`), from the `thread/start`/`thread/started`/`thread/read` payload. The contract test establishes when it is non-null. No file polling. |
+| CL `2166` context usage: 1 s timeout permanently disables usage for the context | **Replace:** a usage read failure yields "unknown" for that read only; nothing is disabled. Usage is P14's server push. |
+| CM `1471-1492` one automatic fresh start after a pre-open transport failure | **Delete** (design 3: no automatic restart). The start fails with its typed error; the next send or Play starts again. |
+| CM `1889-1900` review interrupt retry after timeout + error copy (CM `4399`) | **Replace:** read the exact active turn from the native snapshot **before** interrupting, then interrupt once. Typed timeout, no retry. |
+| PS `1576-1578` compensating restart of the previous provider after a failed cross-provider replacement | **Delete.** A failed replacement leaves the thread at `none` with the error, and its **stored selection is unchanged** (the selection commits only with a successful start). The next send `ensure`s with that selection. |
+| `codexManagedAccountLogin:202-218` 40 × 100 ms account polling | **Replace** with Codex `account/updated` (protocol notification, `AccountUpdatedNotification`). |
+| `opencodeRuntime:1432-1446` `models --verbose` fallback on error text | **Delete** (pinned CLI). |
+| `opencodeRuntime:1340` agents 2 s timeout → empty list | **Replace:** P25 failed-kind semantics (keep the previous items + "Couldn't refresh"); timeout is the request category above. |
+| CM `293-322` skills/plugins compatibility phrases and `isPluginListUnavailable` | **Delete** (P25 + pinned versions). **Corrected 2026-10-21:** Codex 0.163.0 answers an unknown method **and** a malformed request with the same `-32600 Invalid request` (planner probe in an isolated `CODEX_HOME`: `plugin/doesNotExist` and `plugin/installed {cwds: "x"}` both `-32600`). So there is **no runtime capability detection**. The `providers:bump` contract gate calls every method Penkra uses, with real params, and fails the bump if any is rejected. At runtime a rejected request fails only that request with the provider's **actual** error (code + message) and stays local. No wording-based detection, no fallback. |
+| PS `1990` `issue.includes("no persisted provider binding exists")` | **Replace** with the directory's typed `Option` absence. |
+| CA `220-230`, CL `1334-1341` "not found / closed" phrases | **Replace** with the adapters' own typed `requireSession` not-found/closed errors. Broad "not found" never classifies a provider error. |
+| CM `4469-4472`, `providerCliOutput:26`, `ProviderHealth:283-299, 1020` | **Replace** with spawn error `code` (ENOENT), exit status + pinned auth-status JSON, and the probe's typed `outcome:"timeout"`. |
+| CL `595-597, 630-634, 643, 655-664, 1111` interrupt, exit, missing-conversation and cancel text | **Classifier** (`claudeErrorClassifier.ts`) with tests against the pinned SDK's real messages. Structured SDK fields (`subtype`, `is_error`, child `code`/`signal`, pending-interrupt identity) are checked first. CL `643` (missing conversation → invalidate resume cursor) is a product rule and stays, inside the classifier. |
+| CL `1118`, CA `390-405`, CM `4402-4423` type substrings | **Replace** with exact pinned discriminants (`type ===`). |
+| CL `1172-1206` diagnostic/punctuation display sanitizing; CM `559-565` error rewrite; CM `3099` stderr diagnostic | **Classifier** (presentation only; never drives lifecycle). |
+| OA `3040` abort regex | **Replace** with the pending abort turn id; the SDK abort discriminator is confirmed in the contract test. |
+| OA `671-672` overflow regex | **Delete** the regex; the exact `ContextOverflowError` name check stays. |
+| Tool-name categorization (CL `775-833`, OA `309-324`), protocol prefixes, MIME, UUID, finish reasons, cumulative-text reconciliation | **Unchanged** (not error heuristics). |
+| `main.ts:436` installer → `stopAll` | **Replace:** pinned activation happens at startup before sessions. A runtime that must change while threads exist activates on the next start; no `stopAll`. |
+| `wsRpc.ts:650` disconnect → adapter `stopAccount` | **Route** through `ThreadRuntime.stop(thread, "connection-removed")` for that Connection's threads, then the adapter closes the process. |
+| `ProviderHealth:1455` 24 h latest advisory; `providerUpdateCoordinator` | **Delete** (§Versions). |
+
+**C. New defects found by the inventory (fix in the step named):**
+1. **Claude command discovery runs `claude` from the system PATH** (`ClaudeAdapter.ts:5309`, checked), not the managed binary. Commands can come from a different Claude version than the one running turns. **P25** loads Claude's catalog with the managed launch binary.
+2. **The first install of a provider pulls GitHub `latest`** (`providerUpdateCoordinator:273`). §Versions installs only the pinned version, including the first install.
+3. **The Codex catalog request is mostly discarded:** the normalizer keeps 1 of 2 marketplaces from the 18 MB reply. P25's `plugin/installed` (37 KB measured, contract-checked on 0.163.0) is both smaller and what the UI shows.
+
+**E. Process model review (operator, 2026-10-21: "why one OpenCode process per thread?")**
+
+**Why it is per thread today:** two choices made at process start, not requirements.
+1. The Penkra agent gateway pass (the per-thread token agents use for `penkra` tools: which folder's tabs, which thread they act as) is injected as process-wide MCP config (`OPENCODE_CONFIG_CONTENT` at spawn, `OpenCodeAdapter.ts:3257-3280`).
+2. Each thread's conversation storage is its own data directory (`nativeStateRoot` from `nativeStateIdentity`, `ProviderLaunchResolver.ts:156, 214`), so deleting or copying a thread is a directory operation.
+
+**Codex already does both without a process per thread:**
+- It runs one shared app-server per Connection.
+- The pass is sent with each thread's start (`config: buildCodexThreadMcpConfig(lease.connection)`, `codexAppServerManager.ts:1295`).
+- Conversations live in the Connection's profile and are adopted per thread (`adoptManagedCodexRollout`).
+
+**OpenCode supports the same model (checked against the installed 1.19.x):**
+- Plugin tools receive the calling conversation's `sessionID` on every call (`@opencode-ai/plugin` `ToolContext.sessionID`, `tool.d.ts:3`). Penkra already ships an OpenCode plugin (`opencode-plugins/penkra-image-transform.js`).
+- Single conversations can be exported and imported (`opencode export [sessionID]`, `opencode import <file>`), and the server API deletes a session.
+
+**Decision (planner recommendation; the operator asked for the simpler design):** one process model rule for all providers.
+
+| Provider | Process | How a thread is identified | Conversation storage |
+|---|---|---|---|
+| Codex | one per Connection (unchanged) | pass sent with `thread/start` (unchanged) | Connection profile + per-thread rollout adoption (unchanged) |
+| OpenCode | **one per Connection** (installation + profile, like Codex) | Penkra's gateway tools become a **Penkra OpenCode plugin**. Each call carries `context.sessionID`; the plugin calls the gateway with the **process's** Connection-scoped token plus that `sessionID`. The gateway maps `sessionID → threadId` (Penkra created the session and records the mapping at start) and refuses a session that is not registered to that process. The model cannot supply or forge `sessionID`; it comes from OpenCode's runtime context. | the Connection's OpenCode data directory. **Delete thread** = server `session.delete`. **Copy to another Connection** = `export` → `import` into the target Connection's server (replaces copying a per-thread directory). |
+| Claude | **one per thread** (unchanged: the Agent SDK runs one CLI process per query) | pass in that process's MCP config (unchanged) | per-thread native state (unchanged) |
+
+**Consequences:**
+- **Idle stop stays Claude-only**, because only Claude has a process per thread. The operator's 2026-10-21 question resolves itself: there is no idle OpenCode process per thread to stop.
+- An OpenCode process exit cuts off that Connection's OpenCode threads, the same as Codex. That is acceptable under the failure isolation rule (A, design 3).
+- The `nativeStateIdentity` part of OpenCode's isolation key, the per-thread gateway MCP injection and per-thread `OPENCODE_CONFIG_CONTENT` are deleted. The refusal at `OpenCodeAdapter.ts:3268` becomes "session not registered to this process".
+
+**Verify before building (contract tests on the pinned OpenCode, step D2):**
+1. A plugin tool receives the right `sessionID` for concurrent sessions in different folders.
+2. Each session runs in its own working directory on one server (per-request `directory`).
+3. `export` → `import` round-trips a session, with tools and attachments, into another server.
+4. `session.delete` removes its storage.
+5. A crash of the shared server reports exit for exactly its sessions.
+
+If any of these fails at the pinned version, **stop and report**; OpenCode then keeps per-thread processes and the idle rule extends to it.
+
+**Migration:**
+- Existing OpenCode threads have per-thread data directories. On the first `ensure` after the change, each is exported from its old directory and imported into the Connection's server, once, recorded in the thread's runtime binding.
+- The old directory is deleted only after a successful import.
+- Threads never opened again are migrated by retention when archived or deleted, or left as they are.
+
+**D. Order (replaces "Work, in order" steps 3–6):**
+1. **P15 part 2 + P25** (unchanged).
+2. **§Versions first among the refactors.** Pinned runtimes plus the per-provider **contract-test harness** against the real pinned binaries. The silence-heuristic deletions (B) need that harness's evidence.
+3. `ThreadRuntime` (A1–A3), migrating callers one module at a time. Then E (OpenCode per Connection), after its contract tests pass. Each migrated caller passes a reason; the archive call keeps its place inside the SQL transaction (inventory §1 note on `threadLifecycle.ts:143`).
+4. B's Delete/Replace rows, one adapter per commit (Codex, then Claude, then OpenCode). Each commit names its inventory rows and the contract test that proves the replacement event.
+5. B's Classifier rows last.
+
+**Done when** (adds to the above):
+- The inventory gains a "Status" column, with every row marked kept, replaced, deleted or classifier and a commit id.
+- The contract tests for all three pinned providers run in `providers:bump`.
+
+**Work, in order:**
+1. **Inventory (implementer, deep; no code changes).** One table each for:
+   - every `startSession`/`stopSession`/interrupt call site, with its trigger and reason;
+   - every timer, timeout and retry, with what it waits for and the event that could replace it;
+   - every `includes(`/regex on provider error or output text, with the structured field that could replace it;
+   - every process-ending path in each adapter, and what triggers it.
+
+   Commit as `docs/qa/provider-runtime-inventory.md`. The planner reviews it and amends this item before step 2.
+2. **P15 part 2 + P25** (they remove the worst failure first).
+3. `ThreadRuntime` owner and reasons (design 1, 6), migrating callers one module at a time.
+4. Failure isolation in every adapter (design 2, 3).
+5. Timers, retries and text matching, following the reviewed inventory (design 4, 5).
+6. §Versions (pinned runtimes, local bump, deletions, doc updates). It can run in parallel with steps 3–5.
+
+**Done when:**
+- `git grep -nE "\.stopSession\(" -- apps/server/src` matches only `ThreadRuntime` and the adapters.
+- Each session end in a day of Production logs has one `provider.session.lifecycle` reason.
+- No provider process exits except for the listed reasons or by itself.
+- The inventory's "delete" rows are gone.
+
+### P27. Penkra's data folder grows without bound: 122 GB on 2026-10-22 (operator, 2026-10-22)
+
+**Evidence (planner, read-only `du`/`find` on `~/Penkra/.penkra/userdata`, 2026-10-22):**
+
+| Folder | Size | What fills it |
+|---|---|---|
+| `provider-connections/` | 49 GB | One ChatGPT Connection is **39 GB**: `codex-home/sessions` 23 GB (437 rollouts; **149 have link count 1**, i.e. no thread adopted them: probes, discovery, deleted threads), `xdg-cache` 7.1 GB (uv 3.1, pnpm 1.3, pip, bun), `codex-sqlite-home` 4.1 GB, `xdg-data` 2.5 GB, `xdg-config` 1.8 GB |
+| `provider-native-state/` | 29 GB | 521 per-thread directories |
+| `thread-workspaces/` | 18 GB | 253 directories; one (`agent-ed372a7c…`, App thread) is 15 GB |
+| `provider-runtimes/` | 15 GB | **64 installed versions** kept forever: Claude 25 (≈190–260 MB each), Codex 25 (≈270–325 MB), OpenCode 11, Pi 3 |
+| `state.sqlite` + backups + `state.sqlite.corrupt-20260808T0848Z.sqlite` | 3.4 + 3.2 + 2.7 GB | |
+| `attachments`, `logs`, `tool-results` | 0.5, 0.4, 0.1 GB | |
+
+**Rule: everything Penkra writes has an owner, and is deleted with its owner.** No size-based sweeps, no timers beyond the existing retention schedule (2.20).
+
+| What | Owner | Deleted when |
+|---|---|---|
+| Provider runtime version | `providerRuntimes.json` (P26 §Versions) | After a pinned version activates, every other version is deleted **except the previous pinned one** (rollback). Runs in `ensurePinnedProviderRuntimes` at startup, only for versions no process uses. Expected 15 GB → about 1 GB. |
+| Codex rollout in the Connection profile, native-state directory, thread workspace, the thread's attachments and tool results | the thread | The single thread-delete path (`threadLifecycle` delete, including retention's `deleteExpired`) removes all of them in the same operation. Today it removes only native state. |
+| Discovery, probe and connectivity-test conversations (Codex rollouts, Claude/OpenCode sessions) | the probe | Deleted when the probe ends (P26 probes already close; they must also delete their native files). |
+| Tool caches (`uv`, `pnpm`, `pip`, `bun`) | Penkra, shared | One shared cache directory for all Connections (`XDG_CACHE_HOME` and each tool's cache variable). Caches hold no credentials, so per-Connection copies only duplicate. The audit confirms none of these caches stores a credential before this changes. |
+| `state.sqlite.backups` | the migration that made them | Keep only the newest pre-migration backup per release (rollback, 5.A); the older ones go. |
+
+**Work:**
+1. **Audit first (implementer, deep; no deletes).** For each folder above: who writes it, who deletes it today, and true bytes. Rollouts are hard-linked into native state (`adoptManagedCodexRollout`), so measure with one `du` over both trees. Also list the orphans: rollouts, native-state directories and workspaces with no live or archived thread. Commit `docs/qa/disk-usage-audit.md`. The planner reviews it before step 2.
+2. Owner-based deletion for the table above, with tests. Every delete is a thread, probe or runtime lifecycle event.
+3. **One-time cleanup of existing orphans:** a dry-run report (paths, bytes) to the operator first. Delete only after the operator approves. It includes `state.sqlite.corrupt-20260808T0848Z.sqlite` (2.7 GB): the August incident it preserved is closed, nothing reads it, and the planner recommends deleting it with the rest.
+
+**Done when:** after the cleanup, the folder's size equals the sum of live and archived threads' data, plus two runtime versions per provider, plus one cache and the current database with its one backup. Deleting a thread in Dev frees its rollout, native state and workspace (measured).
+
+
+### P28. Connection-native usage: remaining validation
+
+Usage isolation and native request handling are implemented and released in 0.14.5.
+Implementation, contracts, focused checks and their limits are recorded in
+`docs/qa/connection-native-usage-20261022.md`; installed/public release evidence is
+in `docs/qa/production-0145-local-20261022.md`.
+
+**Standing rule:** usage comes only from the selected Connection's managed provider
+runtime, never personal credential files, direct token reads or a binary on PATH.
+Only native signed-out evidence means `needs-auth`; a failed usage read is
+request-local `error`. Codex quota windows and credits come from
+`account/rateLimits/read` (`account/usage/read` is token history, not credits).
+Claude uses its managed SDK usage control request. OpenCode remains unsupported.
+
+**Still open:**
+1. Compare each Connection's displayed numbers with that account's provider dashboard.
+   The recorded visual check covers one signed-in Codex Connection, not every account.
+2. Demonstrate in isolated Dev that unavailable/expired personal CLI credentials cannot
+   affect any Connection's displayed usage. Do not move credentials used by live
+   personal sessions; native-profile tests already pass, but the planned all-account
+   end-to-end check has not been completed.
+
+### Remaining validation from P0–P8
+
+Standing contracts and completion references are retained in
+`docs/qa/todo-ledger-pruning-20261022.md`; do not reimplement those finished steps.
+
+- P3: day-long panel validation (no blank panel; zero stale `window-hide-applied`).
+- P5/P18: operator sleep check (`pmset -g assertions` while a thread works).
+
+### Rules from the finished P0 of 2026-10-13 (operator decisions; the work is in git history, `Step P0 (1)`–`(7c)`)
+
+- **D1 Failed sends.** A failed message stays in the thread as Failed and goes out with the next send or Play, in order. An app quit mid-send ends the same way (startup cut-off → Failed). There are no retry/remove buttons and no composer restore. Only provider-reported failures or a provider process exit may fail a delivery. Nothing Penkra checks before the provider call may fail on message content (an unreadable mention is sent as its plain name).
+- **D2 One rule for every origin.** Once admitted, agent and user messages behave identically: a queued head that fails stays first with `last_error`, and failed direct sends go out with the next send from any origin. Each member keeps its own origin inside a combined message, and agent members carry their `<agent_message_sender>` block. The gateway call errors only when admission is rejected.
+- **D3 Reasoning display = 0.14.3.** Codex: one reasoning row per completed item with a readable summary. Claude/OpenCode reasoning text: not stored.
+- **D4 Stalls are removed at the cause.** No watchdog, auto-restart or "backend not responding" handling.
+- **D5 Busy target threads.** Agents check `status`/`queuedTurns` before sending. A send to a busy thread returns `plan: "queue"` with `position`/`queueLength`. Acting now means `now: true` or `penkra_steer_message` on the agent's own queued message.
+- **D6 History rebuild is bounded by context.** After the last compaction, newest first, within `PROVIDER_SEND_TURN_MAX_INPUT_CHARS`, with a `{kind:"limit", omittedBefore}` boundary and the `penkra threads read` pointer. Never the whole thread, never a failure.
+- **Size at admission.** User-message `data` over `THREAD_ITEM_DATA_LIMIT_BYTES` is rejected at admission (nothing written, composer keeps its text). User rows never pass through `capThreadItemData`.
+- **Combined size.** Each delivery sends the longest oldest-first run of [failed rows with payloads…, message being delivered] within 8 attachments and 120,000 formatted characters. The rest goes in the next turn through normal head delivery.
+- **Origin.** `MessageOrigin` is `user` | `agent{senderThreadId}`. Browser inputs carry no origin; the server assigns it. Historical agent rows whose sender was lost in migration 176 (10,914) keep the agent label with no sender link.
+
+### Later (recorded, not started)
+
+- **Detached host after P3 (report only).** Under P3's rule, tabs whose folder is not open in any window are not agent-usable. That removes the command-delivery reason for the off-screen detached host (`appTabViewHost.ts:2504-2543`, `d752139131`). Report whether anything else needs it (retained renderer lifetime, background loading) and whether it can be deleted.
+- **Historical tool rows still `running`:** 1,552, nearly all created before 2026-10-10 (backfilled). Report only: whether the transcript shows them as running, and whether migration should settle them as `interrupted`.
+- **"Single sliding wake-up" in `Step P0 (7a)`'s invalidation streams:** confirm it waits on an event, not a timer (rule 0.5).
+- Steer while a send is admitted but its turn has not started yet (thread `idle`, row `sending`) is queued, not steered.
+- `ThreadSender.queuedThread` scans every thread by page to find a message id (`ThreadSender.ts:383-405`).
+- Dev startup waits on a `Listening on http://` log line the server no longer prints (`docs/stream-steer-regressions-evidence.md`). Possibly fixed by `ee01fea57`; confirm.
+
+**Items whose status is unconfirmed (pruned 2026-10-14).** B, C, D, M, N and O pass their done greps. F, G and I landed in Steps 12–13 and the 2026-10-14 Production update. All are removed (see this file's history). The rows below had no commit that clearly closes them; the implementer confirms each against its done criteria and reports, before any new work on it.
+
 | # | item | done when |
 |---|---|---|
-| A | **Composer pick lives in the draft (2.4).** In progress, uncommitted at 2026-10-11 18:55. | Picking an account/model with no send leaves the thread row unchanged and survives reload via `threads.draft`; the next send (or queue delivery) carries the selection and the 4.1 switch writes `connection_id` + `native_state_id` in one write before the turn starts; a pick during a running turn leaves that turn and the row alone until the next delivery; `now` with a different account interrupts, then delivers on the new selection. No server path writes `connection_id`/`model` outside a turn start (the `updateThread` `connection` and `model` actions are deleted if uncalled). Tests for each. |
-| B | **Fold the old provider state into `threads` (4.1).** `thread_harness_states`, `thread_runtime_bindings`, `provider_session_runtime`, `provider_native_state_generations`, the switch/fork operation tables. Migration `connection_id` rule in 3 (owner, with file:line evidence for the owner column). | No code outside migrations names these tables; migration test with a thread whose old composer value differs from the owner. The web Play/Continue path (`thread.turn.recover`, `bindingRevision` at `contracts/orchestration.ts:907`, `threadProviderBindingQuery` and `bindingForContinue` in `ChatView.tsx`) reads the thread's own `connection_id` and no binding revision; the binding query is deleted. |
-| C | **Delete the old pipeline (2.2, 2.3).** `OrchestrationEngine`, `OrchestrationReactor`, `ProjectionPipeline`, `projector.ts`, `decider.ts`, `ProviderCommandReactor` (and its timers, decision C 2026-10-11), `ProviderRuntimeReconciler`, `providerIntentOutboxWorker.ts`, the outbox, receipts, events, deliveries and consumer tables. Removing the legacy pump also removes the `Effect.catchCause`/`logWarning` swallow around the clean-core apply in `ProviderRuntimeIngestion.processRuntimeEvent`; a write failure must surface. Report lines removed. Turn timing (operator 2026-10-11): every turn shows its duration in the thread, also after restart, so each turn's start and end are persisted with the turn; task-completion notifications fire from the in-memory turn-end event, not from a stored read. One allowed exception until the reconnect decision (operator, pending): the new consumer keeps the single `thread_runtime_bindings.connection_id` read for usage/rate-limit attribution (was `ProviderRuntimeIngestion.ts:666-672`), commented with that decision; it goes with item B's table drop. | `git grep -l <name> -- apps packages ':!**/Migrations/**' ':!**/Migrations.ts' ':!**/Migrations.test.ts'` is empty for each table in 4.1 and each name here. Counts at 2026-10-11: `OrchestrationEngine` 29, `ProjectionPipeline` 13, `ProviderCommandReactor` 11, `OrchestrationReactor` 6, `ProviderRuntimeReconciler` 1, `orchestration_events` 16, `provider_intent_outbox` 4. |
-| D | **Finish removing approvals (2.5).** Symbols `ApprovalRequestId`, `pendingApprovals`, `pending_approval_count`, `ProviderApprovalDecision`, `respondToRequest`, `binding_revision` (remove, do not rename). Reconnect decision (operator 2026-10-11): no automatic account switching. An expired login shows an error in the thread and the user taps to switch account; a removed account makes the thread ask the user to pick another. The `binding_revision` increments in `ProviderConnections.ts:359,434` and its fencing read in `ProviderIntentOutbox.ts:108` stay until item C's outbox deletion, and go with it. | Same grep empty. Counts at 2026-10-11: `ApprovalRequestId` 30, `respondToRequest` 16, `ProviderApprovalDecision` 10, `binding_revision` 6, `pendingApprovals` 3. |
-| E | **Rule 0.5 sweep.** List every remaining fixed timeout, retry, delay and polling interval in product code (found at 2026-10-11: `claudeCredentialKeepalive.ts:33` `COMMAND_TIMEOUT_MS = 20_000`, `providerUsage/credentials.ts:10` `DEFAULT_OAUTH_REFRESH_TIMEOUT_MS = 15_000`). Each is replaced by the event that means done, or reported to the reviewer if no such event exists. Operator 2026-10-11: `ChatView.tsx` `ATTACHMENT_PREVIEW_HANDOFF_TTL_MS` (5 s) is removed; blob previews are handed off and revoked when the transcript renders the persisted `/attachments` URLs for that message, not on a timer. Further operator decisions 2026-10-11: (1) Codex runs as one shared `codex app-server` per account (isolation key), pooled and reference-counted like `opencodeRuntime.ts` `pooledServers`: threads open in it with `thread/start`/`thread/resume` (own `cwd`, `model`), side requests (models, account, plugins, voice auth) use the same process, and it stops when its last thread closes; `discoverySessions` and `CODEX_DISCOVERY_SESSION_IDLE_MS` are deleted. Tool calls are attributed to the calling thread from state Penkra already holds (the Codex thread id to Penkra thread mapping), not from a per-process key; if the investigation finds no such path, report it, do not add a workaround. (5) The `Sidebar.tsx` 1_500 ms click highlight is removed; the highlight follows the open route; manual click-through checks for flicker. (6a/6b/6c) display lifetimes, ticking clocks and external waits stay as named constants with reason comments. (7) Provider version and release lookups run at startup and then once every 24 h while the app stays open (one named constant, client-side), never on window focus. (8) credential TTLs and input debounces stay as named constants; data-cache TTLs are removed in favour of refresh on the event that changes the data (account switch, settings opened, provider update); automatic retries (providerDiscovery retry 3) are removed and the error is shown with a user retry. (9) Analytics (`AnalyticsService.ts`) follows the standard PostHog client pattern: send when 20 events are buffered (existing `flushBatchSize`) or every 10 s (PostHog's own default flush interval, one named constant replacing the 1 s loop), and flush on shutdown via the existing finalizer. (2) Idle processes (operator 2026-10-11): the `ProviderSessionReaper.ts` sweep (5 min interval) is deleted. Shared provider programs (Codex pool, OpenCode `pooledServers`) stay open while the app runs and close on app quit, account removal or provider update; `OPENCODE_LOCAL_SERVER_IDLE_TTL_MS` is deleted and the Codex pool gets no idle close. Per-thread programs (Claude) use a per-thread idle debounce: one timer per thread, started when the thread becomes idle (no active turn and no running background task), cancelled by any send or provider event for that thread; when it fires that thread's session stops, and the next send restarts and resumes it. The delay is one named constant `THREAD_SESSION_IDLE_MS` = 30 min (the existing value). Done when no sweep or interval remains, a background task keeps its session alive, and a stopped Claude thread resumes the same conversation on the next send. | `git grep -nE "setTimeout|setInterval|_TIMEOUT|_DELAY|_INTERVAL|Effect.sleep|Schedule\." -- apps packages ':!**/*.test.*'` shows only the numbers rule 5 allows, each with its reason in a comment. |
-| F | **Final verification, once.** Full server, web and browser suites; Explorer `npm test`; dev-build checks: Explorer installs and opens a file from `penkra open --path`; upload and tab activation in the packaged build; OpenCode 25-image conversation; credential request timings still under 50 ms. Any failure is fixed in its own commit. | All pass; results in the step commit. |
-| G | **Final rehearsal with the drop (3).** Fresh copy per 3.0 (ask the operator to quit Penkra). Report before/after counts, duration, file size, free pages, the number of threads whose old composer `connection_id` differed from the owner, the parent-thread row count (migration 182), and that `ClaudeNativeStateBackfill` moved the 9 Claude conversation folders (decision A). Inject an error after the first insert: rollback, data unchanged, banner. | Recorded in the commit. |
-| H | **Agent-facing text (2.11).** Not started. | One commit listing each changed text; reviewer reviews it. |
-| I | **Release documentation and the Production updater (5).** Last. | Section 5 and the checks in 6. |
-| K | **Investigate (report only): Explorer does not show file changes.** Reported by the operator 2026-10-11: an Explorer tab showing a file (e.g. this TODO.md, opened with `penkra open --path`) does not update when the file changes on disk, and possibly the directory tree does not either. Check which Explorer build is installed in the running Penkra (version, and whether it has the 2.21 `explorer.watch` rework), whether `explorer.watch` is armed for the open file and for its directory, whether a change resolves it, and whether the app re-reads the file preview and the tree afterwards. Report the cause with evidence before changing code. | Report posted. |
-| L | **Investigate (report only, after H):** "Reconnect this account to see usage." comes from `connectionUsageEmptyMessage` (`apps/web/src/lib/providerUsageSnapshot.ts:24`) when the snapshot status is `needs-auth` (`providerUsage/providers/codex.ts:155,179`, `claude.ts:409,497`, `http.ts:60`). It appears and clears on a second click. Reproduce it, record the status code and the credential read result, report the cause. No code change. | Report posted. |
+| A | **Composer pick lives in the draft (2.4).** | Picking an account/model with no send leaves the thread row unchanged and survives reload via `threads.draft`; the next delivery carries the selection and the 4.1 switch writes `connection_id` + `native_state_id` in one write before the turn starts; a pick during a running turn leaves that turn alone; `now` with a different account interrupts, then delivers on the new selection. No server path writes `connection_id`/`model` outside a turn start. |
+| E | **Rule 0.5 sweep**, with the operator decisions of 2026-10-11/12 recorded in this file's history (Codex shared app-server pool, idle processes, analytics flush, provider updates automatic only, sign-in push, filesystem query TTLs). | `git grep -nE "setTimeout\|setInterval\|_TIMEOUT\|_DELAY\|_INTERVAL\|Effect.sleep\|Schedule\." -- apps packages ':!**/*.test.*'` shows only the numbers rule 0.5 allows, each with its reason in a comment. |
+| H | **Agent-facing text (2.11).** `Step 14 (a)` touched it. | One commit listing each changed text; reviewer reviews it. |
+| K | **Investigate (report only): Explorer does not show file changes** (operator 2026-10-11). Decision 5 below moved `explorer.watch` onto App subscriptions (`Step 12 (ei)`). | Report: installed Explorer version, watch armed for file and directory, preview and tree re-read on change. |
+| L | **Investigate (report only): "Reconnect this account to see usage."** appears and clears on a second click (`providerUsageSnapshot.ts:24`, `needs-auth`). Low priority, from code only. | Report with the likely cause. |
+
+### Operator decisions 2026-10-12 (these settle the open questions on C, M, K and E)
+
+1. **Live updates re-read the latest data (C navigation, M removal).** Every push stays a bare "something changed". A re-read is authoritative for the range it covers.
+   - Thread view: `CleanCoreThreadChange` stays `{threadId}`. `mergeItems` (`apps/web/src/threadItemsStore.ts`) replaces every item with `seq >=` the newest page's first seq, so rows the server deleted disappear. No removal ids, no sequence numbers.
+   - Navigation: one `cleanCore.updateNavigation({update})` request whose `update` is a choice of action, following `cleanCore.updateThread`. Actions: space.create/update/archive/restore/delete, folder.create/update/move/delete. It returns the committed `{spaces, folders}`.
+   - `CleanCoreSidebarChange` gets one `{kind:"navigation"}` push, replacing `navigation.restored`, `folder` and `space`. Clients and `workspaceWatcher.ts` respond by re-reading `cleanCore.getNavigation` (spaces + folders).
+   - `defaultSpacesBootstrap` inserts Personal/Work plus default folders in one transaction only if `projection_spaces` has no rows at all, tombstones included.
+   - Delete together: the nine orchestration navigation commands, their events, their projectors, and the web event cases.
+   - Done: a test that a failed `sending` row disappears after a re-read and the draft returns; a test per navigation action; a test that first run creates the defaults; a test that deleted defaults stay deleted after a restart; the C grep counts drop.
+2. **Turn timing (C).** §2.1 gains kind `turn`, status `running|done|interrupted|error`, `source_id = "turn:<turnId>"`, `data = {startedAt, endedAt}`.
+   - The §2.3 consumer inserts it in the same write that sets the thread running. It settles it (status + `endedAt`) in the same write that sets idle/error. Cut-offs interrupt it like any running item.
+   - Excluded from search. It feeds the existing "Worked for Xs" row (`MessagesTimeline.logic.ts`), with no UI change.
+   - Notifications fire from the in-memory turn-end event.
+   - Done: duration survives a restart; a test that a cut-off sets `interrupted` with `endedAt`.
+3. **Send reply (M).** `CleanCoreSendResult` is replaced by `CleanCoreSendAdmission`: `{threadId, messageId, plan:"deliver"|"steer"|"interrupt-deliver", seq}` or `{threadId, messageId, plan:"queue", position, queueLength}`.
+   - The server writes the row or the queue entry, then replies immediately.
+   - Rejection before the write is an RPC error; nothing is written and the composer keeps its text.
+   - The outcome is visible in data only: the row turns `sent`, or the row is removed with `last_error` set and the draft restored.
+   - The gateway's `penkra threads send` and the SDK return the same admission. Item H's send-result text says to read the thread for the outcome.
+   - Delete the provider-confirmation wait (`sendMessage.ts:104-148`, `ThreadSender.ts:217`) and the old result type.
+4. **Usage history files (E, N).** Nothing visible reads them: `ProviderUsageSettingsPanel` is never mounted, and the composer account picker always passes connection ids. Delete:
+   - `ProviderUsageSettingsPanel.tsx`, `useProviderUsageSummary.ts`;
+   - `server.getProviderUsageSnapshot` (contracts, wsRpc, wsNativeApi, serverReactQuery);
+   - `providerUsageSnapshot.ts`, `enrichWithLocalUsage`, and the no-connection branch of `listProviderUsage`.
+   - The account picker's live usage stays unchanged. Done: those names have no references, and the picker's usage still shows.
+5. **App subscriptions (K).** The App SDK gains `penkra.controller.subscribe(name, input, {message, end}) → stop()` (page side) and `runtime.controller.subscription(name, handler)` (controller side, with `context.send`, `context.end` and `context.signal`).
+   - Penkra relays subscribe/send/end with no deadline. A subscription ends only on `stop()`, tab/App close, controller exit, or `end`; each fires `context.signal`.
+   - One-off requests keep `DEFAULT_TIMEOUT_MS`.
+   - Explorer moves `explorer.watch` onto it: one subscription per watched path, `stop()` on unwatch, and on `end` the path is marked not watching. No retry loop, no interval.
+   - Done: a quiet watch is still open after more than 2 min and then delivers a change; closing the tab closes the controller watcher; the Explorer package version is bumped and the App is not published without approval.
+6. **Turn follow-ups (2b, operator 2026-10-12; replaces decision 2's notification line).**
+   - Notifications: the canonical thread shell/sidebar row gains `latestTurn {turnId, status, startedAt, endedAt}`, read from the newest `kind turn` item; it replaces the orchestration `latestTurn`. The web notifies once when a thread that is not visible has a `latestTurn` with a turnId not yet notified and a status other than `running`. Its transport is the existing bare thread push plus the sidebar re-read. Delete the rules in `taskCompletion.logic.ts:469-533` (unsettled-turn, session-status and snapshot-skip guesses). On first load, the turns already seen are the baseline (no catch-up burst).
+   - Worked for: `CleanCoreListThreadItemsPageResult` gains `turns`: the turn items for the turnIds in that page (one indexed lookup, at most page-size rows). "Worked for" uses `turns[turnId]` only; delete the item-time estimate (`MessagesTimeline.logic.ts:654`). No backfill: turns from before this release show no duration.
+   - Done: a test that a hidden thread notifies once per turnId, including two pushes in quick succession; a test that a turn longer than one page shows its exact duration on cold open; grep shows no orchestration `latestTurn` use in notifications.
+7. **Failed sends stay in the thread (3b, operator 2026-10-12; replaces the earlier draft-recovery shape and changes decision 3's "row removed").**
+   - A direct send the provider rejects after admission keeps its user row in the transcript with status `failed` and the reason (`last_error`). The composer is never touched. There is no draft restore: delete `recovery_draft`, the `draft` send input and the restore write.
+   - The failed message's full send payload (text, attachments, mentions, skills) is kept uncapped in one private `send_payload` column (replacing `recovery_draft`, excluded from reads, cleared when sent), never in display `data`.
+   - Historical failed, starting, steering and queued user rows are preserved as Failed with `send_payload NULL`, remain removable, and are never resent. Migration 200 deletes no user rows. The cohort includes only failed rows with a private payload.
+   - The next successful send from the user delivers every failed message with a private payload in that thread plus the new one, in order, as one provider message. On ack, all of them become `sent` in one write. If that send fails, all of them stay `failed`. Nothing retries by itself.
+   - Each failed message can be removed by the user (the same remove as a queued message).
+   - Queued messages: the head stays in the queue until the native ack; on failure it stays at position 0 with `last_error` (unchanged). Typing during a send: the composer clears on send, and admission compare-and-clears `threads.draft` (unchanged).
+   - Done: tests for a failed row staying visible after restart; the next send delivering failed + new in order and marking all sent; a failure of that combined send leaving all failed; removing a failed message; grep showing `recovery_draft` is gone.
+
+### P29. The chat area and the right panel's tab strip go blank until the Apps icon is clicked (operator, 2026-10-24; recurring)
+
+**Symptom (operator):** at random, the middle chat area goes empty and the right panel loses its tab strip; the App content stays. Clicking the Apps icon at the top right brings both back.
+
+**Found (planner, light, 2026-10-24):**
+- `desktop.log` holds **256,915** `Uncaught Error: The App's current Thread no longer exists.`, several per second at 18:27Z.
+- **Source:** `DesktopThreadApiBridge.publish` → `folderStates` → `deriveUnmountedThreadLiveState` (`lib/desktopThreadState.ts:20`).
+  - For every folder, on every store change, it walks the thread-list rows (`threadListStore`) and looks each one up in a **second** store, `sidebarThreadSummaryById`.
+  - A row without a summary (not loaded yet, newly created, just deleted) throws.
+- **Consequences:**
+  - The throw aborts `publish` for **all later folders**, so Apps get stale thread state.
+  - It logs a renderer error each time.
+  - It re-serializes every folder on every store change.
+- **Unproven:** that this blanks the UI. A microtask throw does not unmount React. The blank may be a separate render failure that the Apps-icon click re-mounts.
+
+**Fix:**
+1. **One source.** App thread state comes from the thread-list row itself (`state`, `queue`, `openQuestionCount` are on it: `DesktopThreadApiBridge.tsx:60-75`) plus the mounted thread's live handler. Delete the `sidebarThreadSummaryById` lookup and the throw.
+2. **Folders publish independently;** one can never stop another.
+3. Publish only folders whose rows changed; delete the every-folder `JSON.stringify` loop.
+
+**Operator observation 2026-10-25:** while blank, clicking other threads in the sidebar does **not** restore it; only the Apps icon does. So the cause sits above the thread route: the shell or right-dock layout state that the Apps icon resets. The thread transcript itself is not the cause.
+
+**Investigate the blank (implementer, deep):**
+1. Add one renderer trace when the chat route renders without its transcript surface, or the right panel without its tab strip: route, threadId, folderId, mount state, the last error-boundary error, **and the shell/dock layout state that the Apps-icon click changes** (diff it before and after the click).
+2. Reproduce with the fix applied, and report the cause before fixing it.
+
+**Same screenshot, separate:** Explorer shows "Error invoking remote method 'penkra-app:call': AppRendererRpcError: Preview exceeds Explorer's 64 MiB limit." That is internal text.
+- **Planner copy:** "Too large to preview (<size>). Open it with another app.", with Explorer's existing Open and Show in Finder.
+- The App returns a typed `too-large {bytes, limit}`; the 64 MiB limit stays (2.21).
+
+
+### P30. A thread can get stuck refusing to start: "The previous provider runtime has not finished stopping." (operator, 2026-10-25)
+
+**Cause (planner, code):** `apps/server/src/provider/ThreadRuntime.ts`.
+- When `adapter.stopSession` fails (`dispose`, or `stop` after native work), or a cancelled start's cleanup fails, the owner keeps `state: "stopping"` with `failure` set. Nothing ever moves it on.
+- From then on every `ensure` for that thread returns this error (`:121`). The thread cannot run again until the app restarts.
+- That breaks P26 design 4: a stop that fails or never exits must end at the deadline with the process tree killed, not leave a permanent tombstone.
+
+**Fix:**
+1. A stop has exactly two outcomes: the native session ended, or the stop deadline (P26 design 4) killed what that thread owns. Either way the owner reaches `none` and the logged lifecycle line carries the failure.
+   - Claude (process per thread session): SIGKILL its process tree.
+   - Codex and OpenCode (shared process per Connection): the thread's session is detached from the shared process; its later events are dropped by the existing generation check (`observe`). The shared process is not killed for one thread (P26 design 2).
+2. Delete the refusal at `ensure:121` and the `cleanupFailed → "stopping"` branch. `ensure` never fails because of a past stop.
+3. `cancelStart` drops "Provider startup cleanup did not complete."; it follows rule 1.
+4. Test: an adapter whose `stopSession` fails, then `ensure` on the same thread starts a new runtime; for Claude, the old process is gone.
 
 ## 2. Rules the built design must keep true
 
@@ -38,10 +1156,18 @@ These are built. Step C and later must not reintroduce anything they forbid; the
 
 ### 2.1 Data model
 - Kept tables, unchanged and not renamed: `projection_spaces`, `projection_folders` (+ `app_tabs`, 2.12), `space_navigation_state`, `auth_sessions`, `auth_pairing_links`, `provider_connections`, `provider_credential_profiles`, `provider_installations`, `managed_attachment_blobs`, `managed_attachment_cleanup_jobs`, `connection_usage_daily`, `connection_usage_turn_events`, `retention_active_days` (2.20), `effect_sql_migrations`.
-- `threads` columns: `id` (client UUID), `space_id`, `folder_id NOT NULL REFERENCES projection_folders`, `title`, `provider`, `connection_id` (NULL = anonymous route; always the account that owns `native_state_id`/`provider_session_id`, 2.4), `model`, `model_options`, `runtime_mode`, `provider_session_id`, `native_state_id`, `state` (idle | running | error), `active_turn_id`, `last_error`, `draft`, `draft_updated_at`, `queue`, `created_by`, `created_by_thread_id`, `sidebar_sort_order`, `last_activity_at`, `last_message_preview`, `last_user_message_at`, `last_visited_at`, `open_question_count`, `archived_at`, `deleted_at`, `created_at`, `updated_at`. No parent thread, deck, working directory, pin or owner column.
-- `thread_items (thread_id, seq, source_id, turn_id, kind, status, text, data, created_at, updated_at)`, PK `(thread_id, seq)`, UNIQUE `(thread_id, source_id)`, FTS `thread_items_search`. Statuses: user `sent|failed`; text/reasoning `streaming|done|interrupted`; tool `running|done|error|interrupted`; question `open|answered|cancelled`; notice `done`. Nothing else is written.
+- `threads` columns: `id` (client UUID), `space_id`, `folder_id NOT NULL REFERENCES projection_folders`, `title`, `provider`, `connection_id` (NULL = anonymous route; always the account that owns `native_state_id`/`provider_session_id`, 2.4), `model`, `model_options`, `runtime_mode`, `provider_session_id`, `native_state_id`, `state` (idle | running | error), `active_turn_id`, `last_error`, `draft`, `draft_updated_at`, `queue`, `created_by`, `created_by_thread_id`, `sidebar_sort_order`, `last_activity_at`, `last_message_preview`, `last_user_message_at`, `last_visited_at`, `archived_at`, `deleted_at`, `created_at`, `updated_at`. No parent thread, deck, working directory, pin or owner column.
+- `thread_items (thread_id, seq, source_id, turn_id, kind, status, text, data, created_at, updated_at)`, PK `(thread_id, seq)`, UNIQUE `(thread_id, source_id)`, FTS `thread_items_search`. Statuses: user `sent|failed`; text `streaming|done|interrupted`; tool `running|done|error|interrupted`; question `open|answered|cancelled`; notice `done`; turn `running|done|interrupted|error` (decision 2, excluded from search). Nothing else is written.
 - Sidebar status is derived in the read: running → attention (open questions or `state='error'`) → done (`last_activity_at > last_visited_at`) → idle.
-- One item write (upsert on `(thread_id, source_id)`, `seq` assigned on first insert) that updates the thread summary columns in the same transaction. `data` ≤ 64 KB, one copy, `"truncated": true` + original length when cut. Pages of 50 by `seq`; no query scans items across threads.
+- One item write (upsert on `(thread_id, source_id)`, `seq` assigned on first insert) that updates the thread summary columns in the same transaction. `kind` is fixed at creation; a conflicting `kind` on update is a logged defect that writes nothing (P9). `data` ≤ 64 KB, one copy, `"truncated": true` + original length when cut. No query scans items across threads.
+- Open-question state is derived from `question` items, never stored (P1). A turn's end cancels its open questions.
+- `tool` output lives only in `data.payload.data.rawOutput`: a head + tail window ≤ `INLINE_TOOL_RESULT_BYTES` (`truncated`, `bytes`). Tool deltas never write `text` or `status` (P0).
+- The search index holds only `user`/`text` rows that are not `streaming` (P0.2, one delete-then-insert update trigger).
+- Every turn has one `turn` row preceding its provider (non-user) items; user rows keep admission order. `seq` runs 1..n per thread (P4).
+- Pages: the outline (`user`, `question`, `turn` and turnless rows, 50 newest-first, with each turn's final answer and `hasSteps`) and each expanded turn's steps (50 newest-first) are paged separately. Agent reads keep raw records (P4).
+- Provider warnings are logged, not stored. Unrecognized provider item types produce no row. Provider reasoning is not stored (P4, P9).
+- Every `turn` row has `startedAt`; `endedAt` is null only while running (P10).
+- Transcript events (connection/model changes, provider stopped, future turn-context changes) are turnless `notice` rows written when the change commits, optionally `anchor`ed to a message for display. Rows are never renumbered at runtime (P12, P13).
 
 ### 2.2 No receipts, no journal
 - Create = client UUID + `ON CONFLICT DO NOTHING`. Set state = plain `UPDATE` to the target value. Each operation validates, writes in one transaction, publishes. One in-memory publisher per thread; nothing persisted for the stream.
@@ -51,7 +1177,7 @@ These are built. Step C and later must not reintroduce anything they forbid; the
 - Cut-offs only: provider process exit, Penkra start → idle, items interrupted, one notice "This turn was cut off because the provider stopped." No automatic resume. A turn that fails to start never becomes running and inserts no user item. `error` blocks nothing. Archive allowed unless running. Stop shows "Stopping…" until the end event or exit. No turns table.
 
 ### 2.4 Sending, queue, steer, interrupt
-- `threads.queue`: `{ messageId, text, attachments, senderThreadId, dispatchOrigin, queuedAt }`, oldest first, mirrored in memory. An entry stores no provider, model or connection; delivery uses the draft's selection at that moment, else the thread's current values.
+- `threads.queue`: `{ messageId, text, attachments, origin, queuedAt }` (`origin` per "Rules from the finished P0"), oldest first, mirrored in memory. An entry stores no provider, model or connection; delivery uses the draft's selection at that moment, else the thread's current values.
 - Composer pick (operator, 2026-10-11): picking provider/account/model writes only the draft selection in `threads.draft`. `connection_id`, `model`, `native_state_id` change only when a turn starts on the new selection; a different account of the same provider goes through the 4.1 switch. Applies to every provider. A running turn keeps the account and model it started on.
 - Plain send: deliver if not running and the queue is empty, else append. Turn end delivers the head. A head that fails to start stays at the head, the thread goes to `error`, and nothing more is delivered until the next send (which retries the head) or the user removes/edits it.
 - `now`: Codex/Claude native steer; OpenCode, or a different account selected: interrupt, then deliver as the next turn ahead of the queue. Nothing running → plain send. Delivery inserts the `user` item `sent` at that moment.
@@ -77,12 +1203,12 @@ These are built. Step C and later must not reintroduce anything they forbid; the
 
 ### 2.12–2.13 App tabs and tool results
 - Only the tab list is shared, in `projection_folders.app_tabs` (one write + broadcast per change); selection, panel visibility and dock width stay per window in memory.
-- No `--tab-id` → always a new tab; `--tab-id` → that tab or `TAB_NOT_FOUND`. Window choice: home window if showing the folder and the person is not busy in its right panel, else the first such window in focus order, else open in the background (`visible: false`) and activation/screenshot fail with `TAB_FOLDER_NOT_AVAILABLE`. No timer.
+- No `--tab-id` → always a new tab; `--tab-id` → that tab or `TAB_NOT_FOUND`. Window choice: P3's agent permission rule (open windows showing the folder, i.e. not minimized or app-hidden; skip the focused window whose right panel the user is working in; home window first). Otherwise the tab opens in the background (`visible: false`), and activation/actions fail with `FOLDER_NOT_OPEN` or `USER_IN_FOLDER_TABS`, whose agent-facing text never mentions windows. No timer.
 - Results up to `INLINE_TOOL_RESULT_BYTES` inline, larger ones to `userdata/tool-results/<threadId>/<opId>.txt` as `{ resultFile, bytes }`. `tabs list` returns only `tabId, appId, appName, title, status, visible`, plus `url` for web pages. No `tabs diff`; screenshot has no `document` option; the agent cursor shows only agent input.
 
 ### 2.14–2.19 Navigation
 - Sidebar search runs on the server (`searchThreads`), never in the browser. The shell comes only from the startup bootstrap (spaces, folders, running threads) and the live stream; no fallback re-reads; other thread rows come from paged lists and `getThread`.
-- A folder is the tab set; every thread has exactly one folder and runs in the folder's `workspace_root`, else its scratch directory. Folders can set and clear a directory. Settings "Archive" lists archived Spaces, Folders and chats with Restore only.
+- A folder is the tab set; every thread has exactly one folder and runs in the folder's `workspace_root`, else its scratch directory. Folders can set and clear a directory. Migration `183_FolderOwnedThreads.ts`, before dropping `threads.working_directory` (operator decision 2026-10-12): for each folder with null `workspace_root`, if its non-deleted threads' non-null `working_directory` values are exactly one distinct path, set the folder's `workspace_root` to it. Leave the folder untouched when it already has a root, has no such threads, or the threads disagree. No existence check, no fallback, no runtime compatibility code; log `adoptedFolderRoots` and `conflictingFolders` counts. Done: a 183 test covering adopted, already-set, conflicting and no-directory folders. Settings "Archive" lists archived Spaces, Folders and chats with Restore only.
 
 ### 2.20 Retention
 - Auto-archive after 7 active days without activity (not running, no open question); delete any archived chat after 30 active days from `archived_at`. Constants in one module; no marker of who archived.
@@ -141,22 +1267,442 @@ First review and report what is wrong or missing in: `docs/release.md`, `docs/re
 - `docs/release.md` is complete and A, including the rollback test, has run once on this Mac with operator approval.
 - Upload and tab-activation behavior verified in the packaged build.
 
-## 7. iPhone app v1 — open (own repo `penkrahq/penkra-app`, its own thread)
+## 7. iPhone app v1: open (own repo `penkrahq/penkra-app`, its own thread)
 
-Not part of the 0.14.4 release; tracked only here (this file is the one TODO for everything). The native iPhone app lives in its own repo in the `penkrahq` organization, named `penkra-app` (operator, 2026-10-11). The current `penkrahq/penkra-app` (the older Expo app) is renamed and archived. No branch of the `penkra` repo holds mobile work, and the mobile repo keeps no TODO of its own. Targets the 0.14.4 clean core only (threads and thread_items over the WebSocket RPC), not 0.14.3. Tested against a 0.14.4 dev server with scratch data until 0.14.4 is in Production (5A). The mobile thread never modifies Production and never commits in `penkra`. No deploy, DNS, firewall, TestFlight, publish or push without the operator's explicit approval for that action.
+**Status:**
+- Not part of the 0.14.4 release; tracked only here (this file is the one TODO for everything).
+- The native iPhone app lives in `penkrahq/penkra-app`. The older Expo app is `penkrahq/penkra-app-expo`, archived.
+- No branch of the `penkra` repo holds mobile-only work, and the mobile repo keeps no TODO of its own.
+- Targets the 0.14.4 clean core (threads and thread_items over the WebSocket RPC).
+- No deploy, DNS, firewall, App Store Connect/TestFlight, publish or push without the operator's explicit approval for that action.
+- "Whatever gets done gets done" (operator, 2026-10-21): these items run alongside the 0.14.x work, in order, with no release gate.
 
-Done so far (2026-10-11): Simulator slice (`af1a82994` on branch `mobile-v1`, 4 native tests: real send, question/queue/answer/stop); signed with Students in Demand Inc. `Q3DX82J2GK` and installed on the iPhone 13; on-device RPC passed twice (once with TailscaleKit embedded) against an isolated LAN dev server, real send returned `MOBILE_OK`.
+Completed mobile setup evidence: `docs/qa/todo-ledger-pruning-20261022.md`.
 
-| # | item | done when |
+### 7.1 Decisions (operator, 2026-10-21)
+
+1. **Transport B: relay with end-to-end encryption. No Tailscale.** This supersedes the embedded-Tailscale/Headscale decision of 2026-10-11 and `docs/mobile-plan.md` § Architecture.
+   - The Mac keeps one outgoing WebSocket to `relay.penkra.com`; the phone connects to the same relay.
+   - Phone and Mac encrypt everything between them; the relay forwards sealed frames.
+   - Industry pattern: Codex in ChatGPT, Remodex, Happy.
+2. **UI and UX are planner-owned** (rule 0.10). The phone UI is built in `penkra-app` as a full mock (`-design-preview`, sample data, every interaction working locally). Implementers wire data to it and never change it.
+   - Done so far: `7d5ca22`, `86d57a1`, `efea76b`.
+3. **The phone follows the desktop.** Same sidebar (spaces, folders, threads, status marks, active-row highlight), same transcript structure (P4/P11/P12/P13/P17), same question panel, queued panel, voice recorder and composer behaviour. No phone-only sections.
+4. **Testing:** the Simulator for design; the cable-connected iPhone 13 for device checks. TestFlight later.
+
+### 7.2 Architecture
+
+```
+ iPhone (Penkra app)                 relay.penkra.com              Mac (Penkra desktop)
+ ┌────────────────────┐   wss    ┌─────────────────────┐   wss   ┌──────────────────────────────┐
+ │ Store ── RPC.swift │◀════════▶│ routes sealed frames │◀═══════▶│ RemoteLink (server process)  │
+ │   RelayTransport   │  Noise   │ by (macDeviceId,     │  Noise  │  ├ Noise sessions per phone  │
+ │   Noise (CryptoKit)│ sessions │  sessionId); never   │         │  ├ trust store (SQLite)      │
+ │ Keychain: identity │          │  sees plaintext      │         │  └ loopback bridge ──▶ /ws,  │
+ └─────────┬──────────┘          └──────────┬──────────┘         │      /ws/bootstrap,          │
+           │ https                          │ reads devices,     │      GET /attachments/*      │
+           ▼                                │ writes presence    │  Penkra server (127.0.0.1)   │
+ ┌──────────────────────────────────────────▼───────────────┐    └──────────────┬───────────────┘
+ │ api.penkra.com (penkra-backend: Express 5, Better Auth,   │◀─── https ────────┘ register,
+ │ Drizzle, Postgres)  devices · device_pairings · push      │     pairings, push requests
+ │ ──▶ APNs (token auth, .p8)                                │
+ └───────────────────────────────────────────────────────────┘
+```
+
+**Principles:**
+- **The phone speaks the same RPC as the web client.** Inside the encrypted channel are the exact WebSocket frames the phone sends today: `bootstrap.negotiate`, `cleanCore.*`, `orchestration.subscribeShell`, `provider.*`. There is no new RPC surface on the Mac server. Only the transport under `RPC.swift` changes.
+- **Trust is a key, not a URL.**
+  - Each device has a static X25519 identity key. A phone is trusted by a Mac when the Mac holds that phone's public key, written only when the operator clicks Allow.
+  - Account sign-in proves who owns a device; it never by itself grants access to a Mac.
+- **The relay is untrusted for content.** It authenticates devices (who may connect) and routes frames, but cannot read or forge them. A compromised relay can only drop traffic.
+- **No polling.** Presence and changes are pushed over the open sockets. Transport keepalive is the only periodic traffic.
+
+#### 7.2.1 Components and owners
+
+| Component | Repo / location | Owner |
 |---|---|---|
-| M0 | **Move to its own repo.** (1) Local: rename the existing local clone `~/Penkra/00000000-0000-4000-8000-000000000000/penkra-app` (old Expo app, clean) to `penkra-app-expo`. (2) Commit the uncommitted device work in `mobile-v1`, then extract `apps/mobile` with its history (`git subtree split --prefix=apps/mobile`) into a new local repo at `~/Penkra/00000000-0000-4000-8000-000000000000/penkra-app` on `main`. Its README says the 0.14.4 dev server comes from the `penkra` repo. (3) The `providerEventBridge.ts` question `lifecycleGeneration` fix is in `penkra` main (`30e4ed755`), not in the mobile repo. (4) Tag `archive/mobile-v1` at the branch tip, then remove the `mobile-v1` worktree and branch. (5) GitHub done 2026-10-11 by the reviewer with operator approval: old repo renamed to `penkrahq/penkra-app-expo` and archived (the old local clone's origin already points there); new empty private `penkrahq/penkra-app` created. Add it as `origin` of the new local repo. Nothing is pushed until the operator says so. | The new local repo builds and its 4 native tests pass; `git branch --list mobile-v1` is empty in `penkra`; GitHub steps reported as done or waiting on the operator. |
-| M2 | **Queue, question-answer and Stop on the device** (so far Simulator only). | All three pass on the iPhone 13; evidence in the commit. |
-| M3 | **Sign-in = the existing Penkra web sign-in, opened in-app** (`ASWebAuthenticationSession`), returning to the app via its URL scheme (operator, 2026-10-11). No native six-digit-code screen. First check whether `api.penkra.com/auth` accepts a mobile client and callback scheme (desktop uses Better Auth `electronClient`, client id `penkra-desktop`, callback `<scheme>://auth/callback#token=`). | Signs in on the device. If the backend needs a change, stop and report it; backend changes and deploys need operator approval. |
-| M4 | **Mac-approved pairing:** the phone gets its session only after approval on the Mac; replaces the temporary LAN bootstrap credential and `PENKRA_ALLOW_INSECURE_REMOTE=1`. | Pairing works end to end; the insecure LAN mode is deleted. |
-| M5 | **Embedded tailnet:** Tailscale embedded in desktop and phone (no separate install); our own Headscale at `connect.penkra.com` and relay at `relay.penkra.com` (TLS via 443) on the backend Hetzner server (49.13.149.60, behind `nginx-proxy`); UDP 3478 opened only when the relay is deployed. Server-side setup only with operator approval, as part of this item. | The phone reaches the Mac off the LAN. |
-| M6 | **Push notifications (APNs).** | A finished turn or open question notifies the phone. |
-| M7 | **Against Production data** after 0.14.4 ships (5A). | The operator uses it on real chats. |
+| Device registry, pairings, push fan-out | `penkra-backend` `apps/server` (new routes + Drizzle tables) | implementer |
+| Relay | `penkra-backend` new `apps/relay` (Node, `ws`), compose service `relay` | implementer |
+| RemoteLink (Mac side) | `penkra` `apps/server/src/remoteLink/` (Effect layers in the server process) | implementer |
+| Desktop UI: "Allow iPhone?", Settings → iPhone | `penkra` `apps/web` + `apps/desktop` | **planner designs**, implementer wires |
+| Phone transport, Noise, registration, pairing, push extension | `penkra-app` | implementer (UI already designed) |
+
+#### 7.2.2 Identities and credentials
+
+| Secret | Created by | Stored | Used for |
+|---|---|---|---|
+| Account session (Better Auth) | website sign-in | Mac: desktop `accountAuth`; phone: Keychain (M3) | calling `api.penkra.com/v1/*` to register a device |
+| Device identity key (X25519 static) | each device, once | Mac: desktop main's OS-encrypted RemoteLink vault (Keychain-backed on macOS); phone: Keychain `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` | Noise handshakes; never leaves the device |
+| Device token (32 random bytes, base64url) | backend, at registration | same places as the identity key; backend stores only `sha256(token)` | authenticating to the relay and to `/v1/push`, `/v1/pairings` |
+| Phone server session (existing `SessionCredentialService`, role `client`, subject = phone device id) | Mac server, at Allow | Mac only (`remote_devices.session_id`) | RemoteLink authenticates its loopback connections for that phone. **The phone never holds a Mac bearer.** |
+
+- `ThisDeviceOnly` means a new or restored phone re-pairs. That is intended.
+
+#### 7.2.3 Persistence
+
+**Backend Postgres (Drizzle, `penkra-backend` migration):**
+
+```sql
+CREATE TABLE devices (
+  id               uuid PRIMARY KEY,
+  account_id       text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  kind             text NOT NULL CHECK (kind IN ('mac','phone')),
+  name             text NOT NULL,              -- "Emmanuel's MacBook Pro", "Emmanuel's iPhone"
+  model            text NOT NULL,              -- "MacBookPro18,3", "iPhone14,5"
+  app_version      text NOT NULL,
+  identity_key     bytea NOT NULL CHECK (length(identity_key) = 32),
+  token_hash       bytea NOT NULL UNIQUE,      -- sha256(device token)
+  presence         text NOT NULL DEFAULT 'offline' CHECK (presence IN ('online','asleep','offline')),
+  last_seen_at     timestamptz,
+  apns_token       text,                       -- phones only
+  apns_environment text CHECK (apns_environment IN ('sandbox','production')),
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX devices_account_kind ON devices(account_id, kind);
+
+CREATE TABLE device_pairings (
+  mac_device_id   uuid NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  phone_device_id uuid NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (mac_device_id, phone_device_id)
+);
+```
+
+- A device row is deleted (not soft-deleted) on sign-out or removal. Cascades remove its pairings.
+- Account deletion cascades everything.
+- **Mac local SQLite** (`penkra` migration, next number):
+
+  ```sql
+  CREATE TABLE remote_devices (
+    device_id         TEXT PRIMARY KEY,          -- backend devices.id of the phone
+    name              TEXT NOT NULL,
+    identity_key      BLOB NOT NULL,             -- 32 bytes
+    session_id        TEXT NOT NULL,             -- SessionCredentialService session for this phone
+    paired_at         TEXT NOT NULL,
+    last_connected_at TEXT
+  ) STRICT;
+  ```
+
+  - Removing a phone deletes its row and revokes its session in one transaction.
+  - The Mac's own `device_id` and token live in desktop main's OS-encrypted RemoteLink vault with its identity key. The backend reads them over its private authenticated command pipe; never expose these methods to agents or renderers.
+- **Phone:**
+  - Keychain: account session (M3), identity key, device token, per Mac `{macDeviceId, macIdentityKey}`.
+  - Application Support: one cache file per Mac (existing `mobile-<hash>.json`, file protection `completeUntilFirstUserAuthentication`), keyed by Mac device id instead of URL.
+  - UserDefaults: selected Mac id.
+
+#### 7.2.4 Backend API (`api.penkra.com`, JSON, Better Auth session or device token)
+
+| Method & path | Auth | Body → result | Rules |
+|---|---|---|---|
+| `POST /v1/devices` | account session | `{kind, name, model, appVersion, identityKey(base64)}` → `{deviceId, deviceToken}` | One call per install; re-register replaces the row with the same `identityKey` |
+| `GET /v1/devices?kind=mac` | phone device token | → `[{id, name, model, presence, lastSeenAt, paired}]` | Same account only; `paired` from `device_pairings` |
+| `PATCH /v1/devices/self` | device token | `{name?, appVersion?, apnsToken?, apnsEnvironment?}` | |
+| `DELETE /v1/devices/self` | device token | → 204 | Sign-out; the relay is told to close that device's sockets |
+| `POST /v1/pairings` | Mac device token | `{phoneDeviceId}` → 204 | Only after Allow; same account required |
+| `GET /v1/pairings` | Mac device token | → `[{phoneDeviceId}]` | Only the authenticated Mac's pairings; no target/query parameters (approved 2026-10-23) |
+| `DELETE /v1/pairings/{phoneDeviceId}` | Mac device token | → 204 | Remove phone on the Mac |
+| `POST /v1/push` | Mac device token | `{threadId, kind: "question"\|"finished", sealed: {phoneDeviceId: base64}}` → 202 | Fans out to paired phones with an APNs token; see 7.2.8 |
+
+- Errors use the backend's existing JSON error shape.
+- Every route has tests for cross-account denial and for revoked or unknown tokens.
+
+#### 7.2.5 Relay (`wss://relay.penkra.com/v1`)
+
+**Connection:**
+- `Authorization: Bearer <device token>`, plus `Penkra-Relay-Version: 1`.
+- The relay resolves the token (`sha256` → `devices`).
+- A Mac gets the role `mac`; a phone gets the role `phone`.
+- One socket per device; a second socket for the same device replaces the first.
+
+**Frames:** binary WebSocket messages, header then payload.
+
+```
+u8  version (=1)
+u8  type     1 OPEN  2 DATA  3 CLOSE  4 PRESENCE  5 ERROR  6 SLEEP
+16B session id (uuid, chosen by the phone; zero for PRESENCE/SLEEP)
+16B peer device id (OPEN: target Mac, from phone; Mac receives the phone's id)
+u8  OPEN only: mode (1 pairing, 2 session; operator-approved 2026-10-23)
+... payload (DATA: one Noise transport message; OPEN: Noise handshake message 1; CLOSE/ERROR: utf8 reason)
+```
+
+**Routing rules:**
+1. `OPEN` from a phone is forwarded only if the target Mac is in the same account and online. Its explicit mode is `pairing` or `session`; only pairing needs no pairing row. Never infer the mode from a Noise payload. Otherwise the relay replies `ERROR` with `mac-offline`, `not-paired` or `forbidden`.
+2. `DATA` and `CLOSE` are forwarded only within an open session, between its two devices.
+3. A Mac socket closing sends `CLOSE` with `mac-offline` for each of its sessions.
+
+**Presence:**
+- On Mac connect: `presence='online'`, `last_seen_at=now()`.
+- On `SLEEP` (sent by the desktop on `powerMonitor` `suspend`): `presence='asleep'`.
+- On close without `SLEEP`: `offline`.
+- Each change is pushed as `PRESENCE` (`{macDeviceId, presence, lastSeenAt}` JSON) to that account's connected phones.
+
+**Limits (named constants, operator-approved per rule 0.5):**
+- `RELAY_MAX_FRAME_BYTES = 1 MiB`: largest RPC frame (an image upload is ≤ 1 MiB after the existing webp/jpeg data-URL encoding).
+- `RELAY_KEEPALIVE_MS = 30 s`: WebSocket ping; below common NAT idle timeouts.
+- `RELAY_KEEPALIVE_MISSES = 2`: then the socket is closed and presence written.
+
+**Backpressure:**
+- Per session, if the receiver's buffered amount exceeds 8 frames, the relay pauses reading from the sender (`ws` `pause`/`resume`).
+- There is no relay-side queue.
+
+**Logging:** connection, OPEN/CLOSE and presence metadata only. Never payload bytes.
+
+**Deploy:**
+- Compose service `relay` with `VIRTUAL_HOST=relay.penkra.com` behind the existing `nginx-proxy` (WebSocket upgrade), on port 443 only. No UDP.
+- DNS `relay.penkra.com → 49.13.149.60`. Needs operator approval.
+- The relay reads `devices` and `device_pairings` and writes presence through the backend's Drizzle schema package.
+
+#### 7.2.6 Encryption: Noise
+
+**Libraries:** `@noble/curves` x25519, `@noble/ciphers` chacha20poly1305 and `@noble/hashes` (Node); CryptoKit `Curve25519.KeyAgreement`, `ChaChaPoly`, `HKDF<SHA256>` and SHA256 (Swift). Both sides follow the Noise spec (rev 34) exactly; the test vectors from the spec are run on both.
+
+**Prologue:** `"penkra-remote/1" || macDeviceId || phoneDeviceId`, which binds the session to both device ids.
+
+**Pairing (unpaired phone), `Noise_XX_25519_ChaChaPoly_SHA256`:**
+1. The phone opens a session and sends XX message 1, with a payload of `{"type":"pair","name","model"}`.
+2. The Mac replies with message 2; the phone sends message 3. Both now know each other's static key.
+3. **Code:** both compute `sas = (u32be(HKDF(handshakeHash, "penkra-sas")[0..4]) mod 1_000_000)` as 6 zero-padded digits.
+   - The phone shows "Approve on your Mac" with the code (designed).
+   - The Mac server emits `remote.pairingRequested {requestId, phoneName, phoneModel, code}` to the desktop UI, which shows "Allow iPhone?" with the same code (planner designs).
+4. **Allow:**
+   - The Mac writes `remote_devices` and creates the phone's server session, both in one transaction.
+   - It calls `POST /v1/pairings`, then sends `{"type":"paired"}` over the channel and closes the pairing session.
+   - The phone stores the Mac's static key and reconnects with KK (below).
+5. **Deny or Cancel:** the Mac sends `{"type":"denied"}`; nothing is stored.
+6. **Expiry:** with no answer in `PAIRING_REQUEST_TTL_MS = 120 s`, the phone shows "Request expired" (designed), and the Mac dismisses its prompt.
+7. One pending request per phone. A new request replaces the old one.
+
+**Sessions (paired), `Noise_KK_25519_ChaChaPoly_SHA256`:**
+- Both static keys are known in advance; the Mac rejects any phone key not in `remote_devices`.
+- After the handshake, every DATA payload is one Noise transport message (64-bit nonce, never reused).
+- Inner messages are length-prefixed JSON envelopes (7.2.7).
+- Rekey per the Noise `Rekey()` function every 2^20 messages.
+
+**What the relay and backend can see:** device ids, names, presence, timing and sizes. Never prompts, outputs, titles or file contents.
+
+#### 7.2.7 Inside a session: tunnel envelope
+
+```json
+{"t":"ws.open","id":1,"path":"/ws/bootstrap"}         // or "/ws?x-penkra-client-build=..."
+{"t":"ws.msg","id":1,"data":"<text frame>"}
+{"t":"ws.close","id":1,"code":1000}
+{"t":"http","id":7,"method":"GET","path":"/attachments/<id>"}
+{"t":"http.res","id":7,"status":200,"headers":{"content-type":"image/webp"},"body":"<base64, ≤ 1 MiB per frame, chunked with \"more\":true>"}
+{"t":"viewing","threadId":"…"|null}                   // phone → Mac, for push suppression
+```
+
+**RemoteLink bridge rules (Mac):**
+1. **Allowed:** `ws.open` paths `/ws/bootstrap` and `/ws` (with the existing compatibility query); `http` `GET /attachments/*`. Everything else returns `{"t":"error","reason":"forbidden-path"}`.
+2. Each `ws.open` becomes a loopback WebSocket to the server with `Authorization: Bearer <phone's session credential>`. The server's existing auth, policy and `remoteAccessPolicyError` apply unchanged, because the connection is loopback and authenticated.
+3. Closing the Noise session closes all of its loopback sockets.
+4. **Phone side:**
+   - `RPC.swift` keeps its API.
+   - `RelayTransport` implements what `URLSessionWebSocketTask` did today (open, send, receive, close) as `ws.*` envelopes on one Noise session.
+   - Image loads go through `http` envelopes.
+
+#### 7.2.8 Push notifications (APNs)
+
+**Events, decided on the Mac** (it owns thread state):
+- **question:** a `question` row opens. Title: thread title. Body: the question text, first line.
+- **finished:** a thread leaves `running` without an open question. Body: the first line of the final answer, or "Stopped before finishing" (P12).
+
+**Suppression:** no push for a thread that a connected phone currently has open (`viewing` envelope, 7.2.7).
+
+**Privacy: the payload is sealed per phone.**
+- The Mac encrypts `{title, body, threadId, macDeviceId}` to each paired phone's static key (X25519 ECDH with an ephemeral key, HKDF, ChaChaPoly; a one-message `Noise_N` pattern).
+- The Mac posts `{phoneDeviceId: sealed}` to `/v1/push`.
+- The backend sends `{"aps":{"alert":{"title":"Penkra","body":"New activity"},"mutable-content":1,"thread-id":<threadId hash>},"s":"<sealed>"}` with `apns-collapse-id` = sha256(threadId)[0..16].
+- A **Notification Service Extension** in `penkra-app` decrypts with the identity key (shared Keychain access group) and replaces the title and body.
+- If decryption fails, the generic text stays.
+
+**Tap:** opens `com.penkra.mobile://thread/<threadId>?mac=<macDeviceId>`, which selects that Mac and opens the chat.
+
+**Tokens:**
+- The phone registers for remote notifications after pairing its first Mac, and sends the token via `PATCH /v1/devices/self`.
+- The environment is `sandbox` for Debug and `production` for TestFlight and App Store builds.
+- On APNs `410 Unregistered` (or `BadDeviceToken`), the backend clears that token.
+
+**APNs credentials:** a token-based .p8 key for team `Q3DX82J2GK`, stored as backend secrets (`APNS_KEY_ID`, `APNS_KEY`, `APNS_TEAM_ID`). Creating the key needs operator approval.
+
+#### 7.2.9 Phone lifecycle
+
+1. **Launch:**
+   - Signed out → Sign in (M3).
+   - Signed in with no device row → `POST /v1/devices`.
+   - Then `GET /v1/devices?kind=mac`, and open the relay socket. Presence then arrives live.
+2. **Choose your Mac (designed):**
+   - Paired Mac online → KK session → RPC as today.
+   - Paired Mac asleep or offline → cached state, read-only, with the offline banner (designed).
+   - Unpaired online Mac → pairing (7.2.6).
+3. **Foreground and background:**
+   - On background, the app finishes in-flight sends (`beginBackgroundTask`), then closes the socket.
+   - On foreground, it reconnects. Each subscription re-reads its newest page (P2 single-flight, latest-wins).
+   - No background polling; push brings the user back.
+4. **Transcript reads follow P4.**
+   - The outline is `listThreadItemsPage` (50 newest; older pages when the top boundary row renders). Expanded turns are `listTurnItems`.
+   - Mapping to the phone's rows: `user` → user (with `data.steer` → Steered); `turn` → "Worked for …" (`startedAt`/`endedAt`); the turn's last `text` → final answer; turnless `notice` `provider-stopped` → separator; transcript events (P13) → event line; the running turn's items → live rows.
+   - **Delete `readItemsSnapshot`'s read-every-page loop.**
+5. **Sign-out:**
+   - `DELETE /v1/devices/self`, then clear the Keychain items and caches.
+   - The Macs learn of it through relay `CLOSE` and the backend cascade. Their `remote_devices` rows are removed on the next start (RemoteLink reconciles against `GET /v1/devices`) or when the operator removes them.
+
+#### 7.2.10 Mac lifecycle
+
+1. **Phone access is off by default.**
+   - Settings → **iPhone** (planner designs): "Allow access from iPhone", which needs Penkra account sign-in. Turning it on registers the Mac (`POST /v1/devices`) and starts RemoteLink.
+   - The section also lists paired phones (name, last connected) with **Remove**.
+2. **RemoteLink start and stop:**
+   - It starts with the server when access is on and the device token exists, and keeps the relay socket open.
+   - Relay reconnection follows 7.5.10's event-first, bounded-backoff rule, not
+     P18's local backend-ready rule. It adds no idle or agent watchdog.
+3. **Sleep and wake:** desktop `powerMonitor` `suspend` → `SLEEP` frame; `resume` → reconnect.
+   - Keep-awake is unchanged (P5: only while agents work). A phone connection does not keep the Mac awake.
+4. **Remove a phone:** delete the `remote_devices` row and revoke its session in one transaction, then `DELETE /v1/pairings/{id}` and close its sessions.
+
+#### 7.2.11 What is deleted when this lands
+
+**`penkra-app`:**
+- `EmbeddedNetwork.swift`, `Frameworks/TailscaleKit.xcframework`, `build-tailnet.mjs`, `tailnet.lock.json`
+- the `PENKRA_MOBILE_TAILNET_*`/`HEADSCALE` options
+- the `-server`/`-bootstrap` launch path
+- `NSAllowsLocalNetworking`, the tailnet ATS exceptions, and `NSLocalNetworkUsageDescription`
+- the `CredentialStore` bearer-per-URL code
+
+**`penkra`:** `PENKRA_ALLOW_INSECURE_REMOTE` and the non-loopback bind path, if no other caller needs them. Check with `git grep` and report.
+
+**Local:** the scratch LAN jobs `com.penkra.mobile-native.server` and `com.penkra.mobile-v1.tailnet`, the local Headscale and relay containers, and `penkra-worktrees/mobile-v1/.mobile-dev`. Report them to the operator before deleting.
+
+### 7.3 Work items, in order
+
+R1 is implemented and verified locally (2026-10-23), not deployed. Evidence:
+`penkra-backend-mobile-client-auth/docs/mobile-device-registry.md` (9 HTTP tests,
+real PostgreSQL isolation/revocation/cascade checks; full backend suite 265 pass).
+R2's explicit OPEN pairing/session marker was approved by the operator on 2026-10-23.
+R2/R3 are implemented and verified locally, not deployed. Evidence:
+`docs/qa/mobile-noise-20261023.md` and backend `docs/mobile-relay.md`.
+The operator approved `GET /v1/pairings` on 2026-10-23. It is implemented locally
+and verified through HTTP tests and real PostgreSQL same-account Mac isolation;
+see backend `docs/mobile-device-registry.md`. It is not deployed.
+The operator approved desktop main's existing OS-encrypted storage mechanism
+(Keychain-backed on macOS) for RemoteLink on 2026-10-23. Do not use the raw-file
+`ServerSecretStore` for these credentials; no plaintext fallback.
+Credential boundary evidence: `docs/qa/mobile-credentials-20261023.md`.
+Trust/lifetime implementation evidence: `docs/qa/mobile-trust-20261023.md`.
+R4 lifecycle rule (operator-approved 2026-10-23): after proving its already-paired
+key, a phone automatically receives a renewed local credential on natural expiry.
+Explicit session revocation or phone removal never auto-renews. Keep the existing
+30-day credential lifetime; pairing lasts until removal/revocation, without a new
+prompt on natural expiry. This is an internal Mac credential operation, not a new
+public RPC or a bearer sent to the phone.
+
+| # | Item | Done when |
+|---|---|---|
+| R4 | **Mac RemoteLink** (`penkra`): registration, relay client, pairing (emits `remote.pairingRequested`, takes `remote.answerPairing {requestId, allow}`), `remote_devices` migration, KK sessions, bridge (7.2.7) with path allow-list, push sender with suppression and sealing (7.2.8), sleep frames. Desktop UI is wired to the planner's components. | Dev Mac pairs with the Simulator through the local relay; RPC, image load and Remove work; forbidden paths refused; tests for each rule. |
+| R5 | **Phone** (`penkra-app`): registration, Mac list + live presence, `RelayTransport` under `RPC.swift`, pairing wired to the designed sheet, P4 paging and row mapping (7.2.9 #4), queued steer/edit/remove, rename/archive, photos (upload as today's data-URL attachments), voice (on-device `SFSpeechRecognizer`, or the Mac's transcription RPC if one exists; report which), deletions of 7.2.11. The design-preview data stays for review. | Every designed interaction works against a Dev Mac on the Simulator and the iPhone 13. |
+| R6 | **Push** (both repos + backend): APNs key (operator approval), `/v1/push`, Notification Service Extension, deep link. | A question and a finished turn on the Dev Mac notify the iPhone with the decrypted title/body; tapping opens the thread; no push while that thread is open on the phone. |
+| R7 | **Production:** deploy backend + relay (approval), the operator turns on iPhone access on their Mac, pairs the iPhone 13, uses real chats. | The operator uses it on real chats, at home and away from home. |
+
+### 7.5 Amendments after implementer review (2026-10-23). These override 7.2 where they differ.
+
+1. **Attachments reuse today's desktop flow.**
+   - The desktop uploads binary files to `ATTACHMENT_UPLOAD_ROUTE_PATH` (`http.ts:943, 1199`); photos do not travel as data URLs.
+   - The tunnel allow-list (7.2.7) becomes `/ws/bootstrap`, `/ws`, `GET /attachments/*` and **the upload route (POST, and cancel when the desktop cancels an upload)**.
+   - The phone calls exactly what the desktop calls.
+2. **Noise messages are at most 65,535 bytes** (Noise spec §3).
+   - Delete `RELAY_MAX_FRAME_BYTES = 1 MiB`.
+   - Every envelope (WS text, HTTP body) is split into chunks of at most 65,535 − 16 (tag) − header bytes, each its own Noise message, as `{"t":…,"id":…,"seq":n,"more":true}` and a final chunk without `more`.
+   - The receiver reassembles per `id`.
+   - Bounded: at most 4 MiB in flight per session (`TUNNEL_MAX_INFLIGHT_BYTES`; rule 0.5, covers one photo upload); beyond that the sender waits for the receiver's per-`id` ack. No drops, no unbounded buffers.
+3. **Pairing and removal under interruption.**
+   - **Completion rules approved (operator, 2026-10-25):** after Allow, a failed backend POST retains the durable pending grant, closes that attempt and returns the phone to Choose your Mac with the existing error banner; retry the POST only at the already-approved next relay connection. No false success/denial/expiry or indefinite waiting. Send an explicit encrypted `{"type":"expired"}` control result for the Mac's 120-second no-answer deadline, never infer expiry from a disconnect or add a guessed phone-side timer. Existing paired/denied controls remain unchanged. Planner supplies banner copy/presentation under 0.10.
+   - **Allow is one Mac transaction** that writes the `remote_devices` row and the phone's session, marked `pending-backend`. Then `POST /v1/pairings` is attempted. On success the mark clears; on failure the row stays `pending-backend` and the post is retried at RemoteLink's next relay connection (an event, not a timer). The relay only routes KK sessions for pairings that exist in the backend, so the phone cannot use access the backend has not recorded. Repeating the post is idempotent (primary key).
+   - **The phone disconnects before receiving `paired`:** on its next attempt it tries KK first. If the Mac accepts, it is paired. If the Mac rejects it, it shows Choose your Mac and pairs again; the new Allow replaces the old row.
+   - **Remove takes effect immediately:** in one transaction the Mac deletes the row and revokes the session, then closes that phone's open Noise sessions and loopback sockets, then calls `DELETE /v1/pairings` (a failure retries at the next relay connection). An existing session never survives a Remove.
+4. **No duplicate sends on reconnect.**
+   - The phone assigns `messageId` (the desktop's durable message identity, `CleanCoreQueuedMessage.messageId`) before sending, and keeps it in the draft until the Mac confirms.
+   - After a reconnect, a send whose confirmation never arrived is resolved by reading the thread (the user item with that `source_id` exists, or the queue contains it) **before** resending. A resend uses the same `messageId`, and the server's existing idempotent admission treats it as the same message.
+5. **The phone targets the current desktop contracts, not the 0.14.4-era ones** the slice was built on.
+   - Send uses the current `CleanCoreSendMessageInput` exactly as the desktop builds it.
+   - Transcript reads use P4 outline/detail paging (`listThreadItemsPage` newest page + boundary loads, `listTurnItems` on expand).
+   - **Delete** `readItemsSnapshot`'s read-every-page loop and the old `message()` payload.
+   - R5's contract test diffs the phone's encoded requests against the desktop's for the same actions.
+6. **Voice uses the desktop's existing voice-upload HTTP route** (amended 2026-10-24: recordings can exceed the voice RPC's WebSocket message limit). It is added to the tunnel allow-list next to the attachment upload. No on-device pipeline.
+8. **Files stream** (2026-10-24): uploads and downloads go through the tunnel as acknowledged chunks under 2's 4 MiB in-flight bound. The existing per-file size limits apply unchanged; nothing is held whole in memory.
+9. **Whole RPC messages, separate from the transport window** (2026-10-24, after the `b6eb36382` deadlock):
+   - **Acknowledge a chunk when it is stored**, not when its message is complete. The 4 MiB window then limits only bytes on the wire, and a message larger than the window can no longer stall waiting for acks it is withholding.
+   - **One message-size limit for every WebSocket message the Mac server sends, to any client:** `RPC_MAX_MESSAGE_BYTES`, enforced where the server writes. A reply over it fails **that request** with a typed `reply-too-large {bytes, limit}` error (the P15 rule), for the desktop and the phone alike, so both see the same behaviour.
+   - The phone reassembles at most one message per WebSocket stream at a time (streams are ordered), up to that limit, and fails the stream's open request if a message would exceed it.
+   - **Value: measured, not guessed.**
+     - The implementer adds a log of the largest outgoing message per method, and reports a day of Production use plus the contract bounds: P4 pages (50 items), `data` ≤ 64 KB, tool output bounded by `INLINE_TOOL_RESULT_BYTES`, and catalogs.
+     - The planner sets the constant from that report, with its reason (rule 0.5).
+     - Until then the phone uses 16 MiB, the same cap Penkra applies to Codex's messages, and the server only logs replies above it.
+   - Anything legitimately larger than the limit is a design bug in that reply (it should page or stream), fixed in that RPC, never by raising the limit.
+7. **Document contradictions are removed in R5's first commit.**
+   - `penkra-app/README.md` is rewritten for the relay design: no TailscaleKit, no LAN `-server` launch, design-preview instructions.
+   - `docs/mobile-plan.md` keeps its superseded banner (done) and its Architecture text is deleted.
+   - 7.4 lists every designed screen as done (passes 1–7); the remaining planner check is tapping through the photo viewer and Copy.
+
+
+10. **Relay reconnect (Mac RemoteLink and the foreground phone), 2026-10-25.**
+   - **Events first.** Reconnect immediately, and reset any backoff, on:
+     - wake (`powerMonitor` resume; phone foreground);
+     - a network path change (macOS/iOS network path monitor: interface up, path satisfied);
+     - sign-in;
+     - access turned on.
+   - **Backoff only where no local event can exist.** A relay restart, deploy or outage while this device's network is fine produces no event on the device, so after a **confirmed** connection failure (connect error or socket close), retry with full-jitter exponential backoff:
+     - first delay random in 0–5 s, doubling, ceiling 30 s;
+     - named constants `RELAY_RECONNECT_BASE_MS = 5000` and `RELAY_RECONNECT_MAX_MS = 30000`, added to rule 0.5's list with this reason: standard WebSocket guidance, which spreads reconnects across all Macs after a relay restart.
+   - **Stop, with no retries:** sign-out, access turned off, or an authentication or protocol rejection from the relay. These show their state in Settings → iPhone, not a retry loop.
+   - **Registration renewal approved (operator, 2026-10-25):** successful explicit re-sign-in re-registers an already registered Mac with its existing identity key and stores the fresh device token. Backend `POST /v1/devices` retains the device ID/pairings when that identity row exists; a deleted row creates a new ID and has no old pairings. Background rejection never re-registers or undoes revocation. Account-session reads and ordinary relay reconnects do not renew registration.
+   - **Not added:** idle watchdogs, ping-based guessing beyond the relay's existing keepalive (7.2.5), interrupting agents, or buttons.
+   - P18's "reopen on end" stays the rule for the **local** backend stream; this item covers only the remote relay.
+
+### 7.4 Phone screens: design status (planner-owned, `penkra-app` design preview)
+
+**The phone uses only existing Mac RPCs through the tunnel (7.2.7). No phone-only server API.**
+
+| Screen / control | Status | Mac data it wires to (R5) |
+|---|---|---|
+| Sign in | ✅ M3 | Better Auth (done) |
+| Choose your Mac, approval sheet (6-digit code) | ✅ pass 1 | `/v1/devices`, relay presence, pairing (7.2.6) |
+| Home: spaces, folders, threads, status marks, active row, search, Show more, rename/archive menu, Mac switcher | ✅ passes 1–3 | `orchestration.subscribeShell`, `cleanCore.listThreads`/`subscribeSidebar`, `cleanCore.updateThread` (rename/archive) |
+| Chat: P4 outline (user, Worked for + steps, final answer, live rows, Working, separators, events, Steered) | ✅ passes 1–3 | `listThreadItemsPage`, `listTurnItems`, `subscribeThread` (7.2.9 #4) |
+| Question panel (numbered choices, 1 of N, Next/Submit, typed answer) | ✅ pass 3 | `cleanCore.answerThreadQuestion` |
+| Queued panel (Steer, Edit, Remove) | ✅ pass 1 | queue steer/edit/cancel RPCs |
+| Composer: photos (library, camera), voice (waveform, stop → text, send) | ✅ pass 3 | attachments as today; voice: on-device `SFSpeechRecognizer` or the Mac transcription RPC (R5 reports which) |
+| Composer: model menu by provider + effort | ✅ pass 4 | `provider.getConnections`, P25 catalog models |
+| Composer: **Connection control** + usage | ✅ pass 4 | `provider.getConnections`, P14 usage push; selection = the send's `connectionId` |
+| Composer: `/` `$` `@` menus + load-failed line | ✅ pass 4 | P25 `provider.getCatalog`; chats from the thread list; files from the existing project search RPC |
+| Composer: Saved prompts (Save for later = phone Cmd+S) | ✅ pass 4 | P24 `savePrompt`/`restoreSavedPrompt`/`deleteSavedPrompt` |
+| New thread ("What should we do in …?") | ✅ pass 1 | `cleanCore.createAndSendThread` |
+| Settings (account, Mac, sign out) | ✅ pass 1 | — |
+| Mac asleep/offline: banner + read-only | ✅ pass 1 (banner) | relay presence |
+| Photo viewer (zoom, fling to close, Share); long-press Copy; older history boundary row | ✅ pass 5 | images from `GET /attachments/*` (7.2.7); `listThreadItemsPage` older pages |
+| Update Penkra (phone older / Mac older) | ✅ pass 5 | `bootstrap.negotiate` no common revision |
+| Notifications: ask after first pairing, Settings → Notifications, banner tap → thread | ✅ pass 5 | 7.2.8 (APNs, NSE, deep link) |
+| Desktop **Allow iPhone?** dialog | ✅ `AllowIphoneDialog` (`apps/web/src/components/remote-access/`, `7d070d235`) | `remote.pairingRequested` → `request`; `onAnswer` → `remote.answerPairing`. Mount once at the app root. |
+| Desktop **Settings → iPhone** | ✅ `SettingsIphonePage` (`settings/pages/iphone/`, `7d070d235`) | R4 adds the nav entry (`SettingsPageId` `"iphone"`, icon Tabler `IconDeviceMobile`, label "iPhone", subtitle "Use this Mac's threads from your iPhone.") and wires access on/off, the paired list and Remove (with the desktop confirm: "Remove “<name>”? It will need to be approved again.") |
+
+**Security checks** (each a test in R1–R5): another account's phone cannot list, open or pair; an unpaired phone key is refused by KK; a replayed handshake or frame fails; a removed phone is cut off at once; the relay log contains no payload bytes; the sealed push decrypts only on its phone.
+
+**Planner design items** (not implementer work):
+- desktop "Allow iPhone?" prompt
+- desktop Settings → iPhone
+- phone "Mac asleep" read-only state and "Update Penkra" (protocol mismatch) screen
+- notification permission prompt timing
 
 ## 8. Decided by the operator, outside 0.14.4 (record only; do not implement here)
 
 - **Keep awake (2026-10-11):** a "Power → Keep awake" row in Settings General (Always / While agents run, default / Never); no Live pill. Mock: `/tmp/ka/*.png`. Not scheduled.
+- **OpenCode 2 (2026-10-13):** next release after 0.14.4 includes upgrading the bundled OpenCode runtime from 1.19.0 (last v1) to OpenCode 2 (2.0.28 at time of writing; installed via `opencode upgrade --major`, not npm `latest`). v2 is a new shared-background-service architecture, so it needs its own adapter audit. v2 only auto-resizes oversized images (`media.image`); it does not cap image count, so Penkra's image-transform plugin is still required on v2.
+  V2 drops experimental.chat.messages.transform; port the image budget to the V2 session context hook.
+- **App tab presentation (2026-10-14, queued after the image-budget build):** (1) `tabs.list` (`apps/desktop/src/appCommandPipeServer.ts:472`) returns `visible: state==="active"`; replace it with `presentation: { state: "active" | "background" }` (agents never see windows, rule 2.11; a tab whose folder has no open window answers commands with `FOLDER_NOT_OPEN`; update SERVER.md), and update the pipe-server tests plus the `penkra tabs list` help. (2) **Superseded by P3 (2026-10-17):** a minimized or app-hidden window is not a candidate, so the agent receives `FOLDER_NOT_OPEN`, whose text never mentions windows. Evidence: the prod desktop.log shows window 2 hidden 05:58:21–06:01:04Z, and App thread's failures at 06:00:10Z and 06:00:27Z.
+  (3) `tabs activate` can hang to the 30 s command limit. `AppTabActivation.request` has no end condition except `presented()`, and `presented()` fires only on a present IPC while the tab is visible. QA repro is pending in `docs/qa/tab-activation-hang.md`. Design the fix after the repro.
+  Operator rules (2026-10-14):
+  - (a) If the thread's folder is selected in any Penkra window, its tabs are usable, even when that window is in another full-screen Space, minimized or covered. Only "folder not selected in any window" blocks.
+  - (b) No agent tab command may wait for a later presentation or queue input to fire later. Each command either runs now or returns an immediate, specific error the agent can act on. That covers the activate 30 s hang and the ~12 s hidden-window typing delay.
+
+## Migration lineage: tracker table absent (low priority, not scheduled)
+- Found 2026-10-14 on Dev slot 1: schema at >=172 (projection_folders present, projection_threads.project_id renamed to folder_id) but no effect_sql_migrations table. reconcileMigrationLineage (persistence/Migrations.ts ~547-552) returns early when the tracker is absent, before the projection_folders guard (~559-569), so the Migrator replays from 1 and fails at 005_Projections (no such column: project_id).
+- Fix when scheduled: if the tracker is absent but projection_folders exists, create the tracker and seed canonical 1..151 via the existing guard; keep MigrationBackup's untracked classification consistent. Origin of the missing tracker is unknown.
+- Dev slot 1 was reset to a fresh DB by operator decision instead (whole old dev dir preserved as ~/Penkra_Dev/.penkra/dev.set-aside-20261014; fresh dev dir created 2026-10-14).
