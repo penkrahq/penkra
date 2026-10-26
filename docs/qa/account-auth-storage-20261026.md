@@ -1,9 +1,10 @@
 # Account startup: pinned storage evidence
 
 Date: 2026-10-26. Scope: the new account-startup P31, not the older media P31.
-This is dependency-contract evidence, not a completed startup fix.
+The source implementation and controlled verification are recorded below.
+This change has not been installed or manually verified in Production.
 
-## Current causal path
+## Original causal path
 
 `DesktopOnboardingGate` awaits the desktop `accountAuth.getState` IPC. Its
 handler in `apps/desktop/src/accountAuth.ts` makes a fresh
@@ -12,7 +13,7 @@ handler in `apps/desktop/src/accountAuth.ts` makes a fresh
 full-screen `auth-error` state. Retry repeats this same request. A previously
 stored cookie does not bypass it.
 
-The current `getAccountId` also queries the auth server rather than reading
+The original `getAccountId` also queried the auth server rather than reading
 local identity. Replacing only the gate's call would leave account-dependent
 desktop work dependent on that request.
 
@@ -66,3 +67,104 @@ externalized the dependency, bypassing the native-module mock. The narrow
 integration config transforms only `@better-auth/electron`, permitting the
 real package to run with the native boundary substituted. No dependency or
 application version was changed to make the test pass.
+
+## Implemented boundary
+
+`AccountSessionCache` reads and writes those same encrypted keys; there is no
+second store, user-data migration, plaintext fallback or refresh timer.
+`getState` and `getAccountId` read local identity only. Explicit sign-in saves
+the normalized account before Penkra broadcasts authenticated, covering a
+first login without requiring a second session request.
+
+One background session read runs at app-ready. A network exception or non-401
+failure logs its reason without changing the saved account or visible gate.
+A 401, or a successful session read that explicitly returns no user, clears
+local authentication and broadcasts signed-out to every trusted shell window.
+Invalidation does not wait for remote cleanup before showing welcome; it
+still invokes and reports the cleanup. Explicit user sign-out preserves the
+existing close/join-before-clearing rule.
+
+Cookie-authenticated HTTP requests use the same session observer for the
+registry, App account profile/data/identity and RemoteLink registration. It
+accepts a 401 as account invalidation only for the configured account-service
+origin and a request carrying the current account cookie. Foreign services,
+credential-less requests and 403/503 responses do not sign out. A redirected
+response from another origin does not count as an account-service rejection.
+Socket.IO's message-based errors are not guessed to be HTTP 401s from text.
+
+Request epochs guard both Better Auth's own encrypted response writes and
+Penkra's result publication. Sign-in and sign-out retire older requests;
+sign-out commit additionally retires reads admitted while cleanup waited.
+The onboarding gate likewise ignores an initial IPC snapshot once a newer
+account event has arrived. The full-screen auth-error/Retry branch is removed;
+the existing welcome/connect-agent components are otherwise unchanged.
+
+An old cookie-only state with no cached account cannot supply a local user ID.
+No identity is guessed from that opaque credential. The launch server check
+can populate a valid reading when online; a successful new explicit sign-in
+always persists its account. Malformed/undecryptable local records are not
+silently deleted and are not treated as a network failure.
+
+## Before/after and adjacent checks
+
+The initial controlled reproduction held `getSession` unresolved. Both stored
+and absent account reads timed out under the old handler instead of returning
+their local state. The same two tests pass after removing the network call.
+
+A second controlled case proved that a read begun during awaited sign-out
+cleanup could restore authentication after sign-out committed. Advancing the
+epoch at commit makes that same case pass. The real pinned Better Auth client
+was also exercised through its request/response pipeline: a delayed session
+response containing both user and a Set-Cookie header cannot restore either
+encrypted key after sign-out.
+
+Verification on 2026-10-26:
+
+- Desktop startup/lifecycle/IPC/registration files: 32 cases.
+- Actual pinned dependency integration: 5 cases, including the three storage
+  contracts above and current/late response pipeline controls. The positive
+  control verifies that a current response can still persist its cookie.
+- Chromium onboarding file: 9 cases, including signed-out/first-signup flows,
+  existing signed-in access, and invalidation racing an older local read.
+- `bun fmt`, `bun lint`, `bun typecheck`: final workspace gates run separately
+  from focused tests; results are recorded in the implementation commit.
+
+The browser run initially exposed an unrelated stale selector: the existing
+button is named `Sign in for Claude`, not `Sign in`. The failure screenshot
+confirmed the visible button; the test now uses its actual accessible name.
+No component styling or button behavior was changed for that failure.
+
+These checks do not prove OS encryption/keychain availability, a real external
+OAuth round trip, or the behavior of an installed Production package. They
+do not turn a historically incomplete cookie-only record into a full local
+session when no server is reachable.
+
+## Backend contract contradiction found during caller audit
+
+The desktop's HTTP-401 observer is **not ready to install** against the
+currently inspected backend behavior. In both `penkra-backend` and
+`penkra-backend-mobile-client-auth`,
+`apps/server/src/lib/auth.ts:resolveAccountPrincipalFromHeaders` catches every
+exception from `getAccountAuth().api.getSession` and replaces it with
+`unauthorized()`. That produces HTTP 401 / `UNAUTHORIZED`, the same result as
+an absent session. The backend's existing error handler preserves this status;
+an uncaught operational exception would instead take its HTTP-500 path.
+
+The auth helper's latest file commit in both checkouts is `5897d26`. This is
+a pre-existing backend classification problem, not proof of a newly deployed
+server regression or the historical cause of a particular Production incident.
+The proposed desktop observer would expose it by treating the misleading 401
+as proof that the account must be signed out.
+
+A controlled Vitest reproduction against the real backend helper mocked only
+its session provider and database boundary. `getSession` rejected with
+`Error("Fixture: account database temporarily unavailable")`; the helper
+returned a different error with `{status: 401, code: "UNAUTHORIZED"}`.
+One case passed, duration 312 ms. No database or external auth service was
+contacted. The temporary fixture was below the backend's `.penkra/scratch`
+root and was removed from the workspace after recording the result.
+
+This contradicts P31's assumption that server/network failure changes nothing
+visible while 401 always proves an invalid session. It requires reconciling
+the backend contract before installing the combined change. No backend
+behavior or deployed service was changed in this investigation.
