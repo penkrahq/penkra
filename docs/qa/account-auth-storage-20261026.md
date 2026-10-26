@@ -141,16 +141,16 @@ session when no server is reachable.
 
 ## Backend contract contradiction found during caller audit
 
-The desktop's HTTP-401 observer is **not ready to install** against the
-currently inspected backend behavior. In both `penkra-backend` and
+At discovery, the desktop's HTTP-401 observer was **not ready to install**
+against the inspected backend behavior. In both `penkra-backend` and
 `penkra-backend-mobile-client-auth`,
-`apps/server/src/lib/auth.ts:resolveAccountPrincipalFromHeaders` catches every
-exception from `getAccountAuth().api.getSession` and replaces it with
+`apps/server/src/lib/auth.ts:resolveAccountPrincipalFromHeaders` caught every
+exception from `getAccountAuth().api.getSession` and replaced it with
 `unauthorized()`. That produces HTTP 401 / `UNAUTHORIZED`, the same result as
 an absent session. The backend's existing error handler preserves this status;
 an uncaught operational exception would instead take its HTTP-500 path.
 
-The auth helper's latest file commit in both checkouts is `5897d26`. This is
+The auth helper's latest file commit in both checkouts was `5897d26`. This is
 a pre-existing backend classification problem, not proof of a newly deployed
 server regression or the historical cause of a particular Production incident.
 The proposed desktop observer would expose it by treating the misleading 401
@@ -164,7 +164,40 @@ One case passed, duration 312 ms. No database or external auth service was
 contacted. The temporary fixture was below the backend's `.penkra/scratch`
 root and was removed from the workspace after recording the result.
 
-This contradicts P31's assumption that server/network failure changes nothing
-visible while 401 always proves an invalid session. It requires reconciling
-the backend contract before installing the combined change. No backend
-behavior or deployed service was changed in this investigation.
+This contradicted P31's assumption that server/network failure changes nothing
+visible while 401 always proves an invalid session.
+
+## Approved backend correction and rollout boundary
+
+The operator approved including the backend correction on 2026-10-26.
+`5412d74` in `penkra-backend` removes the broad catch. Its identical cherry-pick
+is `d481938` in the existing `mobile-client-auth` worktree. Both commits are
+local. No backend service has been deployed by this work.
+
+The existing invalid-session branch is unchanged. A thrown operational failure
+now reaches the existing error handler and produces its sanitized HTTP 500,
+with a correlated request ID and an internal error log. There are no added
+error-wording classifiers, retries, timers, schemas or credentials.
+
+Two new assertions failed on the old implementation: preserving the original
+exception and returning HTTP 500 for an operational failure. All six focused
+auth cases passed after the correction, including HTTP 401 for a missing
+session, matching response/header request IDs, no internal error text in the
+response, successful account resolution and unchanged operation permissions.
+Server typecheck passed in both source checkouts. The real HTTP checks used
+loopback fixture servers and a mocked session provider, not a real database
+failure or an external auth request.
+
+Read-only deployment preflight found the latest successful Deploy workflow at
+`7bd87879dc2902abc717af3658c19474d22d6672`:
+[workflow run](https://github.com/penkrahq/penkra-backend/actions/runs/40380945266).
+The source at that SHA still contains the broad catch. The successful workflow
+is evidence of its promoted source, not an independent attestation of the
+current container's identity.
+
+The local feature branches are not deployable replacements for that main
+revision: they lack newer native-auth changes, including the switch from the
+direct Electron plugin to `penkraAccountElectron`. Deploying them wholesale
+would discard unrelated fixes. The correction must be promoted in isolation
+on the current Production/main lineage; no branch push, workflow dispatch or
+desktop installation was performed during this preflight.
