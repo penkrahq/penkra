@@ -105,3 +105,10 @@ Computer Use timed out obtaining the installed window; even its inventory call
 timed out and reset its kernel. Therefore post-install visual QA remains open.
 This limitation does not negate native before/after reproduction, nor does backend
 health prove the installed mixed-media layout. No public release was changed.
+
+Follow-up at approximately 18:17 MDT: Computer Use successfully read and captured
+the installed Production window. Main's sidebar threads, new-thread tabs,
+account/model controls and empty composer rendered visibly. A later call found
+the Mac locked again, before the sent-media example could be opened. The basic
+installed window check therefore passes; the mixed-media content check is still
+open. No chat message was sent and no draft was modified.
