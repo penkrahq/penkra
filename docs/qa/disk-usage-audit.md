@@ -67,6 +67,18 @@ an atomic measurement. The workspace figure is substantially higher than the
 2026-10-22 observation; these totals do not establish what caused the increase
 or what can be deleted.
 
+A subsequent, separate workspace scan found two dominant directories. The
+workspace matching the live, running `App` thread
+(`agent-ed372a7c0ac95dcf8d4f315f305b0ccd`) measured 41,539,228 KiB;
+its `evidence` subtree measured 29,595,696 KiB and its hidden `.build-cache`
+10,278,500 KiB. The workspace matching the live, idle `Atferd voice receptionist
+— implement ROADMAP` thread (`agent-2b894c86c885d898744ba445bce636f0`)
+measured 17,442,684 KiB, with multiple web project directories. These were
+separate scans, not additive to the earlier hard-link-aware scan, and the
+database snapshot and running filesystem were not atomic. Both owners are
+live in the inspected snapshot; names such as `evidence` or `.build-cache`
+alone do not authorize deletion or establish whether their contents are in use.
+
 The live database was read using the plan's `mode=ro&immutable=1` URI and the
 directory names were compared with the current source's SHA-256 native-state
 and thread-workspace naming rules. The immutable read may omit uncheckpointed
