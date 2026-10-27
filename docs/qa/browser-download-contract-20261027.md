@@ -76,3 +76,16 @@ change. No real Xcode download, Windows/Linux run, live user retry, or packaged
 Production validation has been performed. The root formatter check reports an
 unrelated pre-existing formatting issue in `ComposerConnectionControl.tsx`;
 that file was left untouched.
+
+## Integrated Dev check
+
+After restarting the local account service, the current Browser source was
+sideloaded into the Personal Space in Penkra Dev. A 27-byte loopback download
+opened the drawer automatically and appeared completed with Open and Show in
+Finder; the drawer was visually inspected. A separate throttled 1 MiB loopback
+download displayed live progress, Pause and Cancel. A second click on the same
+URL while it was active left one active row; the server did receive a second
+request, which is expected because suppression occurs on the download event.
+Computer Use could not activate Pause while progress updates replaced its
+accessibility element, so Pause, Resume and Cancel were not verified through
+this UI. Neither a Production package nor a real large download was tested.
