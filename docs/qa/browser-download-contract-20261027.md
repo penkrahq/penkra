@@ -87,5 +87,7 @@ download displayed live progress, Pause and Cancel. A second click on the same
 URL while it was active left one active row; the server did receive a second
 request, which is expected because suppression occurs on the download event.
 Computer Use could not activate Pause while progress updates replaced its
-accessibility element, so Pause, Resume and Cancel were not verified through
-this UI. Neither a Production package nor a real large download was tested.
+accessibility element. A controlled held transfer and coordinate input then
+verified Pause (displayed Paused), Resume, Cancel (displayed Cancelled), and
+Try again; after the fixture released the bytes, the retry completed at 1 MiB.
+Neither a Production package nor a real large download was tested.
