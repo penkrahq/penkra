@@ -47,16 +47,19 @@ method flags. The optional event utilization field has no unit comment in
 the inspected declaration. Its units must not be inferred from the distinct
 control-response type or from whether a number happens to exceed one.
 
-Penkra currently does exactly that magnitude inference in
+Before the 2026-10-27 correction, Penkra made that magnitude inference in
 `apps/server/src/providerUsage/runtimeFacts.ts`: utilization at or below one
-is multiplied by 100, otherwise retained. This is existing code, not verified
-provider semantics. This research does not endorse that inference.
+was multiplied by 100, otherwise retained. A controlled test reproduced 0.23
+being displayed as 23% without a documented unit. The parser no longer reads
+that ambiguous event field as a percentage; the same test now preserves its
+reset time without inventing a percentage. The separate usage-control response
+still provides its documented percentage values.
 
 ## Current Penkra path
 
-- `ClaudeAdapter.readUsage` starts a readonly query through
-  `withReadonlyConnectionQuery`, then invokes the experimental method with
-  `skipBehaviors: true`.
+- `ClaudeAdapter.readUsage` invokes the experimental method with
+  `skipBehaviors: true` on the existing query belonging to the requesting
+  Thread and Connection. It does not start or close a query for usage.
 - The adapter already forwards `rate_limit_event` as
   `account.rate-limits.updated`.
 - `providerUsage/nativeUsage.ts` normalizes the usage-control response.
@@ -64,10 +67,13 @@ provider semantics. This research does not endorse that inference.
   inspected pinned `Query` interface. Neither result token totals nor context
   usage is a substitute.
 
-The research supports using an already-owned query for the approved reads
-without spawning another process, but does **not** turn the experimental
-method into a stable upstream contract. No live process, credential, account,
-or Production installation was changed for this research.
+The experimental upstream method is not a stable contract. Focused automated
+checks cover account isolation, absence of an extra process, timeout without
+closing the query, preserving prior readings, and refresh coalescing. A live
+account comparison and integrated Dev validation remain open. No Production
+installation was changed for this work. Provider and runtime-ended errors are
+typed; an explicit sign-in error classification remains unverified and is not
+guessed from error text.
 
 ## Primary evidence locations
 
