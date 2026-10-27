@@ -55,6 +55,24 @@ orphan, and contains no approved deletion list. Cache credential safety has not
 been established. Those limitations prevent treating the storage measurements
 as a completed P27 deletion audit or implementing destructive cleanup from them.
 
+### Additional read-only owner comparison, 2026-10-27
+
+The live database was read using the plan's `mode=ro&immutable=1` URI and the
+directory names were compared with the current source's SHA-256 native-state
+and thread-workspace naming rules. The immutable read may omit uncheckpointed
+WAL changes; the filesystem and database were not captured atomically. These
+are diagnostic matches, not a deletion inventory.
+
+| Directory | Total | Matches a live or archived thread | Matches only a deleted thread | No current thread match |
+| --- | ---: | ---: | ---: | ---: |
+| provider-native-state | 540 | 270 | 182 | 88 |
+| thread-workspaces | 257 | 253 | 1 | 3 |
+
+No-match does not prove an orphan: a previous native generation or an exported
+conversation may still refer to files there, and the database snapshot may be
+stale. The workspace names were matched using the full source naming algorithm,
+not just their visible prefixes. No files were deleted or marked for deletion.
+
 The pinned OpenCode contract independently proves that native export/import
 preserves absolute source paths for spilled tool-output files without copying
 their contents. See `provider-runtime-inventory.md`, section 15. Removing an old
