@@ -57,6 +57,16 @@ as a completed P27 deletion audit or implementing destructive cleanup from them.
 
 ### Additional read-only owner comparison, 2026-10-27
 
+A single `du -sk` invocation over the four roots, in the order shown, reported
+29,392,800 KiB for provider connections, 46,982,944 KiB for native state,
+62,858,084 KiB for thread workspaces and 16,015,192 KiB for provider runtimes
+(155,249,020 KiB combined, approximately 148 GiB). A shared hard link is
+counted only at its first occurrence in this invocation; individual root
+figures therefore depend on the order. Production was active, so this is not
+an atomic measurement. The workspace figure is substantially higher than the
+2026-10-22 observation; these totals do not establish what caused the increase
+or what can be deleted.
+
 The live database was read using the plan's `mode=ro&immutable=1` URI and the
 directory names were compared with the current source's SHA-256 native-state
 and thread-workspace naming rules. The immutable read may omit uncheckpointed
