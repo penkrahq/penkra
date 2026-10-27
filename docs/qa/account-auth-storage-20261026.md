@@ -2,7 +2,8 @@
 
 Date: 2026-10-26. Scope: the new account-startup P31, not the older media P31.
 The source implementation and controlled verification are recorded below.
-This change has not been installed or manually verified in Production.
+The change was subsequently deployed and installed locally; the final
+verification and remaining limits are recorded below.
 
 ## Original causal path
 
@@ -235,3 +236,67 @@ backend gate; installing the new 401 observer before that prerequisite would
 be unsafe. Existing Production was observed via Computer Use with Strategy
 running, an empty composer, and its Explorer right panel present. That is a
 baseline observation, not QA of the uninstalled candidate.
+
+## CI investigation after scope approval
+
+The operator approved investigating the CI blocker. Matching direct signed
+uploads passed against local SeaweedFS under both Node and Bun, using unique
+synthetic buckets that were deleted afterward. A full local E2E attempt could
+not reach PostgreSQL at its configured loopback port; shared Dev infrastructure
+was not reset. No conclusion about CI storage follows from that local failure.
+
+Commit `a9ee111` adds bounded SeaweedFS, disk and Docker-space diagnostics before
+CI cleanup, without changing storage behavior. Its CI run `40452763751` passed
+all 259 unit cases and full disposable E2E (`objectRoundTrip: true`,
+`transientCleanup: true`, `passed: true`). `s3ConditionalWrites: false` remains
+an explicit limitation of this test backend, not claimed coverage. The earlier
+storage 500 was not reproduced or fixed; the retained failure logging is for
+the next occurrence. PR 30 merged normally as
+`ec36ba2ed57eb35e10749adc944e39105b8bca70`.
+
+Deployment run `40453134605` selects that exact merged SHA. Dispatch by raw SHA
+was rejected by GitHub (no run created); dispatch by `main` then returned the
+expected SHA, which was verified before monitoring.
+
+The deployment completed successfully for that SHA. Independent public reads
+after completion returned health `ok`, readiness `ok` (database/storage `ok`;
+payments `not_configured`), and `/auth/get-session` returned JSON null without
+credentials. These checks do not simulate a live database outage or verify a
+real signed-in OAuth session.
+
+The canonical updater was launched once at 23:05 MDT, report directory
+`~/Penkra/.penkra/updates/20261026-230544-692108/`. Candidate strict/deep signature
+verification passed with Developer ID team `Q3DX82J2GK`; app.asar SHA-256 is
+`e233a7f65d739b8724b30a8f19b4e95d0ffaa1ab96bd06d02bad7d3f1f449221`.
+Informational spctl returned 3 for this unnotarized local, non-quarantined
+build; no protection or quarantine setting was changed.
+
+## Installed result
+
+The updater finished `UPDATE OK` and exited 0. Its offline pre-swap database
+verification passed (599 threads, 812438 items); startup made and verified its
+own exact v214-to-v215 snapshot and applied `215_ScopedRemoteDevices`.
+No ad-hoc live database access or database edits were performed.
+
+After the launch helper exited, the updater and an independent check confirmed
+app PID 61207, fresh backend PID 61223, runtime start
+`2026-10-27T05:08:47.289Z`, and `/status` at loopback port 55309 returning
+`{"version":"0.14.6","migration":{"status":"ok"}}`. Installed archive hash
+matches the signed candidate above. Old app and exact migration snapshot are
+retained by the canonical updater, not in Applications as a QA backup.
+
+Computer Use verified the real installed window opens signed in, Strategy
+loads its conversation and empty composer, and the Apps deck opens with its
+existing tabs. Screenshots confirmed the visible transcript/sidebar and Apps
+content. Long names on unrelated sideloaded App tiles visibly overlap; this
+auth change does not claim to fix or fully validate that catalog layout.
+No user message was submitted, and no real sign-out, invalidation, network
+outage, or fresh OAuth round trip was induced in Production. Those failure
+cases are covered by the controlled tests above, not claimed as live UI QA.
+
+After updater exit 0, independent strict/deep signature verification and the
+installed archive hash/readiness checks passed again. The clean, pushed backend
+promotion worktree was removed with `git worktree remove`. The owned desktop
+stage (2.2 GB) and release-artifact scratch (311 MB) were moved to macOS Trash
+for recoverable cleanup; Trash was not emptied, so that space is not yet freed.
+The canonical rollback app and migration snapshot remain untouched.
