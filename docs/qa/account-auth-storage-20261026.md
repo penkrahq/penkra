@@ -201,3 +201,37 @@ direct Electron plugin to `penkraAccountElectron`. Deploying them wholesale
 would discard unrelated fixes. The correction must be promoted in isolation
 on the current Production/main lineage; no branch push, workflow dispatch or
 desktop installation was performed during this preflight.
+
+## Approved promotion on current main
+
+The operator then approved the isolated backend push/deployment and a local
+same-version desktop replacement (0.14.6), not a public desktop release or
+mobile deployment. [Backend PR 30](https://github.com/penkrahq/penkra-backend/pull/30)
+starts from `7bd87879dc2902abc717af3658c19474d22d6672` and contains only the
+auth correction and its tests; it does not promote the older feature branch.
+
+The first PR CI run passed the six auth cases but exposed a route test that
+expected missing auth configuration to be rewritten as 401. The corrected
+assertion preserves the existing `AUTH_NOT_CONFIGURED` 503 instead. The two
+focused files then passed locally (seven cases). An accidentally unfiltered
+local run passed those cases but timed out the unrelated large Canvas initial
+state case at its existing five-second limit while the signed desktop build
+was running. That timeout was not changed or waived; remote CI remains the
+deployment gate.
+
+The next CI run (`40435728082`) passed all 259 unit tests (one integration case
+intentionally skipped) but failed disposable E2E at `penkra object put` with
+HTTP 500. The reported server-log tail contains the schema-guard rejection of
+`client.qa_guard_conforming`; that tail alone does not prove the upload's
+precise cause. The unchanged main run (`40380916950`, SHA `7bd8787`) has the
+same upload failure and identical reported guard error, establishing that
+this CI blocker predates the auth correction. It was not bypassed. PR 30 is
+unmerged; no backend deployment or desktop swap occurred.
+
+The signed desktop build completed successfully at 20:03 MDT, version 0.14.6,
+source `ea8ea5bdf096f31fe0334eed147c650a691a6683`. Its candidate is retained at
+`../penkra-desktop-mac-stage-mqoGZ3/app/dist/mac-arm64/Penkra.app` pending the
+backend gate; installing the new 401 observer before that prerequisite would
+be unsafe. Existing Production was observed via Computer Use with Strategy
+running, an empty composer, and its Explorer right panel present. That is a
+baseline observation, not QA of the uninstalled candidate.
