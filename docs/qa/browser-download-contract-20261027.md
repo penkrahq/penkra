@@ -1,0 +1,78 @@
+# Browser download contract review
+
+Date: 2026-10-27. The implementation below is in source; no Production update
+or public release has been performed for this change.
+
+The desktop's `configureAppBrowserDownloads` currently allocates a destination
+and emits `browser.download` at admission and completion, without subscribing
+to `DownloadItem.updated`. Each admission allocates another collision-free
+path. This agrees with P34's reported missing progress and duplicate files;
+it is not an independent recreation of the historical Xcode downloads.
+
+The installed Electron declarations expose `getCurrentBytesPerSecond` and
+`createInterruptedDownload`. [Electron's DownloadItem documentation](https://www.electronjs.org/docs/latest/api/download-item)
+distinguishes resumable `updated: interrupted` from terminal `done: interrupted`.
+It exposes URL chain, ETag, Last-Modified and start-time information for resumed
+downloads. Re-requesting a URL alone is not evidence that partial bytes resume.
+
+## Reproduced mismatch in the approved drawer
+
+The planner's `penkra-apps/browser/app.js:applyDownloads` opens the drawer only
+when a snapshot contains an unknown ID. A bounded Node VM check evaluated that
+actual function unchanged, with only its state and render dependencies replaced:
+
+1. Deliver a new progressing record: drawer opens (positive control).
+2. Close the drawer.
+3. Deliver the identical record again: drawer remains closed.
+
+Output: `{"newDownloadOpens":true,"duplicateReemitOpens":false}`.
+
+P34 specifies suppressing the duplicate, re-emitting the existing record and
+opening the drawer. The current callback receives only a record array, so the
+App cannot distinguish that user-requested reveal from an ordinary progress
+update for the same download. Opening on every update would violate the user's
+ability to close the drawer. An explicit reveal intent in the host event and
+planner-owned handler is needed to satisfy both rules without guessing. This
+was reported and approved by the operator. The existing drawer layout and copy
+do not change for that intent.
+
+The newly listed auth P33 duplicates the completed account-startup work recorded
+in `account-auth-storage-20261026.md`; it must not trigger a second implementation.
+
+## Implemented and checked
+
+The Browser's callback accepts an optional `{revealId}` alongside the list;
+ordinary progress has no reveal. The host owns records per App/Space browser
+session, persists them, suppresses concurrent same-URL downloads, reserves
+distinct destination names, and exposes the requested actions behind the
+existing browser-session permission. Existing `browser.download` events remain.
+An initial list response cannot overwrite a newer change event.
+
+A real Electron 44.4.1 fixture fetched two copies of one URL concurrently:
+two native download events yielded one record and one complete 65,536-byte
+file, with an explicit reveal for the duplicate. A second fixture interrupted
+after 32,768 bytes and resumed with an HTTP Range request. These fixtures used
+only synthetic loopback content and isolated temporary profiles.
+
+A two-process normal-quit fixture initially failed: Electron emitted a
+cancelled completion, zeroed received bytes and deleted the partial file on
+quit. The host now pauses and preserves the partial at shutdown, marks it
+failed, and uses Electron's restored interrupted-download API on retry. After
+the change the second process observed `failed` and 32,768 bytes, retried with
+`Range: bytes=32768-`, and completed the 65,536-byte file. The partial is
+retained without overwriting an existing file and the intended final name is
+restored at completion. Explicit user cancellation remains a cancellation.
+
+Focused desktop tests cover progress, owner isolation, duplicate reveal,
+concurrent names, pause/resume, cleared history during retry, partial retry,
+fallback to a fresh request, shutdown preservation, and IPC callback intent.
+The Browser model tests cover new-item and explicit-reveal opening, normal
+progress leaving a closed drawer closed, and empty history closing it.
+
+The Browser preview was visually inspected with a synthetic host. It does not
+prove the integrated Penkra Dev App; the existing Dev window's accessibility
+tree did not expose its contents and its running desktop bundle predated this
+change. No real Xcode download, Windows/Linux run, live user retry, or packaged
+Production validation has been performed. The root formatter check reports an
+unrelated pre-existing formatting issue in `ComposerConnectionControl.tsx`;
+that file was left untouched.
