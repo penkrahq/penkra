@@ -85,3 +85,14 @@ No Production process, bundle, database, login, relay deployment or backend
 deployment was changed by this work. Full R4 assembly and device acceptance
 remain governed by the root TODO; this channel's tests are not mobile end-to-end
 acceptance evidence.
+
+## Sleep edge and latest-state coalescing, 2026-10-27
+
+A controlled `RemoteLifecycleHost` socket fixture held acknowledgement of the
+initial snapshot, sent `suspend` with `suspended: true`, then `wake` with
+`suspended: false`, and released the acknowledgement. The subscriber received
+`snapshot` then `wake`; it never received `suspend`. Both transition promises
+resolved after the wake acknowledgement. This follows the approved one-in-flight
+plus latest-pending snapshot rule and demonstrates that it does not, by itself,
+guarantee the separately required SLEEP frame on each suspend. This is a fixture
+result, not proof of a historical live incident. No lifecycle behavior was changed.
