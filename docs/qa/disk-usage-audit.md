@@ -73,6 +73,16 @@ conversation may still refer to files there, and the database snapshot may be
 stale. The workspace names were matched using the full source naming algorithm,
 not just their visible prefixes. No files were deleted or marked for deletion.
 
+The same read-only inspection counted 66 provider version directories:
+Claude 27, Codex 25, OpenCode 11 and Pi 3. The runtime activation files
+respectively name active/previous versions 2.1.307/2.1.308,
+0.163.0/0.162.1, 1.19.3/1.19.2 and 0.84.1/0.84.0. The first previous version
+being numerically newer is a reminder that rollback ownership cannot be
+inferred by sorting version numbers. Process arguments showed the active
+Claude, Codex and OpenCode executable versions; this is not a complete
+open-file or in-use check. The database snapshot showed one active installation
+for each of those three providers; its retired rows are not a deletion list.
+
 The pinned OpenCode contract independently proves that native export/import
 preserves absolute source paths for spilled tool-output files without copying
 their contents. See `provider-runtime-inventory.md`, section 15. Removing an old
