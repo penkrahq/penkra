@@ -83,6 +83,32 @@ Claude, Codex and OpenCode executable versions; this is not a complete
 open-file or in-use check. The database snapshot showed one active installation
 for each of those three providers; its retired rows are not a deletion list.
 
+### Cache-sharing research, 2026-10-27
+
+The current `providerChildEnvironment.ts` sets each managed Connection's
+`XDG_CACHE_HOME` separately. This alone does not establish that every tool
+uses that location or that cached data is non-sensitive.
+
+- [uv's authentication documentation](https://docs.astral.sh/uv/concepts/authentication/http/)
+  places its credential store in its state/data directory, separate from the
+  dependency cache, and describes URL-embedded credentials in direct
+  dependencies. Its [cache documentation](https://docs.astral.sh/uv/concepts/cache/)
+  says cached entries include downloaded and locally built dependencies.
+- [pip's cache documentation](https://pip.pypa.io/en/stable/topics/caching/)
+  describes cached HTTP responses and locally built wheels.
+- [Bun's cache documentation](https://bun.com/docs/pm/global-cache) says its
+  cache contains downloaded packages and metadata and can be overridden
+  separately from XDG cache configuration.
+- [pnpm's configuration documentation](https://pnpm.io/settings) separates
+  authorization configuration from package-store configuration.
+
+These facts do not prove existing caches are credential-free or that all
+cached package contents are public. Private packages, build outputs, or
+registry responses can themselves be sensitive even where tool authentication
+state is stored elsewhere. No cache contents were inspected or moved. A single
+shared cache has not been established as safe under the plan's stated
+credential-free condition; do not implement it on this evidence alone.
+
 The pinned OpenCode contract independently proves that native export/import
 preserves absolute source paths for spilled tool-output files without copying
 their contents. See `provider-runtime-inventory.md`, section 15. Removing an old
