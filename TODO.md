@@ -15,6 +15,8 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
+- [x] Q1 (P36 kept tests, 2026-10-28): website `download-assets` untrusted-origin check → answered in P36 "Kept tests per repo", `penkra-website` rows (the two auth refusal files added too)
+
 (no open questions)
 
 ## 0. Rules
@@ -1685,7 +1687,10 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 | | `app-registry-signing.test`, `app-registry-revocation.test`, `registry-permission-contract.test` | a tampered, revoked or over-permissioned App can't be published or installed |
 | | `scoped-sql.test` | one account can never read another's data |
 | | relay server wire tests on `mobile-client-auth` (once merged) | the relay end of the phone wire format |
-| `penkra-website` | none | download page, routes and auth query are visible when broken |
+| `penkra-website` | `lib/download-assets.test.ts`, only "rejects untrusted download origins" | the download button can never point at a non-`https://github.com/penkrahq/penkra/releases/` file; losing that check silently ships an attacker's executable |
+| | `lib/electron-auth-query.test.ts`, only "rejects malformed padding and unrelated clients" and "accepts and preserves the separate mobile client while rejecting desktop overrides" | a sign-in request for an unknown `client_id`, flavor or instance is refused, so an authorization code is never issued for another app |
+| | `lib/auth-client.test.ts`, only "returns the mobile client to its own scheme without changing desktop callbacks" | the code is never returned to an unknown app's scheme (`unknown-app` and dev-instance mobile → `undefined`) |
+| | everything else in these three files, plus `app/download/[platform]/route.test.ts` and `components/download-page.test.ts`: delete | asset choice, platform routes and the happy-path callbacks are visible when broken (sign-in or download fails) |
 | `penkra-apps` | none (including `browser/downloads-model.test.mjs`) | App UIs are reviewed by the planner |
 | `penkra-node` | `tests/index.test.ts`, trimmed to four cases: "verifies Penkra's Ed25519 signature and invokes only the matching surface", "rejects unsigned invocation", "binds developer-page launches to the page audience and exact path", "keeps exact signed bytes through every supported adapter" (incl. its unauthenticated approval-form 403). Delete the other five cases (definition sync, output-bug reporting, channel-user linking, approval page render, approval submit) and any helper only they use | a forged or unsigned invocation, a launch token replayed on another path or audience, or an adapter that re-serializes the body would let a caller run a developer's operations; types and normal use never show this (implementer review, 2026-10-28) |
 | `penkra-app-expo` | none | |
