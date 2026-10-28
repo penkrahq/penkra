@@ -1652,7 +1652,7 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 | `penkra-backend` | on `feat/playbooks-backend`; `penkra-backend-mobile-client-auth` is its worktree on `mobile-client-auth` | 8 / 21 | ~50 in `apps/` + `ops/`, plus copies under `.penkra/scratch` |
 | `penkra-website` | `main`; `penkra-website-mobile-client-auth` is its worktree | 2 / 2 | 5 |
 | `penkra-app` (iPhone) | `main` | 1 / 2 | 21 |
-| `penkra-node`, `penkra-app-expo` | `main` | 1 / 1 | 1, 0 |
+| `penkra-node`, `penkra-app-expo` | `main` | 1 / 1 | 1 (kept, trimmed), 0 |
 
 **Consolidation rules (each repo, implementer, before any test deletion):**
 1. **List first, then merge.** For each worktree and branch, list the commits not on `main` and anything uncommitted, and show the list to the operator. Unmerged work is **merged into `main`**, never deleted, unless the operator says it is abandoned. This covers `mobile-client-auth`, which holds the phone relay and auth work, and both `feat/playbooks-*` branches.
@@ -1673,7 +1673,8 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 | | relay server wire tests on `mobile-client-auth` (once merged) | the relay end of the phone wire format |
 | `penkra-website` | none | download page, routes and auth query are visible when broken |
 | `penkra-apps` | none (including `browser/downloads-model.test.mjs`) | App UIs are reviewed by the planner |
-| `penkra-node`, `penkra-app-expo` | none | |
+| `penkra-node` | `tests/index.test.ts`, trimmed to four cases: "verifies Penkra's Ed25519 signature and invokes only the matching surface", "rejects unsigned invocation", "binds developer-page launches to the page audience and exact path", "keeps exact signed bytes through every supported adapter" (incl. its unauthenticated approval-form 403). Delete the other five cases (definition sync, output-bug reporting, channel-user linking, approval page render, approval submit) and any helper only they use | a forged or unsigned invocation, a launch token replayed on another path or audience, or an adapter that re-serializes the body would let a caller run a developer's operations; types and normal use never show this (implementer review, 2026-10-28) |
+| `penkra-app-expo` | none | |
 
 **Wiring per repo:**
 - Its test command runs only the kept files, in under a minute.
