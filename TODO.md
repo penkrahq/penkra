@@ -6,7 +6,7 @@ This file lists only open work plus the rules finished work must keep true (prun
 
 ## 0. Rules
 
-1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. Until P36 step 1 lands, that checkout is `penkra-worktrees/release-0143`; afterwards it is `penkra/`. Never run a bare `git stash`.
+1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. That checkout is `penkra/` (since 2026-10-28; `penkra-worktrees/release-0143` is removed, see P36 step 1.5). Never run a bare `git stash`.
 2. **Tags:** local only: `archive/*` (preserving something being removed) and `v0.14.4` (when the operator asks). Never push or publish.
 3. **Production:** never write to `~/Penkra/.penkra/userdata/state.sqlite` or `/Applications/Penkra.app` by hand. Read it only with `file:<path>?mode=ro&immutable=1`. Rehearsal copies only per 3.0. Production is updated only through 5.A and only when the operator asks.
 4. **Clean cuts:** no legacy compatibility code, no flags that bring back an old path, no patches on the old design, no importers of old client-side state. Code the new design no longer calls is deleted in the same commit that orphaned it, with its tests.
@@ -1464,6 +1464,132 @@ Then `git commit` (`Merge feat/playbooks-app: Browser 0.2.14, Playbooks, downloa
    - Update `.claude/launch.json` paths to `penkra/`.
 4. **WIP tests are not special.** The tests added in the WIP commits go through the same step 3 classification as every other test. Any `NEEDED` assertion moves into a kept file; the rest are deleted. After step 5, P35 and the mobile work are finished with no tests beyond the kept list.
 
+**Step 1.5: remnants outside git (planner, measured 2026-10-28 14:00).** `git worktree remove` deletes only tracked files, so ignored and untracked files stay behind. Every leftover in and around the workspace is listed below with its action, and nothing else is touched.
+- **Actions:**
+  - **trash:** `trash <path>` (macOS `/usr/bin/trash`). It stays recoverable until the operator empties the Trash. Never `rm -rf`.
+  - **move:** `mv` to the stated place.
+  - **keep:** leave untouched.
+- **Before acting:** send the operator the list (path, size, action) and wait for their yes, per the consolidation rules.
+- **Order:** A to I, as written.
+- **If a path changed since this measurement** (new files dated after 2026-10-28 14:00, or different contents), stop that row and ask the planner.
+
+**A. Repair Penkra Dev first: it is broken now.**
+- The three launchers (`/Applications/Penkra Dev.app`, `Penkra Dev 2.app`, `Penkra Dev 3.app`) and `~/Penkra_Dev/.launcher/workspace.json` all have `desktopRoot` = the removed `penkra-worktrees/release-0143`.
+- The Dev supervisor failed at 13:55:
+  - `failure.json`: "A shared Penkra Dev service exited unexpectedly".
+  - `launcher.log`: `failed to load config from …/release-0143/apps/web/vite.config.ts`.
+  - A Dev 2 launch then re-created the empty `release-0143/apps/desktop/.electron-runtime/instances/2`.
+- **Steps:**
+  1. Quit every Penkra Dev instance.
+  2. In `penkra/`: `bun install`, then `bun run dev:desktop:install-app`. This installs instances 1–3 and rewrites `workspace.json`, discovering the sibling `penkra-backend`, `penkra-website` and `penkra-apps` folders.
+- **Check:**
+  - `workspace.json` `desktopRoot` ends in `/penkra`.
+  - `grep -c release-0143` on each launcher's `Contents/MacOS/*` prints 0.
+  - Penkra Dev opens.
+  - `~/Penkra_Dev/.launcher/status.json` is not `failed`.
+- Do A before B, so nothing re-creates the old folder.
+
+**B. The old checkout `penkra-worktrees/release-0143`** (7.3 GB, no longer a git repo):
+
+| Path | Measured | Action |
+|---|---|---|
+| `CLAUDE.md`, `KEYBINDINGS.md`, `.mise.toml`, `required-apps.lock.json`, `src/` (empty); the 1,929 non-generated files under `apps/` | byte-identical to `penkra/` | trash |
+| `apps/*/node_modules`, `dist`, `dist-electron`, `.turbo`, `.astro`, `tsconfig.tsbuildinfo` | build output | trash |
+| `apps/desktop/.electron-runtime/instances/2` | empty, made by the broken Dev 2 launch (A) | trash |
+| `.penkra/scratch/browser-download-qa` (92 KB) | P34 native download fixtures, synthetic data; P34 is still open | move to `penkra/.penkra/scratch/browser-download-qa`; trash when P34 closes |
+| `.penkra/scratch/p4-rehearsal` (3.2 GB) | `state.sqlite` is a full copy of Production (590 threads), kept only "until combined P0–P6 QA"; that work shipped in 0.14.4–0.14.6 | trash **first**: it is private data |
+| `.penkra/scratch/o-live-verify` (864 MB) | a Dev home with provider state and six OpenCode databases | trash |
+| `.penkra/scratch/release-0144` (1.6 GB, 90k files) | `git archive` of `0f0eec136` (in tag `v0.14.4`) plus dependencies | trash |
+| `combined-0144-candidate`, `composer-model-priority`, `p0-restore`, `tool-output-p0`, `stream-steer-regressions` (≈1.7 GB) | signed local 0.14.4 candidate builds and logs; every source commit is in `v0.14.4`; durable evidence is in `docs/` | trash |
+| `p3-native`, `p4-render-boundary`, `p5-native-power` (incl. a Chromium profile), `queue-index-20261009`, `release-0144-verification`, `remote-lifecycle`, `toast-center`, `performance-20260908`, `crash-20261018-0835`, `local-file-access-0145`, `stage-folder-hotfix`, `p26-production`, `explorer-k-probe`, and the empty `codex-frame-repro`, `p25-catalog`, `opencode-gateway-plugin`, `provider-contracts`, `providers-bump` | finished investigations, ≤ 8.4 MB each; their conclusions are in `docs/` and commits | trash |
+
+Then `trash penkra-worktrees/release-0143`.
+
+**C. The rest of `penkra-worktrees/`:**
+
+| Path | Measured | Action |
+|---|---|---|
+| `gateway-turn-baseline-wip-20261009.tgz` (44 KB) | pre-squash QA scripts and a diff, superseded by the 0.14.6 re-root | move to `penkra/.penkra/archive/` |
+| `pruned-branches-20260926.txt`, `pruned-branches-report-20260926.md` | record of the operator-approved 2026-09-26 branch deletions (13 of 22 tips still reachable, 7 only until `git gc`, 2 already gone); not re-tagged, as that was decided then | move to `penkra/.penkra/archive/` |
+
+Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
+
+**D. Ignored state inside the live `penkra/` checkout:**
+
+| Path | Measured | Action |
+|---|---|---|
+| `apps/desktop/.electron-runtime/instances/*` except `1`, `2`, `3` (24 folders, ≈6.2 GB) | `Electron.app` copies for retired Dev instances 4–98; `electron-launcher.mjs` rebuilds any instance on launch | trash |
+| `apps/desktop/.penkra/dev` (675 MB, last written 2026-08-12) | Dev state from before `~/Penkra_Dev`, incl. `secrets/` and `state.sqlite` | trash |
+| `release/` (607 MB: 0.8.6, 0.8.7, 0.12.10, 0.13.0 zips), `.penkra/release-publish` (1.3 GB, Aug) | old release staging; every version is tagged | trash |
+| `.penkra/qa` (549 MB), `.penkra/scratch/*` (2.3 GB; `lifecycle-2218` holds an original chat attachment), `.penkra/repros`, `.qa-artifacts` (26 MB) | evidence for finished September work; `docs/` keeps the conclusions and SHA-256s | trash |
+| `apps/web/.vitest-attachments`, every `apps/web/src/**/__screenshots__/` | test output (P36 step 3 removes their tests) | trash |
+| `.turbo`, `dist/`, `storybook-static`, `*.tsbuildinfo`, `node_modules`, `.penkra/thread-workspaces` | live build cache and app state | keep |
+
+**Stashes:** `penkra` has 5 stashes from before the squash (2026-07-30 and 2026-08-04).
+- Tag each one, then run `git stash clear`. The tags:
+  - `archive/stash-20260730-pre-consolidation`
+  - `archive/stash-20260804-design-qa`
+  - `archive/stash-20260804-provider-icons`
+  - `archive/stash-20260804-composer-chip`
+  - `archive/stash-20260804-qa-state`
+- They are not merged: they predate the 0.14.6 re-root.
+
+**E. Ignored scratch in the other checkouts.** Build caches (`build`, `dist`, `.next`, `.build`, `.gradle`, `.expo`, `ios`, `android`, `storybook-static`) stay.
+
+| Path | Action |
+|---|---|
+| `penkra-apps/tmp/` (153 MB), `penkra-apps/canvas/tmp/` (327 MB), `penkra-apps/canvas/output/` (68 MB, packaged Canvas 0.2.83 and PDF output) | trash |
+| `penkra-backend/tmp/`, `penkra-backend/firebase-debug.log` | trash |
+| `penkra-backend/.env` | keep (local secrets) |
+| `penkra-app/.verification/` (15 MB, M0/M2 Tailscale-era evidence) | trash, with F |
+
+**F. Tailscale-era phone runtime** (§7.2.11 "Local"). The phone already uses the relay, and `EmbeddedNetwork.swift` is gone. These are its remaining pieces:
+- **`penkra-mobile-dev-server/`** (4.0 GB, not git):
+  - a 0.14.4 snapshot of tag `archive/mobile-v1`;
+  - `.mobile-dev` (2.4 GB): Headscale keys, scratch Codex credential homes, LAN homes, logs, and launchd plists (none loaded).
+  - Action: trash.
+- **Docker containers** `penkra-mobile-relay-dev`, `penkra-mobile-headscale-dev` and `penkra-mobile-auth-postgres` (stopped two weeks ago): `docker rm -v`.
+- **`penkra-app` files that point at it:** delete `QA/start.mjs`, `QA/start-lan.mjs` and `QA/tailnet-proxy.go`, and remove the dev-server paragraphs from `VALIDATION.md`. One commit: `Chore: remove Tailscale-era QA runtime (7.2.11)`. Nothing else references them.
+- **Keep until 7.3 acceptance, then remove both:** the running `penkra-mobile-e2e-20261027` container and `/private/tmp/penkra-mobile-dev-Bg9bKO` (727 MB, same E2E run).
+
+**G. Workspace root (`00000000-…/`):**
+
+| Path | Action |
+|---|---|
+| `penkra-desktop-win-stage-E4qkQ3/` (1.7 GB Windows build stage, 2026-09-14) | trash |
+| `playbooks/SPEC.md`, `playbooks/examples/whatsapp-sales/` (the product contract `penkra-apps/playbooks/README.md` cites "in the workspace root") | move into `penkra-apps/playbooks/`. Change that README line to "`SPEC.md` beside this file". One commit: `Docs (playbooks): keep the product contract in the repo` |
+| `playbooks/design/` (112 generator scripts and commands that drew the Canvas design; Canvas is the authority) | trash, then `rmdir playbooks` |
+| `performance-audit-2026-08-28.md` (not in any repo) | move to `penkra/docs/`. Commit: `Docs: keep the 2026-08-28 performance audit` |
+| agent QA output: `browser-d1.png`, `browser-fixed.png`, `canvas-*.png`, `canvas-pointer-drag.trace.json`, `canvas-real-interaction.webm`, `pb-*.png`, `playbooks-*.png`, `artifacts/`, `tmp/` | trash |
+| `Samuel_Kyeremeh_Recommendation_Letter.pdf`, `listing-*.jpg`, `assets/` | keep: operator's own files |
+| `.penkra/` (workspace client config and token), `.claude/`, `.pnpm-store`, `.DS_Store` | keep |
+
+**H. Outside the workspace: not P36. Listed so none of it is mistaken for a leftover.**
+- **Production:** `~/Penkra/.penkra/userdata` (172 GB) and `updates/` (862 MB) are Production (rule 0.3), and `/Applications/Penkra.app` too. Untouched. The 172 GB size is reported to the operator as its own item.
+- **Dev data:** `~/Penkra_Dev/` (incl. the 379 MB `launcher.log`). Keep.
+- **Other workspace folders** (`~/Penkra/qa-*`, `canvas*`, other client folders) may be registered in Production. Keep.
+- **Old Desktop workspace:** in `~/Desktop/Workspace/PenkraHQ/Base/`, the `base-*` and `schoolbase-*` repos are separate projects (clean): keep. The empty `penkra/` folder there: trash.
+- **Background jobs:** launchd `com.penkra.workapp.local.*` (8 jobs). Keep.
+- **Temp files:**
+  - In `/private/tmp/`: `penkra-signin-qa-FR90u1`, `penkra-mobile-dev-x4Vs7y`, `penkra-501`, `penkra_prepare.py` and `penkra_refine.py`: trash.
+  - The `$TMPDIR/penkra-*` folders (empty, managed by the OS): keep.
+
+**I. Git state still open:**
+- The backend revert of `4994640` from step 1.0 is not done yet: `penkra-backend` `main` is still at `4994640`.
+- **Remote branches** are left alone: deleting them is a push, which needs the operator's approval. `origin` still has 31 (desktop), 30 (apps), 15 (backend) and 1 dependabot (website).
+- **Local `main` exists only on this Mac.** It is ahead of `origin/main` by 94 (desktop), 62 (penkra-app), 36 (apps) and 19 (backend). Rule 0.2 forbids pushing, so the operator is told this risk.
+
+**Step 1 done when:**
+- `penkra-worktrees/` no longer exists.
+- A's checks pass.
+- `.claude/launch.json` has no `release-0143`.
+- In every repo:
+  - `git worktree list` shows one line;
+  - `git branch` shows only `main`;
+  - `git stash list` is empty;
+  - `git status` is clean.
+- The operator received the list with the total reclaimed (≈30 GB).
+
 **Step 2: the kept suite.** Exactly these files, plus the release smoke test:
 
 | Area | File | Protects |
@@ -1984,7 +2110,7 @@ u8  OPEN only: mode (1 pairing, 2 session; operator-approved 2026-10-23)
 
 **`penkra`:** `PENKRA_ALLOW_INSECURE_REMOTE` and the non-loopback bind path, if no other caller needs them. Check with `git grep` and report.
 
-**Local:** the scratch LAN jobs `com.penkra.mobile-native.server` and `com.penkra.mobile-v1.tailnet`, the local Headscale and relay containers, and `penkra-worktrees/mobile-v1/.mobile-dev`. Report them to the operator before deleting.
+**Local:** the scratch LAN jobs `com.penkra.mobile-native.server` and `com.penkra.mobile-v1.tailnet`, the local Headscale and relay containers, and `penkra-mobile-dev-server/` (moved there from `penkra-worktrees/mobile-v1`; see P36 step 1.5 F). Report them to the operator before deleting.
 
 **Inspection, 2026-10-27:** `penkra-mobile-relay-dev` and
 `penkra-mobile-headscale-dev` containers exist and are stopped. Neither named
