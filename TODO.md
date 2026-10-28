@@ -17,6 +17,8 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q1 (P36 kept tests, 2026-10-28): website `download-assets` untrusted-origin check → answered in P36 "Kept tests per repo", `penkra-website` rows (the two auth refusal files added too)
 
+- [x] Q2 (P36 step 1.5 H, 2026-10-28): `/private/tmp/penkra-501` → keep; it is the app command-pipe directory. Answered in step 1.5 H, `Plan: answer Q2`
+
 (no open questions)
 
 ## 0. Rules
@@ -1586,9 +1588,9 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 - **Old Desktop workspace:** in `~/Desktop/Workspace/PenkraHQ/Base/`, the `base-*` and `schoolbase-*` repos are separate projects (clean): keep. The empty `penkra/` folder there: trash.
 - **Background jobs:** launchd `com.penkra.workapp.local.*` (8 jobs). Keep.
 - **Temp files:**
-  - In `/private/tmp/`: `penkra-signin-qa-FR90u1`, `penkra-mobile-dev-x4Vs7y`, `penkra-501`, `penkra_prepare.py` and `penkra_refine.py`: trash.
+  - In `/private/tmp/`: `penkra-signin-qa-FR90u1`, `penkra-mobile-dev-x4Vs7y`, `penkra_prepare.py` and `penkra_refine.py`: trash.
+  - `/private/tmp/penkra-501` (correction, Q2): keep. It is the live app command-pipe directory (`apps/desktop/src/appCommandPipeServer.ts:169`, `/tmp/penkra-<uid>`), shared by Production and Dev; its sockets are owned by the running apps.
   - The `$TMPDIR/penkra-*` folders (empty, managed by the OS): keep.
-  - **Implementer question (2026-10-28):** `/private/tmp/penkra-501` now contains an active socket created by the relaunched Dev process after the 14:00 cutoff. It is kept in place to avoid interrupting Dev; should it remain excluded from this cleanup? Other rows have proceeded.
 
 **I. Git state still open:**
 - The backend revert of `4994640` from step 1.0 is not done yet: `penkra-backend` `main` is still at `4994640`.
