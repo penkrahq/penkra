@@ -1375,7 +1375,7 @@ Everything else is covered by types, by the planner's UI review in Storybook and
 | `mobile-client-auth` (worktree `penkra-backend-mobile-client-auth`) | +6, merges clean; adds migrations `0059`, `0060` | **merge first** |
 | `feat/playbooks-backend` (worktree `penkra-backend/`) | +6. Landed: `feat(playbooks)` (#28), SeaweedFS CI fix (`084ae8c`), auth fix (#30). New: local-dev WIP `15bc132`, `5a8a28a` SeaweedFS preallocation, `9377b7b` ignore scratch | **merge second**; one conflict, `.github/workflows/ci.yml` → take `main`'s version |
 | `fix/canvas-permanent-delete-permission` (worktree `.penkra/scratch/canvas-permanent-delete-permission`) | +2, **not landed, and needed**. Canvas on `main` calls `POST /projects/:id/move-to-new-folder` (`canvas/src/canvas-api.mjs:131`), which the backend lacks. The runtime role lacks `DELETE` on `app_project.project` (`0044` grants only `project_update`, `project_snapshot`), so permanent document delete fails | **merge third**, merges clean. Then one commit renames `drizzle/0057_app_project_permanent_delete_grant.sql` → `0061_app_project_permanent_delete_grant.sql`: `0057` is taken by `0057_playbooks.sql`, and `0059`/`0060` by mobile. Before committing, confirm the migration runner orders by filename (`meta/_journal.json` stops at `0022`) |
-| `codex/canvas-readonly-state-release` | +1 (`7ad4dd4`), **not landed, and needed**. Canvas calls `GET /projects/:id/state` (apps `canvas/research/export-verification-2026-09-05.md`); the backend lacks it, and every metadata read records an open | **port** `7ad4dd4`. Resolve the conflicts by keeping `main`'s code and adding only the `recordOpened` option to `getAppProject` (gating the `UPDATE … last_opened_at` at `app-project-domain.ts:388`) and the `/:projectId/state` route |
+| `codex/canvas-readonly-state-release` | +1 (`7ad4dd4`). **Correction 2026-10-28: not needed.** No Canvas on `main` (0.2.83 onward) calls `GET /projects/:id/state`; only the unreleased 2026-09-05 parallel baseline did. The implementer already ported it as `4994640` "Add non-opening App project state reads" | `git revert --no-edit 4994640` (unused route and option = dead code, rule 0.4); then archive the branch |
 | `.penkra/scratch/*` folder copies | not source | deleted once their worktrees are removed |
 
 **Apps `penkra-apps`** (main checkout today is `~/Desktop/Workspace/PenkraHQ/Base/penkra-apps-open` on `main`; the workspace folder `penkra-apps/` is on `feat/playbooks-app`):
@@ -1387,12 +1387,46 @@ Everything else is covered by types, by the planner's UI review in Storybook and
 | every `codex/canvas-*-2026090[5-9]`, `codex/canvas-luna-*`, `codex/canvas-release-0.2.72`, `codex/mobile-flow-fix-20260907`, `codex/canvas-architecture-rev4`, `release/canvas-0.2.83`, `codex/canvas-complete-{mobile,web,docformats}-20260909` (with worktrees `~/Penkra/canvas-parallel-20260909/*`, all clean) | the September parallel Canvas effort at Canvas ≤ 0.2.83, released as "Release Canvas 0.2.83 (#8)". `main` is Canvas **0.3.13** | archive; remove the 4 `canvas-parallel-20260909` worktrees |
 | `codex/canvas-authoring-validation`, `codex/app-operation-guides`, `fix/canvas-public-readme`, `release/canvas-0.2.85`, `fix/canvas-workapp-hydration-lag`, `feat/canvas-component-variant-sets`, `codex/canvas-hide-rulers`, `release/canvas-0.3.1-20260924`, `codex/canvas-documents-rename` (#19), `fix/canvas-live-font-fidelity` (font-generation code present), `fix/canvas-pr-consolidation` (#33; lines present), `fix/explorer-path-handler` (#7) | landed | delete; remove the `canvas-documents-rename` worktree |
 | `fix/canvas-frame-title` | landed (#54); extra commit ignores `node_modules`, already in `main`'s `.gitignore` | delete |
-| `fix/canvas-sharing-operation-shape` | +1 (`42603972`), **not landed**: `sharing.list`/`sharing.add` on `main` still return raw API rows (`canvas/src/operations.mjs:475`) | **port** `42603972` (code only; its test change follows step 3) |
+| `fix/canvas-sharing-operation-shape` | +1 (`42603972`), **not landed**: `sharing.list`/`sharing.add` on `main` still return raw API rows. Cherry-pick conflicts in `canvas/src/operations.mjs`: `main` added `saveSnapshotBestEffort` directly above `sharing.list` | **port by hand** (no cherry-pick), one commit `fix(canvas): project sharing grants to the declared operation shape (from 42603972)`. In `canvas/src/operations.mjs`, keep `saveSnapshotBestEffort` unchanged and replace only the `sharing.list` and `sharing.add` handlers with exactly the code below. Drop the commit's `operations.test.mjs` change (P36) |
 | `codex/canvas-structural-startup`, `investigate/canvas-interaction-latency`, `codex/canvas-live-load-diagnostics`, `fix/canvas-startup-performance` | WIP investigations on Canvas forked 2026-09-14…21 (45–84 commits behind). One deletes `canvas/src/migrations.mjs`; one adds a 234k-line generated bundle | archive, **not merged**: they would regress current Canvas. Any finding still wanted is redone on current Canvas as its own plan item. Remove their worktrees |
 | `codex/explorer-pdfjs-viewer` | +1 (`d83fd212`, PDF.js rendering); landed: `main` ships `explorer/vendor/pdf-runtime.mjs` and `pdf.worker.min.mjs` in Explorer 0.2.15 | delete |
 | `codex/explorer-0.2.15` | 0.2.15 released on `main` (`9891fa48`); its WIP `1e4fb829` reverts `openResource` to the older `tab.navigate` path | archive, not merged |
-| `feat/playbooks-app` (workspace `penkra-apps/`) | +32. Canvas part (Sept 4–13) is superseded by `main`; Explorer is identical to `main`; **Browser 0.2.14 is newer than `main`'s 0.2.7**; Playbooks WIP is a superset of `main`'s #36; it also holds my downloads design and the Simulator/apps docs | **merge** `--no-ff` with these resolutions: `canvas/**` → `main`'s version entirely; `explorer/**` → `main`; `browser/**` → the branch's; `playbooks/**` → the branch's; `apps/**`, `simulator/**`, `AGENTS.md`, `README.md`, `.gitignore` → combine both sides by hand (all are prose or ignore lines). A conflict outside these paths goes to the planner |
+| `feat/playbooks-app` (workspace `penkra-apps/`) | +32. Canvas part (Sept 4–13) superseded by `main`; Explorer identical to `main`; **Browser 0.2.14 newer than `main`'s 0.2.7**; Playbooks on the branch is a superset of `main`'s #36 (every `main` line present, commands namespaced `playbooks runs …`); holds my downloads design | **merge** `git merge --no-ff feat/playbooks-app`, then resolve **every** path exactly as in the table below (dry-run conflicts: 74 under `canvas/`, plus `AGENTS.md`, `README.md`, `apps/INSTRUCTIONS.md`, `apps/README.md`, `apps/design/README.md`, `browser/design/README.md`, `playbooks/{INSTRUCTIONS.md,app.js,operations.js,penkra-app.json}`, `simulator/design/README.md`) |
 | `/private/tmp/canvas-before-spacing`, `/private/tmp/penkra-apps-canvas-030` (`release/canvas-0.3.0-20260923`), `/private/tmp/penkra-explorer-0215-release` | missing; their commits are in `origin/main` | prune |
+
+
+**Sharing port, exact result** (`canvas/src/operations.mjs`, after `saveSnapshotBestEffort`; `sharing.remove` unchanged):
+
+```js
+function operationGrant({ id, email, status, accountId, createdAt }) {
+  return { id, email, status, accountId, createdAt };
+}
+
+runtime.operations.handle("sharing.list", async ({ documentId }) => {
+  const grants = await api.listGrants(documentId);
+  return { items: grants.items.map(operationGrant) };
+});
+runtime.operations.handle("sharing.add", async ({ documentId, email }) =>
+  operationGrant(await api.grantAccess(documentId, email)),
+);
+```
+
+**`feat/playbooks-app` merge, exact resolution** (`restore` without overlay also removes files absent from the source, so a whole directory matches one side exactly):
+
+| Path | Result | Command |
+|---|---|---|
+| `canvas/**` | `main`'s, entirely | `git restore --source=main --staged --worktree -- canvas` |
+| `explorer/**` | `main`'s | `git restore --source=main --staged --worktree -- explorer` |
+| `mail/**` | `main`'s (exists only there) | none |
+| `browser/**` | branch's, entirely | `git restore --source=feat/playbooks-app --staged --worktree -- browser` |
+| `playbooks/**` | branch's, entirely | `git restore --source=feat/playbooks-app --staged --worktree -- playbooks` |
+| `simulator/**`, `apps/design/README.md` | branch's (same Canvas-authority meaning as `main`, newer wording) | `git restore --source=feat/playbooks-app --staged --worktree -- simulator apps/design/README.md` |
+| `AGENTS.md`, `README.md` | `main`'s. Its planning-authority section is identical to the branch's, and its Canvas-authority wording already replaces Pencil | `git restore --source=main --staged --worktree -- AGENTS.md README.md` |
+| `apps/INSTRUCTIONS.md` | branch's, plus `main`'s paragraph appended at the end of its "Apps list is the source of truth" section: "Use `apps open --slug <installed-slug>` to open an installed App in the current Thread. Use the slug returned by `apps list`." | restore from the branch, then add that paragraph |
+| `apps/README.md` | branch's, plus `main`'s bullet "- `TODO.md` names the current authoritative Canvas document for the App's UI and lifecycle states." in its list of App files | restore from the branch, then add that bullet |
+| `.gitignore` and any other path | git's automatic merge result; a conflict in any path not in this table stops the merge and goes to the planner | none |
+
+Then `git commit` (`Merge feat/playbooks-app: Browser 0.2.14, Playbooks, downloads design`).
 
 **Website `penkra-website`:** `mobile-client-auth` = `origin/main` (3 commits ahead of local `main`).
 - `--ff-only origin/main`;
