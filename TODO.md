@@ -6,14 +6,14 @@ This file lists only open work plus the rules finished work must keep true (prun
 
 ## 0. Rules
 
-1. **Where:** work directly on `main` in `penkra-worktrees/release-0143`. No new worktrees or branches. Never run a bare `git stash`.
+1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. Until P36 step 1 lands, that checkout is `penkra-worktrees/release-0143`; afterwards it is `penkra/`. Never run a bare `git stash`.
 2. **Tags:** local only: `archive/*` (preserving something being removed) and `v0.14.4` (when the operator asks). Never push or publish.
 3. **Production:** never write to `~/Penkra/.penkra/userdata/state.sqlite` or `/Applications/Penkra.app` by hand. Read it only with `file:<path>?mode=ro&immutable=1`. Rehearsal copies only per 3.0. Production is updated only through 5.A and only when the operator asks.
 4. **Clean cuts:** no legacy compatibility code, no flags that bring back an old path, no patches on the old design, no importers of old client-side state. Code the new design no longer calls is deleted in the same commit that orphaned it, with its tests.
 5. **No guessed numbers:** no fixed timeouts, retries, delays or polling in product code. Wait for the event that means "done". Allowed numbers, with their reason: `data` limit 64 KB and page size 50 (2.1), draft debounce 300 ms (2.6), query target 50 ms (2.8), log rotation 50 MB (2.9), `INLINE_TOOL_RESULT_BYTES` (2.13), retention schedule and 7/30 active days (2.20), App tab idle close 24 h with a 5 min initial and 1 h sweep (P23), process-tree exit proof polling in `supervisedProcessTeardown` (P26 A4), the 1 s display tick of the live Working timer (P11 amended), Explorer read/preview/write limits as named constants (2.21), outbound network request deadlines as one named constant per caller in `OutboundHttpPolicy.deadlineMs` (decision 3b, operator 2026-10-11: `OAUTH_REFRESH_DEADLINE_MS` 15 s, `USAGE_FETCH_DEADLINE_MS` 10 s, `FAVICON_SOURCE_DEADLINE_MS` 5 s and the direct favicon source 3 s, `VOICE_TRANSCRIBE_DEADLINE_MS` 30 s, restoring the values removed in `342269f38`; the held search-surface deadlines in `findCoordinator.ts` and `pdfFindSurface.ts:48` likewise become named constants; a deadline fires a typed `timeout` error the caller shows, never a silent retry). Tests may use the runner's overall timeout; they may not sleep.
    - **Relay-only reconnect exception (7.5.10):** `RELAY_RECONNECT_BASE_MS = 5000` and `RELAY_RECONNECT_MAX_MS = 30000`, full-jitter exponential backoff after confirmed transport failure. Standard WebSocket guidance spreads reconnects across Macs after a relay restart. No idle watchdog or polling.
    - **Pairing consent deadline (7.2.6):** `PAIRING_REQUEST_TTL_MS = 120000`, the approved 120-second no-answer window; expiry is explicit, not inferred from connection age.
-6. **Commits:** titled `Step N (<part>): <what>`; each passes `bun typecheck` and `bun lint` (0 errors) and lists the commands run with results. Per commit run only the test files added or changed. Full server, web and browser suites and benchmarks run once, in step F below, before step 13. Never commit a failing or skipped test; never delete a test to go green. A test of a feature this plan deletes is deleted with it and named in the message.
+6. **Commits:** titled `Step N (<part>): <what>`. Each passes `bun typecheck`, `bun lint` (0 errors) and `bun run test` (the kept suite, P36), and lists the commands run with results. Never commit a failing or skipped kept test. No new test is added unless it meets the P36 bar and is added to the P36 list in the same commit.
 7. **Reporting:** after each commit, post the commit id, what changed, tests and results, and anything the plan does not cover. Continue with the next item that does not depend on an open question.
 8. **Cleaner over less work:** when two designs both satisfy this plan, choose the one with fewer tables, columns and code paths (operator, 2026-10-11).
 9. **Base:** `origin/main` = `v0.14.3` = `445bc9b8c`.
@@ -1000,6 +1000,10 @@ If any of these fails at the pinned version, **stop and report**; OpenCode then 
 **Done when:** after the cleanup, the folder's size equals the sum of live and archived threads' data, plus two runtime versions per provider, plus one cache and the current database with its one backup. Deleting a thread in Dev frees its rollout, native state and workspace (measured).
 
 
+**P27 addendum (planner, 2026-10-27; corrected 2026-10-28):** the live `userdata/state.sqlite` was 3.9 GB with a 3.9 GB `-wal` beside it. Investigate checkpoint progress and any blocking reader, and measure what fills the database (`dbstat`, per table) on a copy, never the live file.
+
+**P27 evidence correction (2026-10-28):** physical WAL size alone does not prove incomplete checkpoints or a blocking reader. An exclusive-lock WAL fixture retained its allocated size after a passive checkpoint reported every frame checkpointed. The Production cause is unproven; measure checkpoint progress and transaction lifetime safely before attributing it to a reader or changing retention. The historical migration snapshot's `dbstat` and fixture results are in `docs/qa/wal-snapshot-investigation-20261028.md`; that snapshot is not a current Production copy and does not complete the current-copy audit.
+
 ### P28. Connection-native usage: remaining validation
 
 Usage isolation and native request handling are implemented and released in 0.14.5.
@@ -1021,6 +1025,20 @@ Claude uses its managed SDK usage control request. OpenCode remains unsupported.
    affect any Connection's displayed usage. Do not move credentials used by live
    personal sessions; native-profile tests already pass, but the planned all-account
    end-to-end check has not been completed.
+
+**P28 amendment (operator + planner, 2026-10-26): clean Claude usage, one honest UI.**
+
+*Cause of today's messages:* Claude usage is read by starting a whole Claude process on every open of the Connection popup (`ClaudeAdapter.ts` `withReadonlyConnectionQuery`) to call `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`. Any failure (credential check, spawn, early exit, popup closed) became "Usage is temporarily unavailable." with the reason only in a warning log. The observed in-turn `rate_limit_event` carried a reset time without a percentage, which produced "A reset window was reported, but no usage percentage is available." The pinned SDK also permits an optional `utilization` value in this event but does not document its units; do not infer those units. The usage-control response documents percentage units. Research: `docs/qa/claude-usage-surfaces-20261026.md`.
+
+1. **Research first (implementer, report before building):** what Claude Code at the pinned version supports for usage: the SDK control request, `rate_limit_event` fields, and anything else documented. Report which are stable and which are marked experimental, with sources.
+2. **Read from the running runtime.** Claude usage is read through the thread's already-running Claude process, at turn end and on `rate_limit_event`. No process is started to read usage. With no Claude thread running, the popup shows the last reading (decided by operator 2026-10-26).
+3. **Codex unchanged** (`account/rateLimits/read` + `account/rateLimits/updated` on the Connection's app-server). The UI changes below apply to both.
+4. **Failures are typed** (`sign-in`, `runtime-ended`, `provider-error`) in the snapshot's `detail`, logged with the cause. A failed read never replaces a good last reading.
+5. **UI (planner, landed in `ComposerConnectionControl.tsx`, `connectionUsageDisplay.ts`):**
+   - A window with only a reset time is a text row without a bar: "Weekly · resets in 3d".
+   - Rows end with "As of 2:14 PM" from the snapshot's `updatedAt`.
+   - Empty states: "No usage reported yet. It appears after this account's next turn." and "Couldn't read usage right now. It updates the next time this account runs."
+   - The "reset window … no usage percentage" sentence is deleted.
 
 ### Remaining validation from P0–P8
 
@@ -1137,18 +1155,278 @@ Standing contracts and completion references are retained in
 
 ### P30. A thread can get stuck refusing to start: "The previous provider runtime has not finished stopping." (operator, 2026-10-25)
 
+**Installed status (2026-10-25):** runtime and renderer fixes are installed in local Production 0.14.6 (source `01036954e`, app.asar SHA-256 `849be2c0e9cd9fee368bd2008ac49707815e2f4f669281a2881f4cf5a75039e9`). Canonical updater `20261025-105821-397927` completed successfully; independent post-helper readiness and installed hash passed. Earlier update-observer failures and exact rollback recovery are recorded in `docs/qa/p30-runtime-retirement-20261025.md`. The Mac is now unlocked and another chat visibly renders live Working/Thinking output. Strategy logs show a fresh turn at 15:18:25 MDT and a native steer at 15:24:32 MDT. Opening Strategy was refused during concurrent user interaction; its content-level visual check remains open. Do not force a folder change over the user's active browser work or repeat the completed installation.
+
 **Cause (planner, code):** `apps/server/src/provider/ThreadRuntime.ts`.
+**Approved boundary (operator “Sure continue”, 2026-10-25):** after an unconfirmed stop, retire that native conversation and rebuild a fresh provider conversation on the next message inside the same Penkra Thread, preserving visible history. Do not kill a shared Connection process or claim that detached provider work has stopped. Report the stop failure. The permanent stopping state is reproduced for all three providers. P30's original existing-generation-fence assumption is false for Codex when a replacement reuses the same native conversation: the manager routes a delayed old native notification to the new context and stamps the new generation, so `observe` accepts it. A controlled reused-ID case changes the new owner from ready to running on the old turn; a fresh-native-ID control stays ready. See `docs/qa/p30-stop-investigation-20261025.md`. Runtime retirement is now implemented in source; local Production package validation remains open.
+**Approved local-detachment contract (operator “Sure proceed through”, 2026-10-25):** a confirmed Codex unsubscribe completes local detachment; do not await native memory unload (`thread/closed`). Unsubscribe is not proof that provider work ended. Keep native turn termination distinct and retain the approved fresh-conversation rule when termination is unconfirmed. The real pinned Codex 0.163.0 acknowledges `thread/unsubscribe` with `{status:"unsubscribed"}` while `thread/loaded/list` still includes that conversation. See `docs/qa/p30-stop-detachment-20261025.md`. Local failed-stop detachment is implemented and checked; complete runtime retirement/replacement remains open. No guessed timeout.
 - When `adapter.stopSession` fails (`dispose`, or `stop` after native work), or a cancelled start's cleanup fails, the owner keeps `state: "stopping"` with `failure` set. Nothing ever moves it on.
 - From then on every `ensure` for that thread returns this error (`:121`). The thread cannot run again until the app restarts.
 - That breaks P26 design 4: a stop that fails or never exits must end at the deadline with the process tree killed, not leave a permanent tombstone.
 
 **Fix:**
-1. A stop has exactly two outcomes: the native session ended, or the stop deadline (P26 design 4) killed what that thread owns. Either way the owner reaches `none` and the logged lifecycle line carries the failure.
+1. A stop releases the local runtime owner after native teardown or confirmed local detachment; an unconfirmed native termination retires the native continuation before any replacement. The owner reaches `none` after that boundary and the logged lifecycle line carries any failure. Local detachment is not provider memory unload or proof of termination.
    - Claude (process per thread session): SIGKILL its process tree.
-   - Codex and OpenCode (shared process per Connection): the thread's session is detached from the shared process; its later events are dropped by the existing generation check (`observe`). The shared process is not killed for one thread (P26 design 2).
+   - Codex and OpenCode (shared process per Connection): detach the thread's local session. If stop is unconfirmed, durably retire its native continuation before admitting a replacement; rebuild through the existing history path with a fresh native conversation identity. Generation checks alone are insufficient when the native conversation ID is reused. The shared process is not killed for one thread (P26 design 2). Late events or cleanup from the retired context must not mutate or unsubscribe the replacement. Detachment is not proof that provider-side work stopped; retain the failure in diagnostics and report it.
 2. Delete the refusal at `ensure:121` and the `cleanupFailed → "stopping"` branch. `ensure` never fails because of a past stop.
 3. `cancelStart` drops "Provider startup cleanup did not complete."; it follows rule 1.
 4. Test: an adapter whose `stopSession` fails, then `ensure` on the same thread starts a new runtime; for Claude, the old process is gone.
+
+**P30 addendum (planner, 2026-10-27):** `server.log` has `ProviderProcessExitUnprovenError: Provider process tree N did not prove exit (rootExited=true, captureComplete=true; no captured descendants remain)` for Claude processes. The process exited and nothing remains, yet the stop is treated as failed. This is a likely way a thread gets stuck in `stopping`. Under P30 rule 1, an exited root with no remaining descendants is a completed stop.
+
+**P30 reproduction (2026-10-28):** the post-deadline survivor inspection in `waitForExitProof` only populates a failure, even if it verifies zero survivors after the root exited. A deterministic fixture reproduces the exact error fields; see `docs/qa/p30-final-exit-proof-20261028.md`. Treat that final observation as proof under the same conditions as the loop: resolved root exit, complete capture, and a verified empty identity-matched survivor list. Keep incomplete capture, unverified inspection, unresolved root, and surviving descendants as failures. Add a final-inspection regression and retain those negative cases; the fixture does not prove every Production occurrence had this cause.
+
+**Source correction (2026-10-28):** `b04839a` implements that final-inspection gate. The final TERM/KILL regressions failed before and pass after; 15 focused tests, server and workspace typechecks, and lint (0 errors) pass. This is source-only; live-provider and installed-build validation remain open.
+
+### P31. Mixed images and videos in sent messages (operator, 2026-10-25)
+
+The sent-message caller split images from files before the existing mixed-media gallery received them. The approved shared-group wiring is implemented in `92e8ce1e8`: messages containing a video send their image/file attachments to that gallery in original order; photo-only thumbnails and ordinary-file Open actions remain unchanged. The actual timeline reproduction failed before and passes after; 61 rendering tests, six real-browser checks, formatting/lint/typechecks and captured-fixture visual inspection passed. Evidence: `docs/qa/sent-media-group-20261025.md`. Installed with P32 in combined signed local 0.14.6 by updater `20261025-172255-555880`; exact installed hash and readiness passed. Obsolete standalone candidate and combined staging artifacts moved to Trash after installation. Installed visual verification remains open because Computer Use window and inventory calls time out. Combined installation evidence: `docs/qa/hosted-popup-crash-20261025.md`.
+
+### P32. Production crash on hosted-popup destruction (operator, 2026-10-25)
+
+Approved, implemented and installed in combined local 0.14.6 through canonical
+updater `20261025-172255-555880` (UPDATE OK, agent exit 0). Native reproduction,
+eight-case lifecycle matrix, 38 desktop tests and workspace checks pass. Exact
+installed hash and fresh backend readiness verified. Post-install visual check
+remains blocked by Computer Use inventory/window timeouts. Evidence:
+`docs/qa/hosted-popup-crash-20261025.md`.
+The 16:53:56 MDT crash enters `#disposeHostedPage` from the popup's `destroyed`
+listener, then reads `page.view.webContents.id`. An isolated real Electron 44.4.1
+probe reproduces `view.webContents === undefined` and the exact error after
+destruction. The same code exists in `v0.14.5`; this predates today's changes.
+Detached-host cleanup has the same invalid identity lookup, so guarding only
+the first read is incomplete. Approved implementation: retain physical
+renderer identity/reference at page creation, dispose owned resources without
+querying a destroyed native getter, and make page disposal complete once.
+Preserve popup/opener behavior and peer tabs/windows. Check shell-owned and
+detached popups, nested restoration, explicit tab retirement and repeated
+cleanup. Do not install the P31 candidate as though it fixes this crash; a
+combined candidate needs rebuilding after an approved implementation.
+
+### CI storage 500: retain diagnostics, cause still unproven
+
+Backend runs `40380916950` (unchanged main) and `40435728082` failed during
+the CLI's signed storage upload. With no storage behavior change, diagnostic
+run `40452763751` passed full E2E and cleanup. Direct local Node/Bun signed
+uploads also passed. Bounded storage/disk diagnostics now run before cleanup
+on failure. Do not call the earlier failure fixed or attribute it to the
+unrelated schema-guard log tail. Inspect those diagnostics on recurrence.
+Completed auth startup/deployment/install evidence is in
+`docs/qa/account-auth-storage-20261026.md`.
+
+### P34. Browser downloads: live progress and actions through Penkra's browser session (operator, 2026-10-27)
+
+**Implementation in progress:** host/SDK and Browser drawer wiring are in
+source. Real Electron tests passed duplicate suppression, live range resume,
+and partial preservation/retry across a full process restart. Focused tests
+and the Browser preview passed. The sideloaded Browser source was also checked
+in Penkra Dev with synthetic loopback downloads, including duplicate suppression
+and pause/resume/cancel/retry. The real packaged App and packaged Production
+have not yet been validated. Evidence and remaining limits:
+`docs/qa/browser-download-contract-20261027.md`.
+
+**Found:** downloading Xcode in the Browser App "did nothing", but three full 2.3 GB copies landed in that App's storage (`storage-v1/<owner>/downloads/`).
+- The host (`apps/desktop/src/main.ts` `configureAppBrowserDownloads`) only emits `browser.download` `pending` and `done`, never progress.
+- No App shows downloads, and a repeat click starts a duplicate.
+
+**Decisions (operator 2026-10-27):**
+- Downloads belong to Penkra's browser session, offered to any App that uses it through one API. The Browser App is the UI we ship.
+- Files keep going to the owning App's storage `downloads/`. One location; agents use the same. The drawer gives Show in Finder.
+
+**Host API (implementer)** on `penkra.browser.downloads`:
+- `list(): Promise<Download[]>`, newest first.
+- `onChange(cb: (downloads: Download[]) => void)`: emitted from Electron `DownloadItem` `updated` and `done` events. No polling.
+- **Reveal intent (operator approved 2026-10-27):** the callback also receives an optional second argument `{ revealId: string }` when a download request should open the drawer, including a duplicate of an active download. Ordinary progress updates have no reveal intent. The Browser opens the drawer for a valid revealed ID without reopening it on ordinary progress.
+- `pause(id)`, `resume(id)`, `cancel(id)`, `retry(id)`, `open(id)`, `showInFinder(id)`, `clearFinished()`.
+- `retry` re-requests the URL in the same session. It resumes when the server supports ranges, otherwise it starts over.
+
+**`Download` record:**
+- `{ id, fileName, url, path, state: "progressing" | "paused" | "completed" | "failed" | "cancelled", receivedBytes, totalBytes: number | null, secondsLeft: number | null, startedAt }`
+- `secondsLeft` comes from Electron's `getCurrentBytesPerSecond()`, read at each `updated` event; null while that is 0.
+- `fileName` is the saved file's actual name, e.g. `Xcode_26.6_Apple_silicon-1.xip`.
+
+**Rules:**
+- **No duplicates:** a download whose URL matches one in progress for the same App is cancelled before saving; the existing record is re-emitted, and the drawer opens.
+- **Persistence:** records live per App in the session store, so a restart still lists finished downloads. In-progress items become `failed` on quit and can be retried.
+- **Existing event:** keep `browser.download` for Apps already listening, sourced from the same records.
+
+**UI (planner, landed in `penkra-apps/browser`):**
+- `app.js`, `styles.css`, `downloads-model.mjs` (+ tests), and `downloads-preview.html` (design preview with a fake host).
+- The downloads button sits left of "+". It appears once a download exists, and draws a progress ring for running downloads.
+- The drawer sits under the toolbar and grows the reported toolbar height, so the page moves down rather than being covered: hosted pages are native views drawn above App DOM.
+- A new download opens the drawer automatically. Escape or the button closes it.
+- Each row has its actions: Pause/Resume and Cancel while running, Show in Finder when done, Try again when failed or cancelled. Clicking a finished row opens the file.
+- The Browser only shows the button when `penkra.browser.downloads` exists.
+
+### Local Production registry trust (operator, 2026-10-27)
+
+Installed Production's `app.asar` embeds an empty registry key. Registry-installed
+Apps consequently fail policy verification on activation; Apps without registry
+release metadata are not subject to that check. The release environment's public
+trust key verifies the live signed production policy. `02b16e07e` adds missing-key
+and built-bundle checks to local packaging; the real packaging command rejected
+both missing configuration and a stale unkeyed bundle. A fresh desktop build
+with the release key passes the embedded-key check. A local signed 0.14.6 test
+zip was built with the pinned Apps 0.2.10 package; an independent extraction
+confirmed that the actual packaged `app.asar` contains the configured trust
+anchors. This does not prove runtime App activation. Production has not been
+replaced, and installed-app validation remains open. Update only under rule 3.
+
+### P35. "New thread" does nothing while viewing a thread created this session (operator, 2026-10-27; seen after cutting off a thread's first turn)
+
+**Cause (planner, code; not yet reproduced):**
+- `useHandleNewThread` asks `resolveThreadBootstrapPlan` whether the focused thread is still a local draft. `shouldReuseActiveDraftThread` (`lib/threadBootstrap.ts:139`) only checks that a draft record exists for this folder. It ignores `promotedTo`, so a draft already promoted to a server thread counts as "still a draft".
+- In that case the plan is `route`, which returns the current thread id without navigating. The click does nothing.
+- The draft record is never removed:
+  - `markPromotedDraftThreads` runs on `thread.created` (`routes/__root.tsx:457`).
+  - The only caller of `finalizePromotedDraftThreads` is `reconcilePromotedDraftFromThreadDetail` (`__root.tsx:94`), and nothing calls that.
+  - Records only disappear when startup prunes them, which is why older threads work.
+- Expected: every thread created in the current session shows the bug, not only ones whose first turn was cut off. The implementer confirms this before fixing.
+
+**Fix:**
+1. One rule: a local draft identity ends when the server confirms the thread (`thread.created` row). That event finalizes it, removing the draft-thread record but keeping any composer text (`finalizePromotedDraftThread` already does exactly this).
+2. `shouldReuseActiveDraftThread` and `getDraftThread` callers treat a record with `promotedTo` as not a draft.
+3. Delete the unused `reconcilePromotedDraftFromThreadDetail` and `detailThreadHasStarted`.
+4. Test: create a thread, send (or send and Stop), click New thread → a fresh draft opens. Same after reload.
+
+**P35 review addendum (2026-10-28):** `applyThreadCreationResponse` in `lib/threadCreatePromotion.ts` also receives an authoritative server thread and currently only marks the draft. Finalize on that confirmed response as well as the `thread.created` event, with an idempotent shared operation so either can arrive first or the event can be missed. Preserve composer state and folder mappings for unrelated drafts. Cover response-first, event-first, duplicate delivery and a confirmed `created: false` response, plus the send/stop and reload scenarios above. Do not finalize a draft on a failed or unavailable create. Check the existing create-and-send and saved-prompt paths before changing the promotion boundary.
+
+**Pure-logic reproduction (2026-10-28):** invoking the current `resolveThreadBootstrapPlan` with a matching active draft whose `promotedTo` is already the current thread returns `kind: "route"` for that same thread. This confirms the candidate selection defect, not the end-to-end UI symptom or its frequency; the required real create/send and Stop reproductions remain open.
+
+`getDraftThreadByFolderId` already excludes records with `promotedTo`; `getDraftThread` still returns them. Preserve the former behavior while auditing the latter's callers.
+
+**Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
+
+### P36. One checkout, and a test suite of only the tests that are truly needed (operator, 2026-10-28)
+
+**Why:**
+- ~920 test files and ~190k lines, about 70% of the product code's 272k. They cost time on every change and keep breaking in ways unrelated to the product (e.g. `MessagesTimeline.test.tsx` cannot load in this environment).
+- Work is also spread over worktrees: this one on `main`, `penkra/` on an old detached commit, and two prunable ones in `/private/tmp`.
+
+**The bar:** a test exists only if both hold:
+- a bug there would be **invisible until it damages something** (corrupt or lost data, a silent hang, a security hole, a broken provider after a version bump);
+- neither the type checker nor using the app would catch it.
+
+Everything else is covered by types, by the planner's UI review in Storybook and the real app, or is not needed.
+
+**Order and transition (planner, 2026-10-28; answers the implementer's ordering question).**
+- Rule 0.6 in its new form (kept suite must pass, no tests outside the P36 list) takes effect **when step 5 lands**.
+- Until then the previous commit rule applies, with one exception: the step 1 preservation commits below.
+- The order is:
+  1. Step 1: preserve, then consolidate.
+  2. Step 2–5 as one deletion-and-wiring change.
+  3. Then finish P35, the mobile work, and the rest, under the new rule.
+
+**Step 1: preserve uncommitted work, then one checkout (implementer, first).**
+1. **Preserve as commits on `main`, nothing else.** No stash, no branch, no patch files.
+   - In every worktree of every repo, commit the uncommitted work as it is, tests included, one commit per topic:
+     - `WIP (P35): …`
+     - `WIP (mobile 7.x): …`
+     - `Plan: TODO.md`
+   - The message states what is unfinished and whether `bun typecheck`/`bun lint` pass. They need not pass, and tests are not run.
+   - These commits are local and never pushed (rule 0.2), so an unfinished state on local `main` is acceptable for this one step.
+   - `TODO.md` goes in its own commit, so the plan is never mixed with code.
+2. **Merge branch work into `main`** per the consolidation rules below (list to the operator first). Conflicts are resolved in favour of the newer intended design; anything unclear goes to the planner.
+3. In `penkra/`, check out `main` at the result. Then remove the other worktrees:
+   - `git worktree remove` for each;
+   - `git worktree prune` for the prunable `/private/tmp` ones.
+   - Delete branches other than `main` after they are merged and listed.
+   - Update `.claude/launch.json` paths to `penkra/`.
+4. **WIP tests are not special.** The tests added in the WIP commits go through the same step 3 classification as every other test. Any `NEEDED` assertion moves into a kept file; the rest are deleted. After step 5, P35 and the mobile work are finished with no tests beyond the kept list.
+
+**Step 2: the kept suite.** Exactly these files, plus the release smoke test:
+
+| Area | File | Protects |
+|---|---|---|
+| Phone link wire | `apps/server/src/remoteLink/relayProtocol.test.ts` | relay message format |
+| | `remoteLink/pairingProtocol.test.ts` | pairing handshake and its keys |
+| | `remoteLink/tunnelCodec.test.ts` | tunnelled request/response encoding |
+| | `remoteLink/wsTextChunks.test.ts` | Noise messages ≤ 65,535 bytes, chunk split |
+| | `remoteLink/wsTextReceiver.test.ts` | reassembly, ordering, oversize rejection |
+| | `remoteLink/sendWindow.test.ts` | 4 MiB in-flight window; large files never hang the link |
+| | `remoteLink/sealedPush.test.ts` | push notification encryption |
+| Providers | `apps/server/integration/provider-contracts/*` (run by `providers:bump`, config `provider-contracts.config.ts`) | every method Penkra calls works on the pinned Codex, Claude and OpenCode versions (P26) |
+| Data | `apps/server/src/persistence/Migrations.test.ts` | all migrations run in order on a fresh database **and on a real older database** (new: see step 4) |
+| | `persistence/MigrationBackup.test.ts`, `src/restoreMigrationBackup.test.ts` | the pre-migration backup is written and restores |
+| Runtime | `apps/server/src/provider/ThreadRuntime.test.ts` | start/stop state machine, including P30 |
+| Release | `apps/desktop` `smoke-test` (`scripts/smoke-test.mjs`) | the installed app launches; run before shipping only |
+
+**Step 3: delete everything else, in one commit.**
+- Every other `*.test.ts`, `*.test.tsx`, `*.test.mjs` and `*.browser.tsx` in `apps/*` and `packages/*`, including the ~10 per-migration tests (those migrations have already run on every install).
+- Test-only code nothing else imports:
+  - fixtures, mocks, `TestProviderAdapter.integration.ts`, `providerService.integration.test.ts`;
+  - the browser vitest configs (`vitest.browser*.config.ts`) and Playwright;
+  - `test:browser*` scripts and test-only devDependencies.
+- `penkra-apps` gets the same treatment, keeping `browser/downloads-model.test.mjs` only if it meets the bar. It does not, so delete it.
+
+**Rule — deletion never loses a needed check.** Before deleting, the implementer reads each test file's assertions and classifies it as:
+- `type-covered`;
+- `visible-in-app`;
+- `not-needed`;
+- `NEEDED`.
+
+Any `NEEDED` assertion not already covered by the kept list is moved into the kept file for its area, with no new files. The commit message lists every `NEEDED` assertion moved, and states that all other files were checked. If an area needs a test the table lacks, it goes back to the planner; the implementer does not add files.
+
+**Step 4: the one added test.** In `Migrations.test.ts`, add a run on a real older database:
+- A checked-in fixture `apps/server/src/persistence/fixtures/pre-migration.sqlite`, made from a **rehearsal copy** (rule 0.3, §3.0) of an older Penkra database.
+- Trimmed to a few threads, with all personal content replaced by placeholder text.
+- Under 1 MB.
+
+Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thread, message and folder counts match the fixture's.
+
+**Step 5: wiring.**
+- `bun run test` = the kept files only (server vitest include list = the table above, minus contracts). It runs in under a minute.
+- `providers:bump` runs the contract suite. The smoke test runs only in the release flow.
+- `.github/workflows/ci.yml`: one job running typecheck, lint and `bun run test`. Delete the `browser_tests` and `workspace_tests` jobs.
+- `verify:affected` becomes `brand:check && fmt:check && lint && typecheck && test`.
+- `AGENTS.md`: replace any instruction to write or run other tests with the P36 bar.
+
+**Done when:**
+- `git worktree list` shows one entry;
+- `find apps packages -name '*.test.*' -o -name '*.browser.tsx'` lists only the table's files (plus contract files);
+- `bun run test` passes in under a minute;
+- CI has one test job.
+
+**P36 across every Penkra repo (operator, 2026-10-28: "Yes all").** The same rules (one checkout on `main`, no worktrees or branches, only truly needed tests) apply to every repo in the workspace. State measured 2026-10-28:
+
+| Repo | Checkout today | Worktrees / branches | Test files |
+|---|---|---|---|
+| `penkra-apps` | on `feat/playbooks-app`, not `main` | 19 / 88 | ~630 outside `.penkra/` scratch (canvas 596) |
+| `penkra-backend` | on `feat/playbooks-backend`; `penkra-backend-mobile-client-auth` is its worktree on `mobile-client-auth` | 8 / 21 | ~50 in `apps/` + `ops/`, plus copies under `.penkra/scratch` |
+| `penkra-website` | `main`; `penkra-website-mobile-client-auth` is its worktree | 2 / 2 | 5 |
+| `penkra-app` (iPhone) | `main` | 1 / 2 | 21 |
+| `penkra-node`, `penkra-app-expo` | `main` | 1 / 1 | 1, 0 |
+
+**Consolidation rules (each repo, implementer, before any test deletion):**
+1. **List first, then merge.** For each worktree and branch, list the commits not on `main` and anything uncommitted, and show the list to the operator. Unmerged work is **merged into `main`**, never deleted, unless the operator says it is abandoned. This covers `mobile-client-auth`, which holds the phone relay and auth work, and both `feat/playbooks-*` branches.
+2. Then each repo's single checkout is its folder in the workspace, on `main`. Remove the extra worktrees (`git worktree remove`, `git worktree prune` for the `/private/tmp` ones) and the merged branches. Delete the `*-mobile-client-auth` folders once merged.
+3. `.penkra/scratch/` copies inside repos are not source: they are excluded from the counts and deleted (after listing) if they hold nothing uncommitted.
+
+**Kept tests per repo** (same bar; everything else deleted under the same classify-before-delete rule):
+
+| Repo | Keep | Protects |
+|---|---|---|
+| `penkra-app` | `RelayFrameTests`, `RelayPairingTests`, `TunnelCodecTests`, `TunnelTextReceiverTests`, `TunnelSendWindowTests`, `SealedPushTests` | the phone side of the same wire formats, chunking, send window and push encryption as the desktop's kept remoteLink tests |
+| | `PendingSendTests` | the durable `messageId`: a resent message is never delivered twice |
+| `penkra-backend` | `auth.test`, `account-auth-trusted-origins.test`, `app-identity-tokens.test`, `app-identity-access.test`, `security-primitives.test`, `master-password.test` | sign-in, token and secret handling |
+| | `app-registry-signing.test`, `app-registry-revocation.test`, `registry-permission-contract.test` | a tampered, revoked or over-permissioned App can't be published or installed |
+| | `scoped-sql.test` | one account can never read another's data |
+| | relay server wire tests on `mobile-client-auth` (once merged) | the relay end of the phone wire format |
+| `penkra-website` | none | download page, routes and auth query are visible when broken |
+| `penkra-apps` | none (including `browser/downloads-model.test.mjs`) | App UIs are reviewed by the planner |
+| `penkra-node`, `penkra-app-expo` | none | |
+
+**Wiring per repo:**
+- Its test command runs only the kept files, in under a minute.
+- Its CI (if any) is one job: typecheck, lint, tests.
+- Its `AGENTS.md`/README test instructions point to the P36 bar.
+- Xcode UI tests (`AccountSignInUITests`) and the `phone-proxy.test.mjs` harness in `penkra-app` are deleted.
+
+**Done when, for every repo:**
+- `git worktree list` shows one entry;
+- `git branch` shows only `main`;
+- only the kept test files exist;
+- its test command passes in under a minute.
 
 ## 2. Rules the built design must keep true
 
@@ -1550,6 +1828,7 @@ u8  OPEN only: mode (1 pairing, 2 session; operator-approved 2026-10-23)
 
 1. **Phone access is off by default.**
    - Settings → **iPhone** (planner designs): "Allow access from iPhone", which needs Penkra account sign-in. Turning it on registers the Mac (`POST /v1/devices`) and starts RemoteLink.
+   - **Account setting (operator approved):** each Penkra account on this Mac remembers its own on/off setting. A newly signed-in account starts off; returning to a previously enabled account restores its setting and saved pairings. This refers to Penkra account sign-out/sign-in, not provider Connection changes.
    - The section also lists paired phones (name, last connected) with **Remove**.
 2. **RemoteLink start and stop:**
    - It starts with the server when access is on and the device token exists, and keeps the relay socket open.
@@ -1572,6 +1851,13 @@ u8  OPEN only: mode (1 pairing, 2 session; operator-approved 2026-10-23)
 
 **Local:** the scratch LAN jobs `com.penkra.mobile-native.server` and `com.penkra.mobile-v1.tailnet`, the local Headscale and relay containers, and `penkra-worktrees/mobile-v1/.mobile-dev`. Report them to the operator before deleting.
 
+**Inspection, 2026-10-27:** `penkra-mobile-relay-dev` and
+`penkra-mobile-headscale-dev` containers exist and are stopped. Neither named
+launchd job was listed, and the listed mobile-v1 scratch directory was absent.
+Nothing was removed. `PENKRA_ALLOW_INSECURE_REMOTE` and its command-line flag
+remain a general server LAN feature (`apps/server/src/main.ts` and `config.ts`),
+not a mobile-only path; the plan's condition for deleting it is not established.
+
 ### 7.3 Work items, in order
 
 R1 is implemented and verified locally (2026-10-23), not deployed. Evidence:
@@ -1588,6 +1874,32 @@ The operator approved desktop main's existing OS-encrypted storage mechanism
 `ServerSecretStore` for these credentials; no plaintext fallback.
 Credential boundary evidence: `docs/qa/mobile-credentials-20261023.md`.
 Trust/lifetime implementation evidence: `docs/qa/mobile-trust-20261023.md`.
+Account/Mac-owned trust is implemented and locally checked, not installed or
+mounted: `docs/qa/mobile-account-trust-20261025.md`. Migration 215 requires the
+previously unused unscoped table to be empty; it preserves unexpected rows by
+failing transactionally rather than guessing their owner. The mounted R4
+lifecycle must close/join the old account's relay and sessions before replacement;
+saved pairing rows are retained. Production remains the desktop P31/P32 build.
+R4 lifecycle transport approved by operator (2026-10-26): reuse the existing
+backend-authorized private desktop command pipe for an initial authoritative
+account/access snapshot and subsequent account/power/network events. Account
+replacement closes and joins the old relay/session scope before acknowledging
+the transition and admitting a new owner. No renderer-owned relay, account
+polling, second transport, or new UI. Define cancellation/disconnect and
+post-restart snapshot tests before implementing the pipe protocol change.
+The private channel and account-work ownership are now implemented and checked
+with real pipe/relay/child-process fixtures. Sign-out now awaits cleanup and
+fences a newer sign-in. Evidence: `docs/qa/mobile-lifecycle-channel-20261026.md`.
+Still assemble these into the actual desktop/backend startup, account/access
+settings, power/network sources and planner-owned UI; this source work has not
+enabled mobile access or changed Production.
+Desktop startup now attaches the private lifecycle host to the command pipe,
+initializes its account snapshot from the encrypted per-account access setting,
+and routes sign-in/sign-out through an account coordinator. Stale initial or
+access reads cannot reopen an account after sign-out, and the host is notified
+only on the supervised backend child's actual exit. Backend subscription,
+relay/session assembly, power/network events and UI remain open; no mobile
+access is enabled by this partial wiring.
 R4 lifecycle rule (operator-approved 2026-10-23): after proving its already-paired
 key, a phone automatically receives a renewed local credential on natural expiry.
 Explicit session revocation or phone removal never auto-renews. Keep the existing
@@ -1601,6 +1913,8 @@ public RPC or a bearer sent to the phone.
 | R5 | **Phone** (`penkra-app`): registration, Mac list + live presence, `RelayTransport` under `RPC.swift`, pairing wired to the designed sheet, P4 paging and row mapping (7.2.9 #4), queued steer/edit/remove, rename/archive, photos (upload as today's data-URL attachments), voice (on-device `SFSpeechRecognizer`, or the Mac's transcription RPC if one exists; report which), deletions of 7.2.11. The design-preview data stays for review. | Every designed interaction works against a Dev Mac on the Simulator and the iPhone 13. |
 | R6 | **Push** (both repos + backend): APNs key (operator approval), `/v1/push`, Notification Service Extension, deep link. | A question and a finished turn on the Dev Mac notify the iPhone with the decrypted title/body; tapping opens the thread; no push while that thread is open on the phone. |
 | R7 | **Production:** deploy backend + relay (approval), the operator turns on iPhone access on their Mac, pairs the iPhone 13, uses real chats. | The operator uses it on real chats, at home and away from home. |
+
+**R4/R5 local pairing environment gap (2026-10-28):** the canonical numbered Dev launcher fixes its account API and website to ports 3012/3000, whose running backend checkout lacks the mobile device routes; the isolated mobile fixture uses 3402/3400 and a local relay on 3013. The desktop remote runtime defaults to the production relay when no relay URL is supplied. The numbered-launcher rules prohibit ad hoc environment-based recreation, so these pieces cannot currently be combined into an isolated real pairing test as launched. Specify a supported, explicitly local test topology and verify that both peers use the same local account and relay before enabling access. See `docs/qa/mobile-pairing-environment-20261028.md`; signing in to the standard Dev account is not pairing evidence.
 
 ### 7.5 Amendments after implementer review (2026-10-23). These override 7.2 where they differ.
 
@@ -1644,6 +1958,7 @@ public RPC or a bearer sent to the phone.
 
 
 10. **Relay reconnect (Mac RemoteLink and the foreground phone), 2026-10-25.**
+   - **Account switching approved (operator, 2026-10-25):** retain paired phones for their original Penkra account but keep them inactive while another account is signed in. Returning to that account restores access to its saved pairings. Account switching is not phone removal or revocation. Scope local trust and reconciliation to the account-service/account/Mac registration identity, matching credential ownership; no new UI.
    - **Events first.** Reconnect immediately, and reset any backoff, on:
      - wake (`powerMonitor` resume; phone foreground);
      - a network path change (macOS/iOS network path monitor: interface up, path satisfied);
