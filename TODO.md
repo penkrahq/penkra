@@ -4,6 +4,19 @@ Status: APPROVED by the operator on 2026-10-09. Proceed item by item without wai
 
 This file lists only open work plus the rules finished work must keep true (pruned 2026-10-11 and 2026-10-14, operator). Finished steps and their commit lists are in git history (`git log --grep "Step "`) and in this file's history. One working tree, one implementer: all work happens in `penkra-worktrees/release-0143` on `main`, by the implementation thread. The reviewer thread edits only this file and `docs/`.
 
+## Q. Questions for the planner (operator, 2026-10-28)
+
+The implementer writes each question here instead of in chat. The planner checks this section about every 10 minutes.
+- **Format:** `- [ ] Q<n> (<P-item/step>, YYYY-MM-DD HH:MM): <question, with the measured evidence: paths, SHAs, output>`.
+- **Planner answers:**
+  - writes the decision into the relevant plan section;
+  - marks the question `- [x] Q<n> … → answered in <section>, <commit>`;
+  - commits `Plan: answer Q<n>`.
+- **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
+- **While waiting:** continue with work that doesn't depend on the question (rule 7).
+
+(no open questions)
+
 ## 0. Rules
 
 1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. That checkout is `penkra/` (since 2026-10-28; `penkra-worktrees/release-0143` is removed, see P36 step 1.5). Never run a bare `git stash`.
@@ -1573,6 +1586,7 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 - **Temp files:**
   - In `/private/tmp/`: `penkra-signin-qa-FR90u1`, `penkra-mobile-dev-x4Vs7y`, `penkra-501`, `penkra_prepare.py` and `penkra_refine.py`: trash.
   - The `$TMPDIR/penkra-*` folders (empty, managed by the OS): keep.
+  - **Implementer question (2026-10-28):** `/private/tmp/penkra-501` now contains an active socket created by the relaunched Dev process after the 14:00 cutoff. It is kept in place to avoid interrupting Dev; should it remain excluded from this cleanup? Other rows have proceeded.
 
 **I. Git state still open:**
 - The backend revert of `4994640` from step 1.0 is not done yet: `penkra-backend` `main` is still at `4994640`.
