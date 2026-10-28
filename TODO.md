@@ -1334,6 +1334,88 @@ Everything else is covered by types, by the planner's UI review in Storybook and
        - Their own build output and `node_modules` are deleted with them.
      - **Unsure whether a file is generated:** treat it as work. Commit it as `WIP` and say so in the list.
    - **Check:** afterwards `git status` is clean in every worktree. The implementer lists to the operator each worktree with its commit or tag.
+**Step 1.0: inventory, measured and decided by the planner (2026-10-28).** Every worktree and every local branch in every repo is listed below with its decision, so nothing is left to judge.
+
+- **Measured against `origin/main` after `git fetch`.** Local `main` is behind it in three repos (backend by 10, apps by 115, website by 3), so `origin/main` is the true base.
+- **Each repo's first merge** is `git merge --ff-only origin/main` into local `main` (apps: `git merge --no-ff origin/main`, because local `main` has one local commit).
+- **Pushing:** fetching is allowed; nothing is pushed (rule 0.2).
+- **"Landed":** the branch's change is in `origin/main`, found by its PR title or because its added code is present there.
+- **Decisions used below:**
+
+| Decision | Meaning |
+|---|---|
+| **delete** | `git branch -D`; its commits are already reachable from `origin/main`, or its content is identical there |
+| **archive** | `git tag archive/<repo>/<branch> <branch>`, then `git branch -D` |
+| **merge** | `git merge --no-ff <branch>` into `main`, resolved as stated |
+| **port** | `git cherry-pick -x <commits>` onto `main`, resolved as stated |
+| **remove** | `git worktree remove <path>` (clean); for paths that no longer exist, `git worktree prune` |
+
+- **Tests in ported or merged changes:** they are classified and deleted in P36 step 3 like all others.
+- **If the state changes:** a ref whose tip differs from the SHA recorded at the time of merging, or a conflict this table does not name, stops that one item and goes to the planner. The rest proceed.
+
+**Desktop `penkra`** (local `main` = `origin/main` + 92 local commits; only `main` and `archive-design` exist):
+
+| Ref / worktree | State | Decision |
+|---|---|---|
+| `main` @ `penkra-worktrees/release-0143` | holds all current work; `TODO.md` dirty | commit `TODO.md` (`Plan: …`); this `main` is the result |
+| `penkra/` (detached `b4eda1eba`, 2026-10-09 "WIP snapshot before branch cleanup") | clean; pre-squash history, already tagged `archive/qa/all-candidate-20260916` | `git -C penkra checkout main` after `release-0143` is removed, so `penkra/` becomes the one checkout; no port, because it predates the 2026-10-23 re-root |
+| `archive-design` (`/private/tmp/archive-design`, missing) | unrelated pre-squash history; last commits superseded by `settings/pages/archive/` | archive; prune |
+| `/private/tmp/r143` (detached `445bc9b8c` = tag `v0.14.3`) | missing | prune |
+| `penkra/.release-inputs/penkra-apps` | a **`penkra-apps`** worktree, detached `93b2ae9a` (in apps `origin/main`), clean | remove (from `penkra-apps`) |
+
+**Backend `penkra-backend`:**
+
+| Branch | State vs `origin/main` | Decision |
+|---|---|---|
+| `main` (worktree `.penkra/scratch/project-incremental-catchup`) | 10 behind | remove that scratch worktree; in `penkra-backend/` check out `main` (after `feat/playbooks-backend` is committed), then `--ff-only origin/main` |
+| `codex/app-project-concurrency`, `codex/canvas-snapshot-read-performance`, `codex/canvas-trash-count-safety`, `codex/canvas-trash-root`, `codex/faster-folder-listing`, `codex/fix-snapshot-upload-grants`, `feat/playbooks-backend-main`, `fix/registry-thread-send` | no commits ahead | delete; remove their worktrees (`.penkra/scratch/canvas-snapshot-read-performance`, `.penkra/scratch/canvas-trash-root`, `~/Desktop/Workspace/PenkraHQ/Base/penkra-backend-thread-send`) |
+| `fix/account-session-failure-status`, `fix/canvas-folder-realtime`, `fix/registry-published-metadata`, `service/restart-policy-r716x` | content identical in `origin/main` (PRs #16, #18, #29, #30) | delete; remove `~/Desktop/Workspace/PenkraHQ/Base/penkra-backend-restart-r716x` |
+| `codex/canvas-architecture-rev4`, `codex/canvas-library-storage-20260906` | landed: #13, #15, schema handshake and migration-on-open present (`CANVAS_SCHEMA_MIGRATION_REQUIRED`, `assertCanvasSchemaSession`), path input present; its MinIO CI commit is superseded by SeaweedFS | archive |
+| `feat/app-members`, `fix/account-profile-registry-contract` | landed (#11 + #12, #19) | archive |
+| `mobile-client-auth` (worktree `penkra-backend-mobile-client-auth`) | +6, merges clean; adds migrations `0059`, `0060` | **merge first** |
+| `feat/playbooks-backend` (worktree `penkra-backend/`) | +6. Landed: `feat(playbooks)` (#28), SeaweedFS CI fix (`084ae8c`), auth fix (#30). New: local-dev WIP `15bc132`, `5a8a28a` SeaweedFS preallocation, `9377b7b` ignore scratch | **merge second**; one conflict, `.github/workflows/ci.yml` → take `main`'s version |
+| `fix/canvas-permanent-delete-permission` (worktree `.penkra/scratch/canvas-permanent-delete-permission`) | +2, **not landed, and needed**. Canvas on `main` calls `POST /projects/:id/move-to-new-folder` (`canvas/src/canvas-api.mjs:131`), which the backend lacks. The runtime role lacks `DELETE` on `app_project.project` (`0044` grants only `project_update`, `project_snapshot`), so permanent document delete fails | **merge third**, merges clean. Then one commit renames `drizzle/0057_app_project_permanent_delete_grant.sql` → `0061_app_project_permanent_delete_grant.sql`: `0057` is taken by `0057_playbooks.sql`, and `0059`/`0060` by mobile. Before committing, confirm the migration runner orders by filename (`meta/_journal.json` stops at `0022`) |
+| `codex/canvas-readonly-state-release` | +1 (`7ad4dd4`), **not landed, and needed**. Canvas calls `GET /projects/:id/state` (apps `canvas/research/export-verification-2026-09-05.md`); the backend lacks it, and every metadata read records an open | **port** `7ad4dd4`. Resolve the conflicts by keeping `main`'s code and adding only the `recordOpened` option to `getAppProject` (gating the `UPDATE … last_opened_at` at `app-project-domain.ts:388`) and the `/:projectId/state` route |
+| `.penkra/scratch/*` folder copies | not source | deleted once their worktrees are removed |
+
+**Apps `penkra-apps`** (main checkout today is `~/Desktop/Workspace/PenkraHQ/Base/penkra-apps-open` on `main`; the workspace folder `penkra-apps/` is on `feat/playbooks-app`):
+
+| Branch(es) | State | Decision |
+|---|---|---|
+| `main` @ `~/Desktop/…/penkra-apps-open` | `origin/main` is 115 ahead; local has 1 commit, `f8ed8e34` WIP (mail), a new `mail/` App | in that checkout: `git merge --no-ff origin/main`, then remove that worktree (and its 3 nested `.penkra/scratch` worktrees, all clean) and check out `main` in the workspace `penkra-apps/` |
+| the 26 no-commits-ahead branches (`codex/app-updates-20260821`, `codex/canvas-0.2.87-large-document-startup`, `codex/canvas-0.2.88-collection-cache`, `codex/canvas-greeting-root`, `codex/canvas-native-component-integrity`, `codex/canvas-progressive-assets`, `codex/canvas-snappy-collections`, `codex/canvas-trash-count-safety`, `codex/canvas-trash-root`, `feat/canvas-tab-presentation-20260923`, `feat/playbooks-app-main`, `fix/canvas-0.3.1-integration`, `fix/canvas-component-property-parity`, `fix/canvas-conditional-text-fill-review`, `fix/canvas-design-system-parity`, `fix/canvas-extract-chat-parity`, `fix/canvas-icon-chunk-render`, `fix/canvas-instance-gap-inheritance`, `fix/canvas-overflow-consistency`, `fix/canvas-path-image-ref-emoji`, `fix/canvas-single-build-cache`, `perf/canvas-viewport-scene`, `qa/canvas-full-sideload`, `release/canvas-0.2.97`, `release/canvas-0.3.0-20260923`, `review/canvas-open-pr-consolidation`) | in `origin/main` | delete |
+| every `codex/canvas-*-2026090[5-9]`, `codex/canvas-luna-*`, `codex/canvas-release-0.2.72`, `codex/mobile-flow-fix-20260907`, `codex/canvas-architecture-rev4`, `release/canvas-0.2.83`, `codex/canvas-complete-{mobile,web,docformats}-20260909` (with worktrees `~/Penkra/canvas-parallel-20260909/*`, all clean) | the September parallel Canvas effort at Canvas ≤ 0.2.83, released as "Release Canvas 0.2.83 (#8)". `main` is Canvas **0.3.13** | archive; remove the 4 `canvas-parallel-20260909` worktrees |
+| `codex/canvas-authoring-validation`, `codex/app-operation-guides`, `fix/canvas-public-readme`, `release/canvas-0.2.85`, `fix/canvas-workapp-hydration-lag`, `feat/canvas-component-variant-sets`, `codex/canvas-hide-rulers`, `release/canvas-0.3.1-20260924`, `codex/canvas-documents-rename` (#19), `fix/canvas-live-font-fidelity` (font-generation code present), `fix/canvas-pr-consolidation` (#33; lines present), `fix/explorer-path-handler` (#7) | landed | delete; remove the `canvas-documents-rename` worktree |
+| `fix/canvas-frame-title` | landed (#54); extra commit ignores `node_modules`, already in `main`'s `.gitignore` | delete |
+| `fix/canvas-sharing-operation-shape` | +1 (`42603972`), **not landed**: `sharing.list`/`sharing.add` on `main` still return raw API rows (`canvas/src/operations.mjs:475`) | **port** `42603972` (code only; its test change follows step 3) |
+| `codex/canvas-structural-startup`, `investigate/canvas-interaction-latency`, `codex/canvas-live-load-diagnostics`, `fix/canvas-startup-performance` | WIP investigations on Canvas forked 2026-09-14…21 (45–84 commits behind). One deletes `canvas/src/migrations.mjs`; one adds a 234k-line generated bundle | archive, **not merged**: they would regress current Canvas. Any finding still wanted is redone on current Canvas as its own plan item. Remove their worktrees |
+| `codex/explorer-pdfjs-viewer` | +1 (`d83fd212`, PDF.js rendering); landed: `main` ships `explorer/vendor/pdf-runtime.mjs` and `pdf.worker.min.mjs` in Explorer 0.2.15 | delete |
+| `codex/explorer-0.2.15` | 0.2.15 released on `main` (`9891fa48`); its WIP `1e4fb829` reverts `openResource` to the older `tab.navigate` path | archive, not merged |
+| `feat/playbooks-app` (workspace `penkra-apps/`) | +32. Canvas part (Sept 4–13) is superseded by `main`; Explorer is identical to `main`; **Browser 0.2.14 is newer than `main`'s 0.2.7**; Playbooks WIP is a superset of `main`'s #36; it also holds my downloads design and the Simulator/apps docs | **merge** `--no-ff` with these resolutions: `canvas/**` → `main`'s version entirely; `explorer/**` → `main`; `browser/**` → the branch's; `playbooks/**` → the branch's; `apps/**`, `simulator/**`, `AGENTS.md`, `README.md`, `.gitignore` → combine both sides by hand (all are prose or ignore lines). A conflict outside these paths goes to the planner |
+| `/private/tmp/canvas-before-spacing`, `/private/tmp/penkra-apps-canvas-030` (`release/canvas-0.3.0-20260923`), `/private/tmp/penkra-explorer-0215-release` | missing; their commits are in `origin/main` | prune |
+
+**Website `penkra-website`:** `mobile-client-auth` = `origin/main` (3 commits ahead of local `main`).
+- `--ff-only origin/main`;
+- delete the branch;
+- remove the `penkra-website-mobile-client-auth` worktree.
+
+**iPhone `penkra-app`:**
+- `main` holds 62 local commits not on `origin` and stays as it is.
+- `mobile-client-auth` is already in `main` → delete it.
+
+**`penkra-node`, `penkra-app-expo`:** `main` only, clean. Nothing to do.
+
+**Merge order per repo:** as listed above; across repos, any order. P36 step 1.3 (one checkout) follows only after every row is done.
+
+**Unrelated history (no merge base with `main`).** Desktop `main` was re-rooted at the squashed release commit `4587a81a1` (0.14.6). A branch with no merge base, such as `archive-design` with 3,553 commits from the original `f194c9661` "Monorepo electron init", carries that **pre-squash history**.
+- It is **never merged**: `--allow-unrelated-histories` would graft 3,553 old commits and duplicate the whole tree.
+- Instead:
+  1. Tag its tip `archive/<branch>` (rule 0.2) and delete the branch.
+  2. List only its commits newer than the re-root (author date after `4587a81a1`'s) in the inventory. The planner decides for each one: re-apply onto `main` (`git cherry-pick`, one commit per source) or drop.
+- `archive-design` is decided:
+  - it has no commits newer than the re-root (2026-10-23). Its last two (`0a2c392e0`, `02dbc22cd`, 2026-10-10, "Design mock: Settings Archive page") are superseded by `settings/pages/archive/` on `main`;
+  - **drop** them, tag `archive/archive-design`, delete the branch.
+
 2. **Then merge into `main`, one source at a time**, per the consolidation rules below (list to the operator first).
    - **Where:** run merges in the worktree that has `main` checked out.
    - **If no worktree of a repo has `main`:** after step 1 leaves that repo's own workspace folder clean, check out `main` there (e.g. `penkra-apps`, currently on `feat/playbooks-app`). Git allows a branch in only one worktree, so `main` is never checked out twice.
