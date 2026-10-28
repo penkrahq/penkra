@@ -1318,16 +1318,21 @@ Everything else is covered by types, by the planner's UI review in Storybook and
   3. Then finish P35, the mobile work, and the rest, under the new rule.
 
 **Step 1: preserve uncommitted work, then one checkout (implementer, first).**
-1. **Preserve as commits on `main`, nothing else.** No stash, no branch, no patch files.
-   - In every worktree of every repo, commit the uncommitted work as it is, tests included, one commit per topic:
-     - `WIP (P35): …`
-     - `WIP (mobile 7.x): …`
-     - `Plan: TODO.md`
-   - The message states what is unfinished and whether `bun typecheck`/`bun lint` pass. They need not pass, and tests are not run.
-   - These commits are local and never pushed (rule 0.2), so an unfinished state on local `main` is acceptable for this one step.
-   - `TODO.md` goes in its own commit, so the plan is never mixed with code.
-2. **Merge branch work into `main`** per the consolidation rules below (list to the operator first). Conflicts are resolved in favour of the newer intended design; anything unclear goes to the planner.
-3. In `penkra/`, check out `main` at the result. Then remove the other worktrees:
+1. **Preserve each worktree's uncommitted work as a commit where it already is.** No stash, no patch files, no new branches.
+   - **On a branch** (e.g. backend `feat/playbooks-backend`, `mobile-client-auth`): commit on that branch, in that worktree. The branch already keeps the work safe, and committing there mixes nothing.
+   - **On `main`:** commit on `main`.
+   - **Detached HEAD:** commit there, then tag it `archive/wip-<repo>-<worktree>` (rule 0.2 allows local `archive/*` tags) so the commit can't be lost when the worktree is removed.
+   - **Commit format:** one commit per topic, as it is, tests included: `WIP (P35): …`, `WIP (mobile 7.x): …`. The message states what is unfinished and whether typecheck and lint pass. They need not pass, and tests are not run. These commits are local and never pushed (rule 0.2).
+   - **Plan:** `TODO.md` goes in its own commit, on whichever checkout holds it.
+   - **Check:** afterwards `git status` is clean in every worktree. The implementer lists to the operator each worktree with its commit or tag.
+2. **Then merge into `main`, one source at a time**, per the consolidation rules below (list to the operator first).
+   - **Where:** run merges in the worktree that has `main` checked out.
+   - **If no worktree of a repo has `main`:** after step 1 leaves that repo's own workspace folder clean, check out `main` there (e.g. `penkra-apps`, currently on `feat/playbooks-app`). Git allows a branch in only one worktree, so `main` is never checked out twice.
+   - Each branch or `archive/wip-*` tag is merged with `git merge --no-ff`, so each source stays one identifiable merge commit and work is never mixed.
+   - Merge order: oldest divergence first.
+   - Conflicts are resolved in favour of the newer intended design; anything unclear goes to the planner before that merge is committed.
+   - A source the operator calls abandoned is not merged; its `archive/*` tag keeps it.
+3. Each repo's own workspace folder (`penkra/`, `penkra-apps/`, `penkra-backend/`, `penkra-website/`, …) checks out `main` at the result. For desktop this means `penkra/` replaces `penkra-worktrees/release-0143`. Then remove the other worktrees:
    - `git worktree remove` for each;
    - `git worktree prune` for the prunable `/private/tmp` ones.
    - Delete branches other than `main` after they are merged and listed.
@@ -1357,6 +1362,7 @@ Everything else is covered by types, by the planner's UI review in Storybook and
   - fixtures, mocks, `TestProviderAdapter.integration.ts`, `providerService.integration.test.ts`;
   - the browser vitest configs (`vitest.browser*.config.ts`) and Playwright;
   - `test:browser*` scripts and test-only devDependencies.
+  - `vitest` itself stays: the kept tests and the provider contracts use it.
 - `penkra-apps` gets the same treatment, keeping `browser/downloads-model.test.mjs` only if it meets the bar. It does not, so delete it.
 
 **Rule — deletion never loses a needed check.** Before deleting, the implementer reads each test file's assertions and classifies it as:
@@ -1382,7 +1388,7 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 - `AGENTS.md`: replace any instruction to write or run other tests with the P36 bar.
 
 **Done when:**
-- `git worktree list` shows one entry;
+- `git worktree list` shows one entry and `git branch` only `main`;
 - `find apps packages -name '*.test.*' -o -name '*.browser.tsx'` lists only the table's files (plus contract files);
 - `bun run test` passes in under a minute;
 - CI has one test job.
@@ -1402,6 +1408,8 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 2. Then each repo's single checkout is its folder in the workspace, on `main`. Remove the extra worktrees (`git worktree remove`, `git worktree prune` for the `/private/tmp` ones) and the merged branches. Delete the `*-mobile-client-auth` folders once merged.
 3. `.penkra/scratch/` copies inside repos are not source: they are excluded from the counts and deleted (after listing) if they hold nothing uncommitted.
 
+**Order across repos:** consolidate every repo (step 1 and the consolidation rules) before deleting tests in any of them. The `mobile-client-auth` merge decides which relay-server tests exist to keep.
+
 **Kept tests per repo** (same bar; everything else deleted under the same classify-before-delete rule):
 
 | Repo | Keep | Protects |
@@ -1418,6 +1426,8 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 
 **Wiring per repo:**
 - Its test command runs only the kept files, in under a minute.
+  - For `penkra-app`, that is the Xcode test plan of the unit-test target listing only the kept test classes.
+  - The UI-test target is removed from the scheme and the project.
 - Its CI (if any) is one job: typecheck, lint, tests.
 - Its `AGENTS.md`/README test instructions point to the P36 bar.
 - Xcode UI tests (`AccountSignInUITests`) and the `phone-proxy.test.mjs` harness in `penkra-app` are deleted.
