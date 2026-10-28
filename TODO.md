@@ -1324,6 +1324,15 @@ Everything else is covered by types, by the planner's UI review in Storybook and
    - **Detached HEAD:** commit there, then tag it `archive/wip-<repo>-<worktree>` (rule 0.2 allows local `archive/*` tags) so the commit can't be lost when the worktree is removed.
    - **Commit format:** one commit per topic, as it is, tests included: `WIP (P35): …`, `WIP (mobile 7.x): …`. The message states what is unfinished and whether typecheck and lint pass. They need not pass, and tests are not run. These commits are local and never pushed (rule 0.2).
    - **Plan:** `TODO.md` goes in its own commit, on whichever checkout holds it.
+   - **Generated files are not work and are never committed.** Before the check, each is handled as follows (and listed to the operator with its size):
+     - **Build output** (e.g. the 366 MB Xcode build directory, `dist/`, `DerivedData`): deleted. If git shows it, its pattern goes into that repo's `.gitignore` in its own commit (`Chore: ignore <pattern>`).
+     - **Untracked `node_modules` symlinks:** deleted (the package manager recreates them on install), and `node_modules` added to `.gitignore` if missing.
+     - **Test screenshots and other test output:** deleted, and their output folder added to `.gitignore`. Their tests are deleted in step 3 anyway.
+     - **Nested registered worktrees** (e.g. scratch worktrees inside a repo folder): these are worktrees, not artifacts.
+       - Apply rule 1 above to each: commit its uncommitted source where it is, or tag it if detached.
+       - List it, merge it or mark it abandoned per step 2, then `git worktree remove` it.
+       - Their own build output and `node_modules` are deleted with them.
+     - **Unsure whether a file is generated:** treat it as work. Commit it as `WIP` and say so in the list.
    - **Check:** afterwards `git status` is clean in every worktree. The implementer lists to the operator each worktree with its commit or tag.
 2. **Then merge into `main`, one source at a time**, per the consolidation rules below (list to the operator first).
    - **Where:** run merges in the worktree that has `main` checked out.
