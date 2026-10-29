@@ -1403,6 +1403,33 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+### P37. Opening Apps fails: "No trusted Penkra registry signing key is configured" (operator, 2026-10-29)
+
+**Cause (measured).**
+- `apps/desktop/src/appRegistryClient.ts:781-785`: the client trusts the registry signing keys embedded at build time, `__PENKRA_REGISTRY_TRUSTED_KEYS__` from `PENKRA_REGISTRY_TRUSTED_KEYS` in `apps/desktop/tsdown.config.mts:10`.
+- When that is empty and the API isn't `localhost`, it throws.
+- Every local build (Penkra Dev, local Production updates) leaves it empty, because the variable exists only in `release.yml`. That release variable is also missing: `gh variable get PENKRA_REGISTRY_TRUSTED_KEYS` → not found. So a public release would fail too.
+- The key itself is public: `https://api.penkra.com/.well-known/penkra-registry-keys.json` serves `{"kty":"OKP","crv":"Ed25519","alg":"EdDSA","use":"sig","kid":"6066d5fcc9993e30","x":"t6kp1Hx74jr8zPXB1pCdFyHfwvTagzERrXhAjQL_cec"}`.
+
+**Decision: commit the public key. No bypass and no local signing key.**
+- Signature checks on Apps stay on in every build; P36 keeps tests for exactly this (`appRegistryTrust`, `appRegistryClient`, `requiredRegistryAppBootstrap`).
+- A public key needs no secrecy, so a build-time secret was the wrong place for it.
+- The existing loopback path (a local backend at `localhost` serving its own `/.well-known` key) stays as it is for local registry development.
+
+**Changes (one commit, `Step P37: embed the registry trust anchor`):**
+1. New `apps/desktop/registry-trust-keys.json` holding exactly the array of the one key above.
+2. `apps/desktop/tsdown.config.mts`: `registryTrustedKeys` = `PENKRA_REGISTRY_TRUSTED_KEYS` if set (an override for a rotation in progress), else the contents of `registry-trust-keys.json`. Read it with `readFileSync` next to the config; a missing or empty file fails the build.
+3. `.github/workflows/release.yml` (the three `PENKRA_REGISTRY_TRUSTED_KEYS` env lines and the check step at lines 171-210):
+   - remove the "Missing desktop-release variable" requirement;
+   - the check validates `apps/desktop/registry-trust-keys.json` instead.
+   Match `scripts/release-smoke.ts:280-291` and `scripts/build-desktop-artifact.ts:735,925` to the file. `scripts/verify-desktop-registry-trust-anchors.ts` reads the file when the variable is unset.
+4. `.env.example:9`: say the variable is an optional override and the default is the committed file.
+5. **Rotation:** to add a new key, put it into the file next to the old one, ship it, and drop the old key one release later. Document this in two lines in `docs/` beside the release docs.
+
+**Check:**
+- `bun run --cwd apps/desktop build`, then `bun scripts/verify-desktop-registry-trust-anchors.ts` passes with the variable unset.
+- In Penkra Dev, signed in, open Apps: the catalogue loads and an App installs or opens with no `APP_COMMAND_FAILED`.
+
 ### P36. One checkout, and a test suite of only the tests that are truly needed (operator, 2026-10-28)
 
 **Why:**
