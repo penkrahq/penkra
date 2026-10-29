@@ -1,0 +1,7 @@
+# Hosted-page find completion, 2026-10-29
+
+An isolated Electron harness instantiated the current `AppTabViewHost`, opened an App tab and a hosted page served on loopback, and replaced the page's `findInPage` call with a controlled request ID. Suppressing the final event on the original code returned `{activeMatchOrdinal: 0, matches: 0}` after its two-second fallback, even though no result had arrived. The first exploratory run inadvertently passed a data URL through the browser URL normalizer, which converted it to a Google search URL; the recorded reproduction used the loopback page and did not depend on that exploratory run.
+
+With the change, a matching synthetic final event delivered after 2.2 seconds returned `{activeMatchOrdinal: 1, matches: 2}`. A separate run checked that starting a replacement search rejects the first request and that stopping find rejects the replacement. A close-page run against the earlier version of the change rejected the outstanding request on destruction. These are controlled event and cleanup checks using the real host and Electron, not a claim that a real page naturally delayed its find event or a full installed App UI check.
+
+The normal completion comes from Electron's final `found-in-page` event; page destruction, stopping, replacement, and synchronous `findInPage` errors reject and clean up listeners. No timer or blind retry is added. The isolated harness and logs were temporary, and no production data was changed.
