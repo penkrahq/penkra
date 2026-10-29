@@ -1184,10 +1184,8 @@ Standing contracts and completion references are retained in
 
 - **Detached host after P3 (report only).** Under P3's rule, tabs whose folder is not open in any window are not agent-usable. That removes the command-delivery reason for the off-screen detached host (`appTabViewHost.ts:2504-2543`, `d752139131`). Report whether anything else needs it (retained renderer lifetime, background loading) and whether it can be deleted.
 - **Historical tool rows still `running`:** 1,552, nearly all created before 2026-10-10 (backfilled). Report only: whether the transcript shows them as running, and whether migration should settle them as `interrupted`.
-- **"Single sliding wake-up" in `Step P0 (7a)`'s invalidation streams:** confirm it waits on an event, not a timer (rule 0.5).
 - Steer while a send is admitted but its turn has not started yet (thread `idle`, row `sending`) is queued, not steered.
 - `ThreadSender.queuedThread` scans every thread by page to find a message id (`ThreadSender.ts:383-405`).
-- Dev startup waits on a `Listening on http://` log line the server no longer prints (`docs/stream-steer-regressions-evidence.md`). Possibly fixed by `ee01fea57`; confirm.
 
 **Items whose status is unconfirmed (pruned 2026-10-14).** B, C, D, M, N and O pass their done greps. F, G and I landed in Steps 12–13 and the 2026-10-14 Production update. All are removed (see this file's history). The rows below had no commit that clearly closes them; the implementer confirms each against its done criteria and reports, before any new work on it.
 
@@ -1197,7 +1195,6 @@ Standing contracts and completion references are retained in
 | E | **Rule 0.5 sweep**, with the operator decisions of 2026-10-11/12 recorded in this file's history (Codex shared app-server pool, idle processes, analytics flush, provider updates automatic only, sign-in push, filesystem query TTLs). | `git grep -nE "setTimeout\|setInterval\|_TIMEOUT\|_DELAY\|_INTERVAL\|Effect.sleep\|Schedule\." -- apps packages ':!**/*.test.*'` shows only the numbers rule 0.5 allows, each with its reason in a comment. |
 | H | **Agent-facing text (2.11).** `Step 14 (a)` touched it. | One commit listing each changed text; reviewer reviews it. |
 | K | **Investigate (report only): Explorer does not show file changes** (operator 2026-10-11). Decision 5 below moved `explorer.watch` onto App subscriptions (`Step 12 (ei)`). | Report: installed Explorer version, watch armed for file and directory, preview and tree re-read on change. |
-| L | **Investigate (report only): "Reconnect this account to see usage."** appears and clears on a second click (`providerUsageSnapshot.ts:24`, `needs-auth`). Low priority, from code only. | Report with the likely cause. |
 
 ### Operator decisions 2026-10-12 (these settle the open questions on C, M, K and E)
 
