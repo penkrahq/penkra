@@ -57,3 +57,5 @@ A longer isolated design-preview fixture appended 30 sample rows before the olde
 Restoring the size-change bottom anchor alongside the end-marker scroll target did not correct the 30-row sample: the first screenshot again ended around row 27. This comparison is rejected. A further temporary build targets the actual last item identity instead of the separate marker; its result is pending.
 
 Targeting the last item ID directly also landed near row 27 in the 30-row sample. The next temporary comparison wraps each timeline item in one consistent lazy-stack child; the current `ForEach` otherwise emits a variable number of children depending on the divider and running header. This is an investigation, not yet a diagnosis or accepted fix.
+
+Wrapping each item in a single lazy-stack child did not correct the 30-row fixture: the initial view still stopped near row 27. This rules out that change alone as a fix. An explicit row-identity comparison is now being built.
