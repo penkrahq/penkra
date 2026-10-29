@@ -3,3 +3,5 @@
 Explorer commits `2557d902`, `f7c2e6a2` and `86faf0e1` return a typed oversized result, retain unsaved drafts when the disk file grows past the limit, and show the file actions. The Apps retained suite passed 15 tests and lint reported zero errors.
 
 A disposable browser preview loaded the current Explorer package with a mocked controller reporting a 67,108,865-byte file. It displayed the exact byte count and the Open and Show in Finder controls. Each button delivered the expected path to its mocked shell handler. The preview and its local server were removed afterward. This does not verify the actual Penkra App bridge, operating-system open or Finder reveal; a live host check is still needed.
+
+A later real-host attempt selected a disposable 67,108,865-byte file through the native folder picker. The Explorer tab eventually displayed the file, but returned the older raw “Preview exceeds Explorer's 64 MB limit” error rather than the new recovery UI. The current Explorer distributable was subsequently rebuilt and contains the new message; it still needs to be sideloaded and checked in the host before this is evidence for the fix.
