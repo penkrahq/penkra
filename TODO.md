@@ -39,6 +39,28 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q12 (P36 iPhone test timing, 2026-10-28 16:00): The retained `PenkraMobile` Xcode test plan passed 37 tests with no skips, but the simulator launch took 384.6 seconds (Xcode sample showed a CoreSimulator application-launch wait). A rerun after regenerating the project is still active beyond one minute. P36 requires the test command under one minute; should the gate measure test execution separately from simulator launch, or is a different supported runner required? The active rerun is not being restarted. → answered: P36 "Wiring per repo": only test-without-building on a booted simulator is timed
 
+- [x] Q13 (P36 backend security classification, 2026-10-28 16:05): `penkra-backend/apps/server/tests/providers.test.ts` checks authenticated credential encryption against tampering/wrong context, prevents cross-client credential selection, and checks credential non-disclosure in output/audit. `apps/server/tests/updates.test.ts` checks the update gate rejects missing tokens and fails closed with no secret. None of these assertions appears in the backend kept files. They appear NEEDED to prevent silent credential exposure or unauthorized downloads. Where should they live? Both files remain intact. → answered: backend kept rows (providers, updates); see also the standing rule in P36 step 3
+
+- [x] Q14 (P36 backend migration classification, 2026-10-28 16:06): `penkra-backend/ops/run-disposable-e2e.mjs:506-565` seeds legacy queued agent/approval work and platform/SDK keys, runs migrations, then checks queue policies and preserves key identity, hashes and account association. Removing this scenario may hide lost queued work or changed credentials after migration. There is no retained backend migration fixture/test in the table. Where should these data-preservation assertions run? The e2e script remains intact. → answered: delete: already-run migrations rule; see also the standing rule in P36 step 3
+
+- [x] Q15 (P36 backend e2e auth classification, 2026-10-28 16:07): `penkra-backend/ops/run-disposable-e2e.mjs:908-921` checks that an unknown email receives the same generic OTP response and no sign-in code is sent. The retained authentication tests do not appear to cover this account-enumeration boundary. Where should that security assertion live without the e2e harness? The e2e script remains intact. → answered: one case moved into backend `auth.test`; see also the standing rule in P36 step 3
+
+- [x] Q16 (P36 desktop auth classification, 2026-10-28 16:08): `apps/server/src/authEffectRoute.test.ts` verifies cookie-authenticated mutations and attachment uploads reject untrusted or missing origins; `auth/Layers/SessionCredentialService.test.ts` checks concurrent one-use WebSocket tickets, revoked-session connection interruption, and rejection of expired parent sessions. The retained local-auth tests cover upgrade refusal and logout, but do not appear to cover CSRF, ticket replay or expiry/revocation races. These files remain intact; where should the NEEDED assertions be retained? → answered: desktop kept table (authEffectRoute, SessionCredentialService); see also the standing rule in P36 step 3
+
+- [x] Q17 (P36 Apps security classification, 2026-10-28 16:10): `penkra-apps/apps/ui-model.test.mjs` checks untrusted registry Markdown does not render raw script or javascript links, and `apps/operations.test.mjs` checks an invocation from another App cannot mutate installations and updates require explicit grants. These appear to guard XSS and unauthorized installation actions, but the Apps kept-test table says none. Where should these security assertions be retained? Both files remain intact. → answered: `penkra-apps` kept rows; see also the standing rule in P36 step 3
+
+- [x] Q18 (P36 Explorer security classification, 2026-10-28 16:12): `penkra-apps/explorer/operations.test.mjs` checks parent-directory and symlink escapes are rejected for reads, writes and directory creation; `explorer/explorer-model.test.mjs` checks HTML escaping of file names. These appear to prevent unauthorized file access or markup injection, while the Apps kept-test table says none. Where should these assertions be retained? Both files remain intact. → answered: `penkra-apps` kept rows (Explorer); see also the standing rule in P36 step 3
+
+- [x] Q19 (P36 Playbooks data preservation, 2026-10-28 16:12): `penkra-apps/playbooks/operations.test.mjs` verifies that updating selected fields retains existing description, files, app and model selections. A partial update that silently drops those fields would lose user-authored data, and no Apps test area is retained. Where should this assertion live? The file remains intact. → answered: `penkra-apps` kept row (Playbooks); see also the standing rule in P36 step 3
+
+- [x] Q20 (P36 Canvas account privacy, 2026-10-28 16:13): `penkra-apps/canvas/src/collection-cache.test.mjs` verifies cached collections cannot be read under another account, and `share-people.test.mjs` checks avatar URLs send account IDs rather than private names or emails to a third-party service. These appear to protect silent cross-account disclosure and personal-data leakage; the Apps kept-test table says none. Where should these assertions live? Both files remain intact. → answered: `penkra-apps` kept rows (Canvas); see also the standing rule in P36 step 3
+
+- [x] Q21 (P36 Canvas export fidelity, 2026-10-28 16:14): `penkra-apps/canvas/src/vector-path.test.mjs` checks DrawingML path conversion preserves both fill rules across winding destinations. A regression can silently change exported document geometry even though the Canvas source still looks correct. Does this meet the corruption bar, and where should that assertion live? The file remains intact. → answered: yes, silent corruption of an exported file; `penkra-apps` kept row; see also the standing rule in P36 step 3
+
+- [x] Q22 (P36 Simulator data protection, 2026-10-28 16:15): `penkra-apps/simulator/simulator-model.test.mjs` checks `canDestructivelyChange` refuses an active device held by the current tab, and startup cancellation cannot later revive a cancelled session. The first may prevent destructive deletion of an in-use device and its data; the kept Apps table has no Simulator test area. The host independently blocks erase/delete while leased (`apps/desktop/src/simulatorManager.ts:261-285`), but `simulatorManager.test.ts` does not appear to test those two refusals and is not in the kept table. Should the host guard have a retained data-loss test? The UI model file remains intact. → answered: no host test: the UI model file is deleted and the host guard is authoritative; see also the standing rule in P36 step 3
+
+- [ ] Q23 (P36 Canvas folder mutation, 2026-10-28 16:16): `penkra-apps/canvas/src/folder-actions.test.mjs` checks that creating a folder from a document uses the single atomic `moveDocumentToNewFolder` backend operation. A non-atomic replacement could leave a document moved or stranded if the second write fails; no matching retained test is apparent. Is this data-preservation check needed, and where should it live? The file remains intact.
+
 
 ## 0. Rules
 
@@ -1644,6 +1666,17 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 | Runtime | `apps/server/src/provider/ThreadRuntime.test.ts` | start/stop state machine, including P30 |
 | Local auth (Q11) | `apps/server/src/wsRpc.auth.test.ts`, only "rejects an unauthorized websocket upgrade on a non-loopback bind", "does not accept a legacy query token on a non-loopback bind" and "disables the legacy loopback query token when an HTTPS public origin is configured" | nobody on the LAN can open the server's WebSocket without a session |
 | | `auth/Layers/ServerAuth.test.ts`, only "logs out the current session, invalidates its websocket ticket, and preserves others" and "bootstraps a remote owner session without accepting the legacy websocket token" | a logged-out ticket and the legacy token never open a session. The other cases (accept paths, error mapping, pairing issuance, listing) break visibly: delete them and helpers only they use |
+| | `apps/server/src/authEffectRoute.test.ts`, only "rejects every cookie-authenticated mutation without a trusted origin" and "rejects ambient cookie uploads without an origin and accepts explicit bearer auth" (Q16) | CSRF: no cookie-authenticated mutation or upload from an untrusted or missing origin |
+| | `auth/Layers/SessionCredentialService.test.ts`, only these (Q16) | a ticket is used once; revoked or expired sessions can't connect or stay connected: |
+| | • "leaves a client unusable when renewal races explicit revocation" | |
+| | • "never resumes revoked clients, another phone, or an owner credential" | |
+| | • "rejects malformed session tokens" | |
+| | • "consumes websocket tickets exactly once under concurrent verification" | |
+| | • "interrupts every connection for a revoked session without affecting other sessions" | |
+| | • "rejects connection registration after revocation" | |
+| | • "interrupts revoked connections before revoke-all-except returns" | |
+| | • "rejects websocket tokens once the parent session has expired" | |
+| | • "interrupts an established connection when its session expires" | |
 | Release | `apps/desktop` `smoke-test` (`scripts/smoke-test.mjs`) | the installed app launches; run before shipping only |
 
 **Step 3: delete everything else, in one commit.**
@@ -1662,6 +1695,28 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 - `NEEDED`.
 
 Any `NEEDED` assertion not already covered by the kept list is moved into the kept file for its area, with no new files. The commit message lists every `NEEDED` assertion moved, and states that all other files were checked. If an area needs a test the table lacks, it goes back to the planner; the implementer does not add files.
+
+**Standing rule for `NEEDED` cases in files not in the tables (planner, 2026-10-28, from Q13–Q22).** Don't ask the planner about these.
+- An existing case is `NEEDED` when it proves a refusal or an invariant in one of these classes:
+  - cross-account, cross-client, cross-App or cross-device access;
+  - forged, replayed, expired or revoked credentials;
+  - CSRF or origin checks;
+  - path or symlink escape;
+  - script or markup injection;
+  - secrets or personal data leaking into output, audit, logs or third parties;
+  - silent loss or corruption of user data, including exported files;
+  - a silent stall.
+- **What to do with it:**
+  - keep it in the file where it already is;
+  - delete that file's other cases and any helpers only they used;
+  - add the row to the kept table for that repo, in the same commit;
+  - list it in the commit message.
+- **Still ask, in section Q,** only when:
+  - the case can't run in the kept suite without infrastructure the suite lacks (a real database, network, a simulator boot or the e2e harness);
+  - keeping it would need a new file;
+  - it doesn't clearly fit a class above.
+- **Already-run migrations:** a case that only proves a historical migration (one already applied on every install or database) is deleted. This is the desktop per-migration rule.
+- **Duplicates:** a UI-model check that duplicates a host-side guard is deleted; the host guard is authoritative.
 
 **Step 4: the one added test.** In `Migrations.test.ts`, add a run on a real older database:
 - A checked-in fixture `apps/server/src/persistence/fixtures/pre-migration.sqlite`, made from a **rehearsal copy** (rule 0.3, §3.0) of an older Penkra database.
@@ -1735,6 +1790,14 @@ Commit it as is.
 | | `RemoteDeviceTests`, only `testTrustIsScopedToAccountAndRequiresRegistration` (Q4) | a Mac's key is trusted only for the account that accepted it, never before this phone is registered, and never empty |
 | | the rest of `AccountAuthTests` (`testRFC7636Challenge`, `testMobileCallbackExchangesPKCEPersistsAndRestoresAccount`, the device-only `testPhysicalProductionAccountSession`) and of `RemoteDeviceTests`: delete, with helpers only they use (`MemoryAccount`, `fixture`, `MemoryPhoneIdentity` stay if the kept case uses them) | happy-path sign-in and registration fail visibly |
 | `penkra-backend` | `auth.test`, `account-auth-trusted-origins.test`, `app-identity-tokens.test`, `app-identity-access.test`, `security-primitives.test`, `master-password.test` | sign-in, token and secret handling |
+| | `apps/server/tests/providers.test.ts`, only these (Q13) | provider credentials can't be tampered with, picked by another client or leaked: |
+| | • "round trips authenticated encryption and rejects tampering or the wrong context" | |
+| | • "allows a client credential or explicitly shared global only" | |
+| | • "returns a normalized report without leaking the credential into output or audit" | |
+| | • "prevents a client token from selecting another client's credential" | |
+| | `apps/server/tests/updates.test.ts`, only "rejects a missing token before redirecting to the release", "fails closed when the gate secret is not configured" and "rejects unknown platforms and unsafe filenames" (Q13) | no update download without the gate token, and no path injection |
+| | unknown-email sign-in (Q15): move the e2e assertion (`ops/run-disposable-e2e.mjs:908-921`) into `apps/server/src/lib/auth.test.ts` as one case. Mock the mail sender. Assert that an unknown email gets the same response body and status as a known one, and that the sender is never called. | sign-in doesn't reveal which emails have accounts |
+| | e2e data-preservation scenario (`ops/run-disposable-e2e.mjs:506-565`, Q14): delete. It proves already-applied migrations of legacy queue and key data (already-run migrations rule). | |
 | | `app-registry-signing.test`, `app-registry-revocation.test`, `registry-permission-contract.test` | a tampered, revoked or over-permissioned App can't be published or installed |
 | | `scoped-sql.test` | one account can never read another's data |
 | | relay server wire tests on `mobile-client-auth` (once merged) | the relay end of the phone wire format |
@@ -1747,7 +1810,17 @@ Commit it as is.
 | | `lib/electron-auth-query.test.ts`, only "rejects malformed padding and unrelated clients" and "accepts and preserves the separate mobile client while rejecting desktop overrides" | a sign-in request for an unknown `client_id`, flavor or instance is refused, so an authorization code is never issued for another app |
 | | `lib/auth-client.test.ts`, only "returns the mobile client to its own scheme without changing desktop callbacks" | the code is never returned to an unknown app's scheme (`unknown-app` and dev-instance mobile → `undefined`) |
 | | everything else in these three files, plus `app/download/[platform]/route.test.ts` and `components/download-page.test.ts`: delete | asset choice, platform routes and the happy-path callbacks are visible when broken (sign-in or download fails) |
-| `penkra-apps` | none (including `browser/downloads-model.test.mjs`) | App UIs are reviewed by the planner |
+| `penkra-apps` | `apps/ui-model.test.mjs`: only "renders bounded Markdown without trusting raw HTML or unsafe links" (Q17) | registry Markdown can't run script |
+| | `apps/operations.test.mjs`: only "rejects installation mutations from another App" and "requires explicit update grants and rejects self-management" (Q17) | another App can't install, update or remove Apps |
+| | `explorer/operations.test.mjs`: only "rejects parent escapes and symlink escapes for reads and writes" and "in-root symlinks use target metadata; dangling and escaping links are unavailable" (Q18) | no read, write or mkdir outside the root |
+| | `explorer/explorer-model.test.mjs`: only "HTML escaping protects generated tree markup" (Q18) | a file name can't inject markup |
+| | `playbooks/operations.test.mjs`: only "updates supplied fields while preserving the complete existing content" (Q19) | a partial update never drops description, files, App or model selections |
+| | `canvas/src/collection-cache.test.mjs`: only "collection caches are account scoped and malformed entries are ignored" (Q20) | another account never reads the cache |
+| | `canvas/src/share-people.test.mjs`: only "Navii receives only an account ID seed and initials remain local" (Q20) | names and emails never reach the avatar service |
+| | `canvas/src/vector-path.test.mjs`: only "DrawingML fill lowering preserves both source rules under either destination rule" (Q21) | exported shapes keep their fill geometry (silent corruption of the exported file) |
+| | everything else, including `browser/downloads-model.test.mjs` and `simulator/simulator-model.test.mjs` (Q22: its in-use refusal duplicates the host guard in `apps/desktop/src/simulatorManager.ts:261-285`, and its cancellation case is visible) | App UIs are reviewed by the planner |
+
+**Test command (`penkra-apps`):** the root `package.json` gets `"test": "node --test <the eight files above>"`. CI runs it in its single job.
 | `penkra-node` | `tests/index.test.ts`, trimmed to four cases: "verifies Penkra's Ed25519 signature and invokes only the matching surface", "rejects unsigned invocation", "binds developer-page launches to the page audience and exact path", "keeps exact signed bytes through every supported adapter" (incl. its unauthenticated approval-form 403). Delete the other five cases (definition sync, output-bug reporting, channel-user linking, approval page render, approval submit) and any helper only they use | a forged or unsigned invocation, a launch token replayed on another path or audience, or an adapter that re-serializes the body would let a caller run a developer's operations; types and normal use never show this (implementer review, 2026-10-28) |
 | `penkra-app-expo` | none | |
 
