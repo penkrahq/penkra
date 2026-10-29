@@ -54,4 +54,6 @@ The hang reproduced after a fresh launch. A two-second process sample showed the
 
 With composer steering on and thread steering off, a Luna Low agent used `penkra threads send` without `--now` against a running Luna target and received queue position 1; the target delivered it after the active turn. With the thread switch on, the same agent-origin path returned plan `steer` and the server issued `turn/steer` against the running target. Both Dev switches were restored to off afterward.
 
+With both switches off, plain desktop follow-ups submitted while a Luna Low shell turn was active were delivered as separate `turn/start` calls after the running turn ended, with `nativeSteer: false`. This confirms the default queue behavior in Dev.
+
 The OpenCode picker currently says “Models unavailable”. Its local provider log explains the catalog failure: `EBADARCH` spawning `/usr/local/bin/git`, which is an Intel-only Git 2.46.1 on this ARM Mac; `/usr/bin/git` is universal. Thus no OpenCode live-send result is claimed. The server-side P38 admission check previously covered the unsupported-provider queue case with the actual send function, but that is not a replacement for the planned live OpenCode check.
