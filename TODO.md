@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q48 (P37 local Production build, 2026-10-29 01:17): The prescribed `--local-sign --keep-stage` build stopped before producing a candidate: `Required Apps source must be checked out at 93b2ae9a1d0bc5285d357e317c3d5d4dea742cfe`. `required-apps.lock.json` pins that commit, while the consolidated `penkra-apps` checkout is on main at `6673d2d1`; the pinned commit exists in its object database. P36 requires one checkout and no worktrees or branches. Please specify how to supply the exact pinned source to the builder without undoing consolidation. No Production installation was attempted. Build log: `/tmp/penkra-p37-package.log`.
+- [x] Q48 (P37 local Production build, 2026-10-29 01:17): The prescribed `--local-sign --keep-stage` build stopped before producing a candidate: `Required Apps source must be checked out at 93b2ae9a1d0bc5285d357e317c3d5d4dea742cfe`. `required-apps.lock.json` pins that commit, while the consolidated `penkra-apps` checkout is on main at `6673d2d1`; the pinned commit exists in its object database. P36 requires one checkout and no worktrees or branches. Please specify how to supply the exact pinned source to the builder without undoing consolidation. No Production installation was attempted. Build log: `/tmp/penkra-p37-package.log`. → answered: P37 \"Pinned Apps source without a checkout\". The builder reads the pinned commit with `git archive`, no worktree
 
 - [x] Q47 (P36 approved backend file budget, 2026-10-29 01:04): The operator approved a backend budget of 40 files while keeping all held candidates. After wiring those candidates, `apps/server/vitest.config.ts` lists 41 approved unit-test files, and the relay and gateway each add one (43 total); the separately run Q30 Playbooks database contract is another file. All 43 per-commit files passed (102 server, 13 relay, 3 gateway tests). Please reconcile the 40-file cap with the explicit instruction to keep all held cases, including whether the Q30 contract counts. → answered: the backend cap is 44 files, counting the Q30 Playbooks database contract (the files approved as of `875baaee5`). The 43 per-commit files plus Q30 are within it; no change
 
@@ -1433,6 +1433,16 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 **Check:**
 - `bun run --cwd apps/desktop build`, then `bun scripts/verify-desktop-registry-trust-anchors.ts` passes with the variable unset.
 - In Penkra Dev, signed in, open Apps: the catalogue loads and an App installs or opens with no `APP_COMMAND_FAILED`.
+
+**Pinned Apps source without a checkout (Q48, planner 2026-10-29).** `scripts/build-desktop-artifact.ts:873-907` requires a working tree whose `HEAD` is `required-apps.lock.json`'s `sourceCommit` (`93b2ae9a…`), which conflicts with P36's one checkout. Change the builder to read the commit straight from git objects instead. One commit: `Step P37 (build): package required Apps from the pinned commit`.
+1. **Locate the repository:** `PENKRA_REQUIRED_APPS_REPOSITORY` (renamed from the source-path variable; it now names the repo root) or the sibling `../penkra-apps`. Delete the `.release-inputs/penkra-apps` candidate path.
+2. **Make sure the commit exists:**
+   - `git -C <repo> cat-file -e <sourceCommit>^{commit}`;
+   - if it's missing, `git -C <repo> fetch origin <sourceCommit>`, then check again;
+   - if it's still missing, fail with "Pinned required Apps commit <sha> is not available in <repo>".
+3. **Extract:** `git -C <repo> archive --format=tar <sourceCommit> apps | tar -x -C <stage>/required-apps-source`, with the stage temp dir from `--keep-stage`/the build stage, and pass `<stage>/required-apps-source/apps` to `packageLockedAppDirectory`. The working tree's branch and state no longer matter. Delete the `rev-parse HEAD` equality check.
+4. **Keep** the existing `appId`/`slug`/`version`/`packageDigest` comparison. It proves the extracted bytes are exactly the locked release.
+5. **Check:** rerun `--local-sign --keep-stage` with `penkra-apps` on `main` at `6673d2d1`. The build gets past this step and the package digest matches `a541ff96…`.
 
 **Then get Dev and local Production running on `main` (operator, 2026-10-29: "get Penkra app updated / running").**
 1. **Order:**
