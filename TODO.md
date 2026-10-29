@@ -1408,7 +1408,12 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 **Cause (measured).**
 - `apps/desktop/src/appRegistryClient.ts:781-785`: the client trusts the registry signing keys embedded at build time, `__PENKRA_REGISTRY_TRUSTED_KEYS__` from `PENKRA_REGISTRY_TRUSTED_KEYS` in `apps/desktop/tsdown.config.mts:10`.
 - When that is empty and the API isn't `localhost`, it throws.
-- Every local build (Penkra Dev, local Production updates) leaves it empty, because the variable exists only in `release.yml`. That release variable is also missing: `gh variable get PENKRA_REGISTRY_TRUSTED_KEYS` → not found. So a public release would fail too.
+- Public releases are fine:
+  - `release.yml` runs in the `desktop-release` environment, whose variable `PENKRA_REGISTRY_TRUSTED_KEYS` (set 2026-08-14) holds the key below;
+  - the installed `/Applications/Penkra.app` 0.14.6 has `kid` `6066d5fcc9993e30` in `dist-electron/main.js`.
+
+  (Correction: an earlier draft said the variable was missing. That came from a repo-level `gh variable get`, which doesn't see environment variables.)
+- Only builds made on this Mac leave the key empty, because the variable exists only in that GitHub environment. That means Penkra Dev, which is where the error appears.
 - The key itself is public: `https://api.penkra.com/.well-known/penkra-registry-keys.json` serves `{"kty":"OKP","crv":"Ed25519","alg":"EdDSA","use":"sig","kid":"6066d5fcc9993e30","x":"t6kp1Hx74jr8zPXB1pCdFyHfwvTagzERrXhAjQL_cec"}`.
 
 **Decision: commit the public key. No bypass and no local signing key.**
@@ -1419,16 +1424,26 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 **Changes (one commit, `Step P37: embed the registry trust anchor`):**
 1. New `apps/desktop/registry-trust-keys.json` holding exactly the array of the one key above.
 2. `apps/desktop/tsdown.config.mts`: `registryTrustedKeys` = `PENKRA_REGISTRY_TRUSTED_KEYS` if set (an override for a rotation in progress), else the contents of `registry-trust-keys.json`. Read it with `readFileSync` next to the config; a missing or empty file fails the build.
-3. `.github/workflows/release.yml` (the three `PENKRA_REGISTRY_TRUSTED_KEYS` env lines and the check step at lines 171-210):
-   - remove the "Missing desktop-release variable" requirement;
-   - the check validates `apps/desktop/registry-trust-keys.json` instead.
-   Match `scripts/release-smoke.ts:280-291` and `scripts/build-desktop-artifact.ts:735,925` to the file. `scripts/verify-desktop-registry-trust-anchors.ts` reads the file when the variable is unset.
+3. `.github/workflows/release.yml` keeps the environment variable. Extend its check step (lines 171-210) so it fails unless the variable's keys equal `apps/desktop/registry-trust-keys.json`, so the two can't drift. Match `scripts/release-smoke.ts:280-291` and `scripts/build-desktop-artifact.ts:735,925` to the file. `scripts/verify-desktop-registry-trust-anchors.ts` reads the file when the variable is unset.
 4. `.env.example:9`: say the variable is an optional override and the default is the committed file.
 5. **Rotation:** to add a new key, put it into the file next to the old one, ship it, and drop the old key one release later. Document this in two lines in `docs/` beside the release docs.
 
 **Check:**
 - `bun run --cwd apps/desktop build`, then `bun scripts/verify-desktop-registry-trust-anchors.ts` passes with the variable unset.
 - In Penkra Dev, signed in, open Apps: the catalogue loads and an App installs or opens with no `APP_COMMAND_FAILED`.
+
+**Then get Dev and local Production running on `main` (operator, 2026-10-29: "get Penkra app updated / running").**
+1. **Order:**
+   1. the P36 deletion-and-wiring commit (tree committed; `bun typecheck`, `bun lint`, `bun run test` pass);
+   2. the P37 commit;
+   3. restart Penkra Dev on `main` (P36 step 1.5 A launchers);
+   4. a local Production update from `main` through 5.A only. No public release, version bump or push. Run it with `PENKRA_REGISTRY_TRUSTED_KEYS` unset, to prove the committed file is used.
+2. **After installing, check:**
+   - `/status` reports `migration.status=ok`;
+   - Apps opens without `APP_COMMAND_FAILED`;
+   - an existing Thread opens with its history.
+3. **Report:** the source SHA, the updater report path, and the three checks.
+4. **If the rehearsal or any check fails,** don't install. Write the failure into section Q.
 
 ### P36. One checkout, and a test suite of only the tests that are truly needed (operator, 2026-10-28)
 
