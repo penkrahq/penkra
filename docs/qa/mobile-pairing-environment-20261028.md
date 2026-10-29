@@ -48,7 +48,7 @@ In Dev General, both conversation switches initially displayed off. Enabling “
 
 On the paired simulator, a new GPT-6 Luna Low thread ran a 20-second shell command. A phone follow-up sent while it was running appeared as “Steered”; the server recorded `nativeSteer: true` and `turn/steer`. The phone’s action was labelled “Queue message” even though it could steer; phone commit `c9aa31c` changes that accessibility label to “Send”. Its build-for-testing succeeded and the kept 37 tests passed in 7.5 seconds wall time (0.441 seconds test duration).
 
-Opening a different test thread containing a 100-item response left the simulator app unresponsive at roughly one CPU core; a debugger pause showed its main thread in SwiftUI layout. A restart and a shorter thread remained responsive. This is an observation, not a diagnosis of the layout cause. OpenCode and thread-to-thread live P38 checks remain.
+Opening a different test thread containing a 100-item response left the simulator app unresponsive at roughly one CPU core; a debugger pause showed its main thread in SwiftUI layout. A restart and a shorter thread remained responsive. This is an observation, not a diagnosis of the layout cause.
 
 With composer steering on and thread steering off, a Luna Low agent used `penkra threads send` without `--now` against a running Luna target and received queue position 1; the target delivered it after the active turn. With the thread switch on, the same agent-origin path returned plan `steer` and the server issued `turn/steer` against the running target. Both Dev switches were restored to off afterward.
 
