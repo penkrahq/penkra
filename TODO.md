@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [x] Q49 (P37 local Production updater, 2026-10-29 01:29): The signed candidate at `../penkra-desktop-mac-stage-R1XL9b/app/dist/mac-arm64/Penkra.app` passed `codesign --verify --deep --strict`; the fresh Production snapshot and clean-core rehearsal passed integrity and per-message comparison (604 threads, 846197 items, no mismatched threads; `~/penkra-rehearsal/p37-20261029/`). `scripts/update-production.sh` launched its detached agent, but `/opt/homebrew/bin/codex` 0.157.1 exited 1 before writing a report: configured model `gpt-6.1-terra` is not supported with the ChatGPT account. Report and log: `~/Penkra/.penkra/updates/20261029-012941-743702/`. No installation was attempted. After this failure I reopened the existing `/Applications/Penkra.app`; its backend exited with code 1 five times and startup stopped (desktop log at 07:30 UTC; server log reaches SQLite ownership, cause not yet established). Please specify the supported standalone updater model or another 5.A-compatible recovery. → answered: P37 \"Production is down; recovery and the updater fix\". Pin the updater model to `gpt-6.1-sol`; local builds carry no update feed; remove the ShipIt job; install the P37 candidate (no migration runs)
+- [x] Q49 (P37 local Production updater, 2026-10-29 01:29): The signed candidate at `../penkra-desktop-mac-stage-R1XL9b/app/dist/mac-arm64/Penkra.app` passed `codesign --verify --deep --strict`; the fresh Production snapshot and clean-core rehearsal passed integrity and per-message comparison (604 threads, 846197 items, no mismatched threads; `~/penkra-rehearsal/p37-20261029/`). `scripts/update-production.sh` launched its detached agent, but `/opt/homebrew/bin/codex` 0.157.1 exited 1 before writing a report: configured model `gpt-6.1-terra` is not supported with the ChatGPT account. Report and log: `~/Penkra/.penkra/updates/20261029-012941-743702/`. No installation was attempted. After this failure I reopened the existing `/Applications/Penkra.app`; its backend exited with code 1 five times and startup stopped (desktop log at 07:30 UTC; server log reaches SQLite ownership, cause not yet established). Please specify the supported standalone updater model or another 5.A-compatible recovery. → answered: P37 \"Production is down; recovery and the updater fix\". The updater uses Penkra's pinned Codex 0.163.0 with the operator's model; install the verified P37 candidate (no migration runs). Cause: the public build installed by hand over a 215 database
 
 - [x] Q48 (P37 local Production build, 2026-10-29 01:17): The prescribed `--local-sign --keep-stage` build stopped before producing a candidate: `Required Apps source must be checked out at 93b2ae9a1d0bc5285d357e317c3d5d4dea742cfe`. `required-apps.lock.json` pins that commit, while the consolidated `penkra-apps` checkout is on main at `6673d2d1`; the pinned commit exists in its object database. P36 requires one checkout and no worktrees or branches. Please specify how to supply the exact pinned source to the builder without undoing consolidation. No Production installation was attempted. Build log: `/tmp/penkra-p37-package.log`. → answered: P37 \"Pinned Apps source without a checkout\". The builder reads the pinned commit with `git archive`, no worktree
 
@@ -1446,34 +1446,28 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 4. **Keep** the existing `appId`/`slug`/`version`/`packageDigest` comparison. It proves the extracted bytes are exactly the locked release.
 5. **Check:** rerun `--local-sign --keep-stage` with `penkra-apps` on `main` at `6673d2d1`. The build gets past this step and the package digest matches `a541ff96…`.
 
-**Production is down; recovery and the updater fix (Q49, planner 2026-10-29, measured read-only).**
+**Production is down; recovery and the updater fix (Q49, planner 2026-10-29; corrected with the operator).**
 
 **What happened:**
-- Production quit cleanly at 07:06:53 UTC for the snapshot.
-- At 07:08:33 UTC (01:08 local), `/Applications/Penkra.app` was replaced (its bundle `change` time) with the **public** 0.14.6 build: CDHash `71b78051…`, signed 2026-10-23, Team `Q3DX82J2GK`.
-- The app that had been running since the 2026-10-26 local update (`updates/20261026-230544-692108`, CDHash `b17be14d…`) had migrated the database to **215**. The public build only knows migrations up to 213/214: its `apps/server/dist` has no 214/215 migration names, and `MigrationBackup` contains "Database schema migration … is newer than this Penkra build".
-- So every backend start exits with code 1 right after "ownership established".
-- Nothing replaced it on purpose:
-  - the in-app updater logged "not available … downgrade is disallowed" at 07:04 and 07:06;
-  - the P37 updater run died before touching anything.
-- The remaining cause is a Squirrel `com.penkra.app.ShipIt` job that is still registered (`launchctl list` shows it). It installs a previously staged public download when the app quits.
-  - Local builds share version 0.14.6 and the GitHub feed with the public release, so a staged public package can land over a local build.
-  - This is the most likely cause, not a proven one: its cache directory is already gone.
+- The operator installed the downloaded public 0.14.6 build (CDHash `71b78051…`) over the local build at 01:08, to try to get past the registry-key error (P37). It wasn't needed.
+- The local build from 2026-10-26 had migrated the database to **215**. The public build only knows migrations up to 213/214 and refuses a newer database ("Database schema migration … is newer than this Penkra build"), so the backend exits 1 at every start.
+- Correction: an earlier version of this section blamed a Squirrel `ShipIt` job, and its fixes are withdrawn: no ShipIt removal, no feed change for local builds.
 
-**Data is intact.** `state.sqlite` hasn't changed since 07:06 (the failing starts exit before any write), and the 07:06 snapshot rehearsal passed (604 threads, 846,197 items). `main` has no migration after 215, so the P37 candidate opens this database without migrating.
+**Data is intact.** `state.sqlite` hasn't changed since 07:06; the failing starts exit before writing. The rehearsal on the 07:06 snapshot passed (604 threads, 846,197 items). `main` has no migration after 215, so the P37 candidate opens this database without migrating.
 
-**Steps, in order (5.A, operator-requested):**
-1. **Updater model** (`scripts/update-production-agent.py:69`): pass `-m` explicitly. The model is `os.environ.get("PENKRA_UPDATE_CODEX_MODEL", "gpt-6.1-sol")`, the model the successful 2026-10-26 run used. The agent then no longer follows the operator's global `~/.codex/config.toml`, which says `gpt-6.1-terra`, a model Codex 0.157.1 rejects for ChatGPT accounts. Commit: `Step P37 (updater): pin the updater agent model`.
-2. **Local builds never self-update** (`scripts/build-desktop-artifact.ts:674-688`): when `localSign` is true and `mockUpdates` is unset, set `buildConfig.publish = null`, so there's no `app-update.yml` and no GitHub feed. Local Production is updated only through 5.A. Commit with step 1 or on its own: `Step P37 (build): local builds carry no update feed`.
-3. **Rebuild** the candidate with step 2: `--local-sign --keep-stage`. Check that `Contents/Resources/app-update.yml` is absent.
-4. **Before installing:**
-   - quit the running broken app (PID shown as `application.com.penkra.app…`);
-   - run `launchctl remove com.penkra.app.ShipIt` so no staged public package can replace the candidate on the next quit, and confirm it no longer appears in `launchctl list`. This removes a Squirrel install job, not Production state; it's part of this operator-requested recovery.
-5. **Run the fixed updater** with the new candidate. Steps 4–7 of the prompt are unchanged.
-   - The rollback app for this run is the current public build, which can't open a 215 database. So if the candidate fails, **don't** relaunch it.
-   - Stop, leave `/Applications/Penkra.app` as the updater moved it, and write the outcome into section Q. Don't restore any backup: the database needs none, since no migration runs.
-6. **Checks:** the P37 checks above, plus `launchctl list | grep com.penkra.app.ShipIt` is empty.
-7. **Later,** check whether ShipIt is the real cause: once a public release newer than the local build exists, confirm a local build with no feed never schedules ShipIt.
+**Updater failure.** The agent ran `/opt/homebrew/bin/codex` 0.157.1, which rejects the operator's model `gpt-6.1-terra` ("not supported when using Codex with a ChatGPT account"). The model is right; the binary is old. Penkra itself runs Codex 0.163.0 from `~/Penkra/.penkra/userdata/provider-runtimes/codex/versions/0.163.0/bin/codex`.
+
+**Steps:**
+1. `scripts/update-production-agent.py:35`. Order of preference:
+   1. `PENKRA_UPDATE_CODEX_BIN`;
+   2. else the highest version directory under `~/Penkra/.penkra/userdata/provider-runtimes/codex/versions/*/bin/codex` (compare as versions, not strings);
+   3. else `shutil.which("codex")`.
+
+   Don't pass `-m`: the operator's `~/.codex/config.toml` model stays in charge. Log the chosen binary and its `--version` at the top of `run.log`. Commit: `Step P37 (updater): run the agent with Penkra's pinned Codex`.
+2. Install the already-verified P37 candidate (`../penkra-desktop-mac-stage-R1XL9b/app/dist/mac-arm64/Penkra.app`) through the updater. Quit the broken app first.
+   - The rollback app for this run is the public build, which can't open a 215 database. So if the candidate fails, **don't** relaunch it.
+   - Stop and write the outcome into section Q. Don't restore any backup: no migration runs.
+3. **Checks:** the P37 checks above (`/status` `migration.status=ok`, Apps opens, an existing Thread shows its history).
 
 **Then get Dev and local Production running on `main` (operator, 2026-10-29: "get Penkra app updated / running").**
 1. **Order:**
