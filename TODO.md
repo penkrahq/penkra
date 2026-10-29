@@ -15,6 +15,8 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
+- [ ] Q46 (P36 Windows-only kept case, 2026-10-29 00:37): The retained `apps/server/src/windowsProcessEffect.test.ts` runs only on Windows and is skipped on this Mac; it checks that encoded arguments pass verbatim through the real Effect Node spawner and Windows command shell. Rule 0.6 says never commit a skipped kept test, and desktop CI currently runs only on Ubuntu, where this case also skips. Should this case run in a separate Windows release check, or should the commit rule explicitly allow this platform-specific skip on non-Windows hosts? The file remains intact pending the decision.
+
 - [x] Q45 (P36 desktop auth contract, 2026-10-29 00:28): `apps/desktop/src/accountAuthStorageContract.integration.ts` runs through `vitest.auth-contract.config.ts` and the real Better Auth Electron SDK. Its signed-out response-ownership case verifies a late `get-session` response cannot restore the revoked cookie or account after sign-out. The P36 kept suite has nearby sign-out race checks but does not run this SDK contract, and the `.integration.ts` filename is outside its default test pattern. Should that assertion remain as an explicit SDK release contract, or be folded into an existing kept unit test with equivalent coverage? The file and config remain intact pending the decision. The existing contract passed locally (5 cases, 1.05 s). → answered: keep the two `signedOut` parameterizations as an SDK contract run by the root `test` script (desktop kept table, "Sign-out")
 
 - [x] Q44 (P36 Codex manager retained cases, 2026-10-29 00:25): The Q40 Resume row says to keep only “propagates Codex resume failure without issuing a replacement request” in `apps/server/src/codexAppServerManager.test.ts`, while the earlier standing-rule row for the same file retains additional scoped-credential, process-teardown and turn-authority cases that meet P36's security and silent-stall classes. Does “only” restrict all cases in that file, or only the resume cases? The extra cases remain intact pending the decision. → answered: "only" restricts the resume cases. The file's standing-rule cases also stay (row reworded)
@@ -2015,28 +2017,34 @@ Any `NEEDED` assertion not already covered by the kept list is moved into the ke
 
 **Vendored third-party source** (`canvas/vendor/**`) is outside P36 and stays intact (Q37).
 
-**Standing rule for `NEEDED` cases in files not in the tables (planner, 2026-10-28, from Q13–Q22).** Don't ask the planner about these.
-- An existing case is `NEEDED` when it proves a refusal or an invariant in one of these classes:
-  - cross-account, cross-client, cross-App or cross-device access;
-  - forged, replayed, expired or revoked credentials;
-  - CSRF or origin checks;
-  - path or symlink escape;
-  - script or markup injection;
-  - secrets or personal data leaking into output, audit, logs or third parties;
-  - silent loss or corruption of user data, including exported files;
-  - a silent stall.
-  - acting on the user's behalf without their decision, e.g. accepting third-party license terms (Q39).
-- **What to do with it:**
-  - keep it in the file where it already is;
-  - delete that file's other cases and any helpers only they used;
-  - add the row to the kept table for that repo, in the same commit;
-  - list it in the commit message.
-- **Still ask, in section Q,** only when:
-  - the case can't run in the kept suite without infrastructure the suite lacks (a real database, network, a simulator boot or the e2e harness);
-  - keeping it would need a new file;
-  - it doesn't clearly fit a class above.
+**Kept-suite enforcement (planner, 2026-10-29). This replaces the standing rule from Q13–Q22, which is revoked.**
+Under that rule the desktop kept table grew from ~12 files to 439, as rows grouped under class labels ("Security and data", "Security, data, provider contracts and silent stalls", …). Separately, the root `test` script lists 188 files. That is not the P36 suite. The planner set a rule loose enough to allow it; this replaces it.
+- **Only the planner adds kept rows.** Approved means one of these:
+  - a row in the original step 2 table;
+  - a row whose text cites a planner answer `(Qn)`;
+  - a row the planner later moves from Candidates into the table.
+  Every other row in any kept table, including all rows whose Area cell is a list of classes and all rows marked `(standing rule)` in every repo, is **not approved**.
+- **Candidates instead of questions.** When a case looks `NEEDED`, add one line under `### P36 candidates` (directly below this paragraph) and continue:
+  - format: `- [ ] C<n> <repo>:<file> — "<case name>" — <the concrete failure it prevents that a user would not notice>`;
+  - a class name alone ("security", "silent stall", "provider contract") is not a failure; name what breaks, for whom, and why nobody sees it;
+  - one line per case, not per file.
+  The planner rules on the whole list at each 10-minute check:
+  - `[x] kept → <kept file>` if approved;
+  - `[x] delete` otherwise.
+  Candidates aren't questions; don't put them in section Q.
+- **Where approved cases go:** into an existing approved file for their area, moving the case if needed. A new kept file only when the planner names it.
+- **Budget:** desktop ≤ 30 kept files and `bun run test` < 60 s; each other repo ≤ 10 kept files. Going over needs the operator's approval, and the planner asks.
+- **Fix now, in this order:**
+  1. For every not-approved row, write its strongest cases as candidates (at most 3 per file; most files have none), then delete the file (or its other cases if it also has approved cases).
+  2. The root `test` script lists only approved files.
+  3. Report the counts in the commit.
+- **Provider behaviour** is tested only in `integration/provider-contracts/*` against real binaries. Unit tests of adapters are not provider contracts.
 - **Already-run migrations:** a case that only proves a historical migration (one already applied on every install or database) is deleted. This is the desktop per-migration rule.
 - **Duplicates:** a UI-model check that duplicates a host-side guard is deleted; the host guard is authoritative.
+
+### P36 candidates
+
+(none yet)
 
 **Step 4: the one added test.** In `Migrations.test.ts`, add a run on a real older database:
 - A checked-in fixture `apps/server/src/persistence/fixtures/pre-migration.sqlite`, made from a **rehearsal copy** (rule 0.3, §3.0) of an older Penkra database.
