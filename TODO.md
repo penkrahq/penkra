@@ -27,6 +27,12 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q6 (P36 migration fixture, 2026-10-28 15:40): Step 4 requires an older real database from a rehearsal copy under §3.0, which requires Production to be quit for `VACUUM INTO`. An existing verified v214-to-v215 migration backup is recorded in `docs/qa/wal-snapshot-investigation-20261028.md`, but it was created by the updater, not by the §3.0 rehearsal-copy procedure. Can a sanitized copy of that older backup be used for the fixture, or must the operator quit Production for a new rehearsal copy? No Production database is being opened for this question. → answered: P36 step 4, \"Fixture source\" (use the 2026-10-26 v214 snapshot, read-only copy, sanitized)
 
+- [x] Q7 (P36 migration fixture privacy, 2026-10-28 15:45): The sanitized v214 fixture is 380,928 bytes, has integrity_check ok, 3 threads / 11 items / 2 folders including finished turns, tool items and a steer. `strings` has zero exact matches against 566 distinct original thread titles and zero matches for the listed name, email-domain and user-path markers. A substring scan nevertheless finds six short original titles (length 4–7); four are substrings of required SQLite schema text. The literal plan says no real title may be found. May schema/structural-text substring coincidences be exempted if no exact title or original content remains, or should a different fixture be used? The untracked fixture remains local and is not committed. → answered: P36 step 4, "Privacy check, clarified": the current fixture passes; commit it
+
+- [x] Q8 (P36 backend security and runtime tests, 2026-10-28 15:49): `penkra-backend/apps/server/tests/webhooks.test.ts` checks rejection of invalid Stripe and Paystack signatures, and `apps/server/tests/durable-turns.test.ts` checks release of strict FIFO after a terminal invalid turn and retry eligibility before terminal failure. Those guard forged payment events and a silent queue stall; neither file has a kept area in the backend table. Where should these assertions live? Both remain intact. → answered: P36 "Kept tests per repo", backend rows: two signature cases of `webhooks.test.ts`, the whole of `durable-turns.test.ts`
+
+- [x] Q9 (P36 backend CI, 2026-10-28 15:49): The backend root and server/relay package scripts contain no `lint` command or lint configuration, but P36 requires lint in every CI job. Should the backend use the same oxlint version/configuration chosen for the website? No backend lint changes have been made. → answered: P36 "Wiring per repo", backend lint: oxlint 1.56.0, and CI drops the e2e steps
+
 ## 0. Rules
 
 1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. That checkout is `penkra/` (since 2026-10-28; `penkra-worktrees/release-0143` is removed, see P36 step 1.5). Never run a bare `git stash`.
@@ -1668,6 +1674,18 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
    - `strings` on it finds none of: the operator's name, email, `/Users/`, `@penkra.com` or any real thread title from the snapshot.
 4. Trash `.penkra/scratch/migration-fixture/`.
 
+**Privacy check, clarified (Q7):** the `strings` rule means no original content, not every substring coincidence. The fixture passes when all of these hold:
+- no exact original thread title appears;
+- no original title of 8 or more characters appears as a substring;
+- every text value outside `sqlite_master` and `effect_sql_migrations` is a placeholder, an enum or JSON-structural value, an id or a timestamp;
+- the FTS index holds only trigrams of placeholder text.
+
+Shorter titles (4–7 characters) that occur inside schema SQL or binary pages are coincidences and are allowed. The planner verified the current 380,928-byte fixture against these on 2026-10-28:
+- the only remaining texts are `placeholder space/folder/thread/model/message`, `folder`, `project`, `codex`, `full-access`, `idle`, `user`, `{"panes":[]}`, `[]` and `version`;
+- `fts5vocab` lists only trigrams of "placeholder message".
+
+Commit it as is.
+
 **Step 5: wiring.**
 - `bun run test` = the kept files only (server vitest include list = the table above, minus contracts). It runs in under a minute.
 - `providers:bump` runs the contract suite. The smoke test runs only in the release flow.
@@ -1713,6 +1731,8 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 | | relay server wire tests on `mobile-client-auth` (once merged) | the relay end of the phone wire format |
 | | `apps/server/src/routes/remote-devices.test.ts`, whole file (Q5) | sealed-notification requests are authenticated; registration uses the session's account, never a caller-sent one; a device bearer never replaces the account session; caller-written presence and malformed identities are refused; a Mac reads only its own pairings; every mutation acts on the bearer's device |
 | | `apps/server/src/lib/account-auth-electron.test.ts`, only "rejects an unregistered client" and "retains state and PKCE verification for mobile" (Q5) | an authorization code is never issued to an unknown client, and mobile sign-in cannot skip state or PKCE. The other five cases (upstream pin, mobile cookie selection, shipped packets, legacy default, email verification) are visible when broken: delete |
+| | `apps/server/tests/webhooks.test.ts`, only "maps invalid Stripe signatures to a typed client error" and "rejects invalid Paystack webhook signatures" (Q8) | a forged payment event is never accepted. The other four cases (not-configured errors, signed-payload parsing, malformed signed payload) are visible or need a valid provider signature: delete |
+| | `apps/server/tests/durable-turns.test.ts`, whole file (Q8) | a terminal invalid turn releases the thread's strict FIFO (otherwise every later message silently stalls), and a non-terminal one stays retryable |
 | `penkra-website` | `lib/download-assets.test.ts`, only "rejects untrusted download origins" | the download button can never point at a non-`https://github.com/penkrahq/penkra/releases/` file; losing that check silently ships an attacker's executable |
 | | `lib/electron-auth-query.test.ts`, only "rejects malformed padding and unrelated clients" and "accepts and preserves the separate mobile client while rejecting desktop overrides" | a sign-in request for an unknown `client_id`, flavor or instance is refused, so an authorization code is never issued for another app |
 | | `lib/auth-client.test.ts`, only "returns the mobile client to its own scheme without changing desktop callbacks" | the code is never returned to an unknown app's scheme (`unknown-app` and dev-instance mobile → `undefined`) |
@@ -1731,6 +1751,13 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
     - New `.oxlintrc.json`, a copy of `penkra/.oxlintrc.json` (same plugins, categories and three rules) with `ignorePatterns` = `[".next", "storybook-static", "node_modules", "*.tsbuildinfo", "next-env.d.ts"]`.
     - `ci.yml` gets a `Lint` step (`pnpm lint`) between `Typecheck` and `Test`. `Build` stays.
     - One commit: `Chore: lint the website with oxlint`. Errors found by `--quiet` are fixed in that commit; if there are more than 20, list them in section Q instead of fixing.
+  - **`penkra-backend` lint (Q9):** the same tool and config as the website. Exact `oxlint@1.56.0` as a root devDependency.
+    - Root `package.json`: `"lint": "oxlint --quiet --report-unused-disable-directives"`.
+    - Root `.oxlintrc.json`: a copy of `penkra/.oxlintrc.json` with `ignorePatterns` = `["**/dist", "node_modules", "*.tsbuildinfo", "services/sandbox/penkra-sandbox", "tmp"]`.
+    - `ci.yml` keeps one job with these steps: install, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`.
+    - Drop the `local:infra:up`, `qa:disposable-e2e` and `local:infra:reset` steps and the storage-diagnostics step. The e2e suite is not on the kept list: classify its assertions under step 3 like any test (a `NEEDED` one goes back to section Q), then delete it.
+    - The other workflows (deploy, migrate, smoke, storage-governance, configure-model-provider) are unchanged.
+    - Commit: `Chore: lint the backend with oxlint`. Lint errors follow the same 20-error rule as the website.
 - Its `AGENTS.md`/README test instructions point to the P36 bar.
 - Xcode UI tests (`AccountSignInUITests`) and the `phone-proxy.test.mjs` harness in `penkra-app` are deleted.
 
