@@ -1440,7 +1440,7 @@ Both come from the same root: SwiftUI's `LazyVStack` *estimates* off-screen heig
 - a short chat sits at the bottom;
 - VoiceOver reads in chronological order.
 
-One commit: `Phone: inverted timeline (P41)`. The intermittent blank timeline (`75a3c2094`) is a separate issue and stays open.
+**Built by the planner (2026-10-29, `penkra-app` the commit `Phone: inverted timeline (P41)`).** Two additions: the boundary row keeps its height after the last page, and the flipped edge effects are disabled and the timeline is clipped to its frame. Checked on the iOS 26.3 simulator: it opens at the newest row; an older page lands with no movement; a short chat sits at the bottom. Still for the implementer: the "↓ N new" pill with a live Mac, VoiceOver order, and three cold launches on the 100-line paired thread. The intermittent blank timeline (`75a3c2094`) is a separate issue and stays open.
 
 **Implementation review (2026-10-29):** The in-progress frozen-last-ID approach falls back to showing all rows when that ID disappears. `Store.renderItems` replaces a running `live-<turnID>` final with `final-<turnID>` when the turn settles. Check that a reader in history still keeps later rows buffered across this identity transition; the direct prefix calculation fails for that input, but a live UI reproduction is not yet established. Evidence: `docs/qa/p41-implementation-review-20261029.md`.
 
