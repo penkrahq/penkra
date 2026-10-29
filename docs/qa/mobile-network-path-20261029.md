@@ -1,0 +1,5 @@
+# Mac RemoteLink network path events
+
+The Mac desktop now starts a bundled `NWPathMonitor` helper and forwards each satisfied path update through the existing private lifecycle channel as `network-path`. Shutdown aborts and joins the helper; an unexpected exit or invalid output is logged. The event reports an OS network path, not proof that the relay is reachable. Apple's [NWPathMonitor documentation](https://developer.apple.com/documentation/Network/NWPathMonitor) describes its path-update callback.
+
+On macOS arm64, the helper compiled and emitted its initial `path-satisfied` event. An in-process check passed that real event through the desktop coordinator and observed `network-path` with the active account and access snapshot; abort then joined the helper. Desktop build, release smoke, desktop typecheck, lint, and the kept suite passed. This does not exercise a physical path transition, reconnect a real relay, or prove packaged helper signing. End-to-end Mac–Simulator pairing remains pending Q51's isolated topology; no mobile access or Production installation was changed.
