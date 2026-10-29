@@ -50,6 +50,8 @@ On the paired simulator, a new GPT-6 Luna Low thread ran a 20-second shell comma
 
 Opening a different test thread containing a 100-item response left the simulator app unresponsive at roughly one CPU core; a debugger pause showed its main thread in SwiftUI layout. A restart and a shorter thread remained responsive. This is an observation, not a diagnosis of the layout cause.
 
+The hang reproduced after a fresh launch. A two-second process sample showed the main thread spending most of its time in SwiftUI `LazySubviewPlacements` and `ForEachList` layout. An experimental single-view wrapper per item reduced CPU, but the long timeline was blank, so it was reverted; it is not a verified fix. The shorter conversation continued to render. Further work must preserve both visibility and scrolling of the long transcript.
+
 With composer steering on and thread steering off, a Luna Low agent used `penkra threads send` without `--now` against a running Luna target and received queue position 1; the target delivered it after the active turn. With the thread switch on, the same agent-origin path returned plan `steer` and the server issued `turn/steer` against the running target. Both Dev switches were restored to off afterward.
 
 The OpenCode picker currently says “Models unavailable”. Its local provider log explains the catalog failure: `EBADARCH` spawning `/usr/local/bin/git`, which is an Intel-only Git 2.46.1 on this ARM Mac; `/usr/bin/git` is universal. Thus no OpenCode live-send result is claimed. The server-side P38 admission check previously covered the unsupported-provider queue case with the actual send function, but that is not a replacement for the planned live OpenCode check.
