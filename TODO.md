@@ -1417,6 +1417,36 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+### P41. Phone timeline scroll position: decided design, experiments stop (planner, 2026-10-29)
+
+**Why now:** `docs/qa/mobile-network-path-20261029.md` records about 30 trial builds over four hours, all with the bottom-anchored `ScrollView` (`penkra-app/PenkraMobile/App.swift:506-524`). Two problems remain:
+- the first open lands short of the newest row (a 30-row fixture stops near row 26–27, and not repeatably);
+- loading an older page moves the visible text (y≈418 → 655) in the baseline and in every variant.
+
+Both come from the same root: SwiftUI's `LazyVStack` *estimates* off-screen heights, so any position measured from the bottom of a lazily laid-out list is a guess until every row above has been measured. More anchor tweaks won't fix that. **Stop the experiments**; build this design.
+
+**Design: an inverted timeline.** Newest is at offset 0, so nothing ever has to be measured to find it.
+1. **Reverse the timeline.** The `ScrollView` content lists items newest-first. Flip the scroll view with `.scaleEffect(x: 1, y: -1)` and flip each row back the same way, so the screen reads oldest at the top and newest at the bottom. Delete all three `.defaultScrollAnchor(.bottom, …)`, the `ScrollViewReader`, the `"end"` marker, the `.task` `scrollTo` and the `.onChange(last.id)` `scrollTo`.
+2. **Opening:** the offset is 0, which is the newest row, exactly, every time, with no measurement.
+3. **Older pages** append at the end of the reversed content, which is visually above. Appending past the current offset never moves what is on screen. Trigger the next older page when the last (oldest) item appears (`.onAppear` on it), as today's boundary does.
+4. **New rows while reading history:** insertion at index 0 would push the view.
+   - Track "at newest" with `.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= 1 }`. While at newest, insert normally: you stay at the newest row.
+   - While scrolled away, keep new rows in a pending buffer, not in the rendered list, and show a pill at the bottom edge above the composer: "↓ N new". It uses the existing small capsule style (`T.surface` background, `T.fg` text, 13pt medium).
+   - Tapping it, or scrolling back to offset 0, merges the buffer and scrolls to offset 0 with the default animation.
+   - Streaming text that grows the newest row while you're at newest stays pinned automatically at offset 0.
+5. **Short conversations** sit at the bottom: wrap the reversed content in a frame with `minHeight` equal to the scroll container's height and `alignment: .top`. In flipped space that is the visual bottom. This matches the desktop.
+6. **Accessibility:** a flipped container reverses VoiceOver order. Give the rows `.accessibilitySortPriority` equal to their chronological index, so VoiceOver reads oldest to newest. Context menus and text selection work on the flipped-back rows unchanged.
+7. **Keyboard:** keep `.scrollDismissesKeyboard(.interactively)`. When the composer grows, the content stays put at offset 0.
+
+**Check on the iOS 26.3.1 simulator and the 30-row and 100-line fixtures, three cold launches each:**
+- the first open shows the newest row fully above the composer;
+- with a 15 s delayed older page, the visible bubble's y doesn't change after insertion;
+- while scrolled up, a new message shows "↓ 1 new" and the view doesn't move; tapping the pill lands on it;
+- a short chat sits at the bottom;
+- VoiceOver reads in chronological order.
+
+One commit: `Phone: inverted timeline (P41)`. The intermittent blank timeline (`75a3c2094`) is a separate issue and stays open.
+
 ### P40. "Cannot route thread … because no persisted provider binding exists" is back (operator, 2026-10-29)
 
 **Not fixed before.** The earlier item (the provider-error table, row "PS `1990`") only replaced a string match on this message with a typed `Option`. It classified the error; it never removed its cause.
