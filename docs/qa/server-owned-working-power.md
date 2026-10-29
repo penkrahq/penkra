@@ -49,3 +49,5 @@ participates in power policy.
 ## Dev assertion check, 2026-10-29
 
 During a GPT-6 Luna Low Dev turn running a 30-second shell command, `pmset -g assertions` listed a `NoDisplaySleepAssertion` named `Electron` owned by the Dev Electron PID 28432. After the server logged the turn returning from running to ready, that PID no longer appeared in the assertion list. Production and other processes had their own assertions, so this observation is specifically about the Dev process. It checks assertion acquisition and release, not a display-timeout or day-long sleep test.
+
+A subsequent Luna Low turn ran a quiet `sleep 360`. The same Dev PID's `NoDisplaySleepAssertion` was still present at age 5m 59s while the server still reported the turn running, and was absent after the server recorded running → ready at 12:02:10 MDT. This checks that the assertion survives the five-minute quiet interval and is released at completion. It does not demonstrate that the physical display stayed awake past its configured timeout.
