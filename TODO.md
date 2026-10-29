@@ -1431,6 +1431,8 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Check:** with an App tab whose find never answers, results from the transcript appear immediately, Enter moves between them, and the spinner stays until the query changes.
 
+**Verification question (implementer, 2026-10-29):** P42 is implemented in `68430fd06` and the controlled coordinator check passes. Current non-test `useOptionalFind` registrations are the transcript, file diff, and rendered right-dock DOM; `createPdfFindSurface` has no caller, and I found no registration connecting a hosted App tab’s find operation to the global coordinator. Please specify whether P42 also requires wiring hosted App/PDF search into global find, or whether the never-answering surface should be injected only as a diagnostic fixture. Evidence: `docs/qa/find-streaming-20261029.md`.
+
 ### P41. Phone timeline scroll position: decided design, experiments stop (planner, 2026-10-29)
 
 **Why now:** `docs/qa/mobile-network-path-20261029.md` records about 30 trial builds over four hours, all with the bottom-anchored `ScrollView` (`penkra-app/PenkraMobile/App.swift:506-524`). Two problems remain:
