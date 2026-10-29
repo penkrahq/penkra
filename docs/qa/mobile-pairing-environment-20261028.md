@@ -41,3 +41,11 @@ The simulator pairing was removed from Dev and made again. One retry was interru
 The retained desktop tunnel-path and pairing-protocol suites passed 17 cases, including forbidden paths and malformed pairing results.
 
 On a subsequent Simulator run, the Dev thread `Image icon.png` displayed both existing image attachments as their actual logo thumbnails; opening a thumbnail displayed the image viewer. This verifies image download and display through the paired Mac tunnel on the Simulator.
+
+## P38 live checks, 2026-10-29
+
+In Dev General, both conversation switches initially displayed off. Enabling “Steer my messages” persisted in Dev settings and changed its shortcut description to queue instead. A GPT-6 Luna Low desktop turn accepted a plain follow-up as “Steering conversation”; the server recorded `nativeSteer: true` and `turn/steer`. During a separate 15-second shell turn, Command-Return sent a follow-up that began only after the first turn finished; the server recorded a new `turn/start`, not a steer.
+
+On the paired simulator, a new GPT-6 Luna Low thread ran a 20-second shell command. A phone follow-up sent while it was running appeared as “Steered”; the server recorded `nativeSteer: true` and `turn/steer`. The phone’s action was labelled “Queue message” even though it could steer; phone commit `c9aa31c` changes that accessibility label to “Send”. Its build-for-testing succeeded and the kept 37 tests passed in 7.5 seconds wall time (0.441 seconds test duration).
+
+Opening a different test thread containing a 100-item response left the simulator app unresponsive at roughly one CPU core; a debugger pause showed its main thread in SwiftUI layout. A restart and a shorter thread remained responsive. This is an observation, not a diagnosis of the layout cause. OpenCode and thread-to-thread live P38 checks remain.
