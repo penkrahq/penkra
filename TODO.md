@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q52 (P38 composer mode, 2026-10-29): P38 says the composer always sends an explicit `"steer"` for plain Enter when the setting is on, but also says explicit steer keeps interrupt-and-deliver for OpenCode or a different account, while auto-steer must queue in those cases and when the queue is nonempty. `planSend` currently interprets explicit `"steer"` as interrupt-and-deliver when native steer is unavailable. How should the request distinguish automatic steer from the shortcut's forced steer while preserving the explicit queue override? The settings schema and page can proceed independently.
+- [x] Q52 (P38 composer mode, 2026-10-29): P38 says the composer always sends an explicit `"steer"` for plain Enter when the setting is on, but also says explicit steer keeps interrupt-and-deliver for OpenCode or a different account, while auto-steer must queue in those cases and when the queue is nonempty. `planSend` currently interprets explicit `"steer"` as interrupt-and-deliver when native steer is unavailable. How should the request distinguish automatic steer from the shortcut's forced steer while preserving the explicit queue override? The settings schema and page can proceed independently. → answered: P38 item 3. Three modes: `auto` (plain send; the setting decides, never interrupts), `queue`, and `steer` (forced, today's `now`); ⌘↩ sends the opposite of the setting
 
 - [x] Q51 (R4/R5 local pairing topology, 2026-10-29 03:52): After consolidation, the numbered Dev launcher uses backend main `b8d8b90`; `GET http://127.0.0.1:3012/v1/pairings` returns 401 rather than 404, so the device route now exists. The desktop server still defaults to `wss://relay.penkra.com/v1` unless `PENKRA_REMOTE_RELAY_URL` is set, while the plan requires the Mac and Simulator to use the same explicitly local account and relay and prohibits ad hoc numbered-launcher recreation. Please specify the supported launcher configuration and phone endpoint for the local relay, including how to verify both peers share the local account, before enabling pairing. → answered: 7.x \"R4/R5 local pairing topology, decided\". The backend dev workspace supervises the relay on 3013 with the 3012 database; the launcher pins `PENKRA_REMOTE_RELAY_URL`; the Simulator scheme pins three loopback URLs; verify both device rows share one `user_id`
 
@@ -1432,11 +1432,13 @@ replaced, and installed-app validation remains open. Update only under rule 3.
    - its queue is empty, so queued messages keep their order;
    - the provider supports native steer. OpenCode, or a different account selected, stays queued: auto-steer never interrupts. An explicit `now`/⌘↩ keeps today's interrupt-and-deliver.
    - the setting for the message's origin is on: `user` → `steerComposerMessages`, `agent{…}` → `steerThreadMessages`.
-3. **Explicit choices still win.** The composer sends `dispatchMode` explicitly:
-   - setting off: ↩ = `"queue"`, ⌘↩ = `"steer"` (today's behaviour);
-   - setting on: ↩ = `"steer"`, ⌘↩ = `"queue"`.
-
-   The server applies the auto rule only when the client sent no explicit mode. Add `dispatchMode` as optional on the input and let the composer always send it. Agents that pass `now` are unchanged; without `now` the setting decides.
+3. **Explicit choices still win: three send modes (replaces the earlier wording; Q52).** `dispatchMode: "auto" | "queue" | "steer"`:
+   - `"auto"`: the default for a plain send. The server applies the setting for the message's origin (item 2): native steer if allowed, otherwise queue. It never interrupts.
+   - `"queue"`: always queue (today's plain send).
+   - `"steer"`: forced. Today's `now` semantics stay, including interrupt-and-deliver where native steer isn't available.
+   - **Composer:** ↩ always sends `"auto"`. ⌘↩ sends the opposite of the setting: setting off → `"steer"` (forced, today's ⌘↩); setting on → `"queue"`. The composer reads the setting from the same settings query, with no extra request.
+   - **Agents:** `penkra_send_message` without `now` → `"auto"` (the thread setting decides); with `now` → `"steer"`.
+   - `planSend` takes the resolved mode: `"auto"` resolves to `"steer"` only when item 2's conditions hold, else `"queue"`. `"steer"` and `"queue"` are unchanged. A missing `dispatchMode` from an older client means `"auto"`.
 4. **General page** (`SettingsGeneralPage.tsx`): render `ConversationsSectionShared` first, above "Open with". Read and write through `serverQueryKeys.settings()` and `server.updateSettings({ conversations: … })` with the same optimistic pattern as `SkillsSettingsPanel.tsx:63-91`. `disabled` stays true while the settings query hasn't loaded.
 5. **Phone:** sends from the phone are `user` origin and follow `steerComposerMessages`. No phone UI.
 6. **Tool description:** update `AgentGateway.ts:326` so agents know a busy target may steer by the owner's setting, and that `now` still forces it.
