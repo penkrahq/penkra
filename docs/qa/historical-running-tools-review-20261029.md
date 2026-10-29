@@ -1,0 +1,7 @@
+# Historical running tool rows
+
+A retained `thread_items` tool row with status `running` is mapped by `threadItemMappers.ts` to `tool.updated` and `toolStatus: running`; `interrupted` maps to `tool.completed` and `toolStatus: cancelled`. Thus a historical row can still be represented as running when its work details are expanded. `MessagesTimeline.logic.ts` also avoids collapsing a tool group when its summary contains a running entry. In the normal settled-turn outline, those details are behind the worked-for row, so this is not a claim that every old row is visible on opening a conversation.
+
+Migration 207 settles tool rows with the older `streaming` status, but does not settle `running`. Startup recovery handles threads still marked running when the server restarts; it does not establish the outcome of every older tool row in an already-settled thread. The plan's count and date are historical observations and were not remeasured here.
+
+A migration should not blindly rewrite every `running` tool: a currently active turn can legitimately contain one, and an old row's original completion is not proven by its age. A bounded repair of demonstrably orphaned rows belonging to a settled or absent historical turn could mark them `interrupted`, which communicates an unknown/cut-off outcome rather than inventing success. Before implementing it, measure the current cohort, validate the join and treatment of missing markers, preserve active turns, and check the before/after display and migration idempotence. This is a report only; no data was changed.
