@@ -1769,10 +1769,7 @@ Commit it as is.
     - `ci.yml` gets a `Lint` step (`pnpm lint`) between `Typecheck` and `Test`. `Build` stays.
     - One commit: `Chore: lint the website with oxlint`. Errors found by `--quiet` are fixed in that commit; if there are more than 20, list them in section Q instead of fixing.
   - **`penkra-backend` role-privilege check (Q10).** Append this block to the `DO $verify$` body in `migrate.yml` "Verify migrated schema", before its final `END`. It uses the same roles as the step "Reconcile client-schema guard" and the same expectations as the e2e assertion. Make it in the same commit that deletes the e2e suite.
-    ```sql
-    DECLARE r record;
-    ```
-    goes in the `DECLARE` section, and in the body:
+    Add `r record;` under the existing `DECLARE required_table text;`, and in the body:
     ```sql
     SELECT client_role, developer_role INTO r FROM core.client_schema_guard_config WHERE singleton;
     IF NOT has_table_privilege(r.developer_role, 'client.approval', 'SELECT,INSERT,UPDATE')
