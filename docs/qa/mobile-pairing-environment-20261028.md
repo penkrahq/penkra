@@ -15,3 +15,9 @@ The canonical numbered launcher currently overwrites `PENKRA_API_URL` with `http
 The numbered Dev launcher has been reinstalled and instance 1 restarted. The supervised local relay listens only on `127.0.0.1:3013`, its `/v1` WebSocket upgrade probe returns 426 for an intentionally unsupported protocol version, and the workspace health log reports relay available. The relay process uses the same local Postgres URL as the account API; both the Dev Electron process and its server child have the local relay URL. The shared iOS Debug Run scheme contains the specified local account, website, and relay URLs, and its generic Simulator build succeeded. The native macOS path monitor is running as a child of the Dev instance.
 
 This is topology evidence only. The Mac and Simulator have not yet been verified as two authenticated relay connections with matching `user_id`, and the Simulator Mac list has not been checked. The Mac was locked during this attempt, so no sign-in or pairing was performed.
+
+## Local sign-in attempt, 2026-10-29
+
+Dev instance 1 displayed the seeded Local Developer account (`developer@penkra.local`). Xcode built and ran the shared Debug scheme on the dedicated Penkra iPhone simulator, but that simulator retained design-preview mode and displayed sample data; its apparent online Mac is not pairing evidence. The scheme was then run on the existing Penkra Mobile Auth simulator, which displayed the real signed-out screen. Its authentication prompt named `localhost`, and continuing opened the local website sign-in form.
+
+The simulator's embedded sign-in page did not expose its fields in the computer-use accessibility tree, and coordinate clicks returned `noWindowsAvailable` even after moving the window to a display. No phone credentials were entered, no pairing was attempted, and the two relay connections, matching user IDs, and online Mac list remain unverified. The Xcode run and local sign-in page were left open for continuation.
