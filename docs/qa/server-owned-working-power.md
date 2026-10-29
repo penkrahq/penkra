@@ -45,3 +45,7 @@ its renderer-derivation tests, the old per-owner thread/snapshot merging and its
 tests, and the old active-work IPC. The unrelated background-thread view helper
 retains its existing behavior locally in `desktopThreadState.ts`; it no longer
 participates in power policy.
+
+## Dev assertion check, 2026-10-29
+
+During a GPT-6 Luna Low Dev turn running a 30-second shell command, `pmset -g assertions` listed a `NoDisplaySleepAssertion` named `Electron` owned by the Dev Electron PID 28432. After the server logged the turn returning from running to ready, that PID no longer appeared in the assertion list. Production and other processes had their own assertions, so this observation is specifically about the Dev process. It checks assertion acquisition and release, not a display-timeout or day-long sleep test.
