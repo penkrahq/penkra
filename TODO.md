@@ -1713,98 +1713,7 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 | | `persistence/MigrationBackup.test.ts`, `src/restoreMigrationBackup.test.ts` | the pre-migration backup is written and restores |
 | Runtime | `apps/server/src/provider/ThreadRuntime.test.ts` | start/stop state machine, including P30 |
 | Security, provider contracts and silent stalls | `apps/server/src/windowsProcessEffect.test.ts` | protects process arguments and credential boundaries and keeps provider locks and cancellation from silently stalling |
-| Security, data and provider contracts | `apps/server/src/auth/Layers/ServerAuthPolicy.test.ts` | protects remote access, credentials and isolated workspace data and validates provider and protocol identity |
-| Data | durable media presentation cases | preserves presented files after their source disappears |
-| Data and stalls | `apps/server/src/threadRetention.test.ts` | protects supervised process shutdown and thread retention; rejects unterminated workflow metadata without hanging |
-| Security, consent and stalls | `apps/server/src/outboundHttp.test.ts`, `apps/server/src/remoteLink/pairingConnection.test.ts`, `apps/server/src/remoteLink/httpBridge.test.ts`, `apps/server/src/remoteLink/phoneRegistry.test.ts` | confines outbound access, requires pairing consent, preserves revocation and prevents blocked encrypted transfers |
-| Security, data and stalls | `apps/server/src/provider/supervisedProcessTeardown.test.ts`, `apps/server/src/provider/providerAttachmentPaths.test.ts` | requires proof of process exit and confines provider attachments to their claimed owners |
-| Security and consent | `apps/server/src/provider/defaultConnection.matrix.test.ts` | enforces desktop endpoint credentials and prevents unauthorized or ambiguous account selection |
-| Security and consent | `apps/server/src/remoteLink/relaySessionStart.test.ts` | enforces pairing denial and authenticated relay session ownership across reconnects |
-| Security, data and stalls | `apps/server/src/remoteLink/loopbackHttp.test.ts` | confines local HTTP credentials and prevents truncated or blocked transfers |
-| Security and provider contracts | `apps/server/src/textGeneration/Layers/CodexTextGeneration.test.ts` | verifies title generation uses the selected Codex credential and controlled execution policy |
-| Security and provider contracts | `apps/server/src/textGeneration/Layers/OpenCodeTextGeneration.test.ts`, `apps/server/src/provider/managedProviderRuntime.test.ts` | isolates provider credentials, protects immutable App releases, and validates pinned runtime activation |
-| Security and data | `apps/server/src/agentGateway/creationCoordinator.retry.test.ts` | preserves idempotent child creation and prevents retries crossing account, permission or Space boundaries |
-| Security and data | `apps/server/src/workspace/Layers/WorkspaceFileSystem.test.ts` | confines reads and writes to authorized paths and preserves atomic replacement and file modes |
-| Security and provider contracts | `apps/server/src/orchestration/providerRuntimeActivityProjection.test.ts` | preserves provider event identities and question payloads while excluding private reasoning and bounding tool data |
-| Security and provider contracts | `apps/server/src/provider/Layers/ProviderTurnSelectionResolver.test.ts` | confines account selection, provider models and native continuation to the admitted Connection |
-| Security and provider contracts | `apps/server/src/agentGateway/targetResolver.test.ts` | selects the authorized account catalog and rejects unavailable models and options |
-| Security and data | `apps/server/src/provider/Layers/ProviderLaunchResolver.test.ts` | protects selected credentials, native conversation ownership and managed provider execution |
-| Security, stalls and provider contracts | `apps/server/src/codexAppServerTransport.test.ts` | bounds and validates provider frames without losing response identity or leaking diagnostic contents |
-| Security | `apps/server/src/wsRpc.connectionLifecycle.test.ts` | enforces websocket compatibility and one-use tickets and closes all revoked session connections |
-| Data and stalls | `apps/server/src/cleanCore/sendMessage.test.ts` | preserves admitted messages, drafts and attachments across retries, failures and restart settlement |
-| Security and data | `apps/server/src/persistence/Layers/ManagedAttachments.test.ts` | enforces attachment ownership, transactional claims, quotas and safe durable cleanup |
-| Security, data and stalls | `apps/server/src/codexAccountPool.test.ts` | verifies per-account process isolation, gateway attribution and shutdown before native-state deletion |
-| Security, stalls and provider contracts | `apps/server/src/provider/opencodeRuntime.test.ts` | isolates provider credentials, bounded startup and account-owned process lifetimes |
-| Security and data | `apps/server/src/main.test.ts` | protects private startup state and server credentials, rejects unsafe exposure, and drains before database shutdown |
-| Security and data integrity | `apps/server/src/provider/Layers/ProviderConnectionLoginCoordinator.test.ts` | verifies credential isolation, login recovery, identity uniqueness and safe logout |
-| Security, data and stall prevention | `apps/server/src/cleanCore/ThreadSender.test.ts`, `apps/server/src/cleanCore/providerStreamConsumer.test.ts` | protects queued messages, attachment ownership, stream settlement and recovery after provider exit |
-| Security and data integrity | `apps/server/src/agentGateway/Layers/AgentGateway.test.ts` | confines gateway authority to active sessions and turns, prevents escalation and preserves complete scoped results |
 | Security, data and stall prevention | `apps/server/src/codexAppServerManager.test.ts` | protects scoped credentials, process teardown, transcript continuity and native turn authority; live resume is covered by the provider contract (Q40) |
-| Security, data and stall prevention | `apps/server/src/provider/Layers/ClaudeAdapter.test.ts` | protects managed credentials, permission decisions, prompt and transcript continuity, and provider teardown |
-| Security, data and stall prevention | `apps/server/src/provider/Layers/ProviderService.test.ts` | guards credential generations, concurrent lifecycle ownership, resumable state and ordered delivery |
-| Security, data and stall prevention | `apps/server/src/provider/Layers/OpenCodeAdapter.test.ts` | protects account isolation, session authority, permissions, native conversation transfer and streaming settlement |
-| Security, data and stall prevention | `apps/server/src/provider/Layers/CodexAdapter.test.ts` | protects credential-scoped discovery, native session cleanup, transcript privacy, consent and attachment delivery |
-| Runtime | only observer isolation | an observer failure cannot silently prevent later installation and tab notifications |
-| Security | only platform trust and updater policies | prevents silently using an inappropriate release trust policy |
-| Security | only shell-free invocation | prevents shell interpolation of simulator arguments |
-| Security and data | only vault-key identity | prevents sensitive setting collisions and raw names in vault keys |
-| Security | only undeclared-field refusal | prevents arbitrary request targets through registry IPC |
-| Security | only cancelled enable and failed-registration cases | access cannot be re-enabled after disable or failed registration |
-| Data | only recognized database safety blocks | detects corruption, locks and unsafe runtimes before retries |
-| Security | only pairwise identity case | prevents disclosure of account identifiers and cross-App identity correlation |
-| Security | only default-off case | debugging is not exposed without explicit configuration |
-| Security | only address classification and unsafe request refusals | constrains mediated App network requests |
-| Runtime | only detector delivery | startup output reaches the safety and readiness detectors |
-| Security | only insecure origin and callback refusals | confines auth callbacks and avoids insecure remote sign-in |
-| Security | only CSS injection refusal | prevents stylesheet injection into App chrome |
-| Security | only changed, missing and symlink refusals | prevents installing a substituted update |
-| Data | only unstable or unreadable bundle cases | prevents using an incomplete application snapshot |
-| Security and data | only scoped persistence and scoped erasure | protects secrets across Apps and Spaces and preserves unrelated secrets |
-| Security | only scoped token request and audience refusal | protects Account cookies and identity token scope |
-| Security | only authenticated launcher and endpoint checks | confines emulator access to its authenticated endpoint |
-| Security | only encoded traversal refusal | keeps protocol reads inside the static root |
-| Security | only traversal and symlink escape refusals | confines App file access to selected paths |
-| Data | only early event delivery | prevents losing Account-data events during subscription handshake |
-| Data | only selected-tab and visibility recheck cases | avoids closing a visible App tab through a stale idle decision |
-| Security | only partial environment and insecure endpoint refusals | avoids mixing Account environments or sending credentials to insecure endpoints |
-| Data | only durable restoration and corrupt-state recovery | preserves device definitions and reports corrupt state |
-| Data | only cancellation and recovery coordination | prevents cancelled update preparation racing recovery |
-| Runtime | only server-work and renderer isolation cases | keeps active server work from silently sleeping |
-| Security and data | only path escape, scoped erasure and download collision cases | confines App storage and protects unrelated files |
-| Security | only ownership conflict and identity audience cases | confines sideload identity and token audience |
-| Security | only cross-owner and revocation cases | confines selected file handles to their App and Space |
-| Data | only persistence, quarantine and concurrent replacement cases | preserves device definitions and corrupt state |
-| Data | only snapshot, large draft and stale-write cases | preserves exported settings and drafts without overwriting newer data |
-| Security | only schema profile and invocation bounds | prevents unbounded or unsafe App operation validation |
-| Security | only immutable identity refusal | prevents a substituted default App from being installed |
-| Security and data | only live shell identity, exact owner and composer broadcast | restricts shell ownership and preserves cross-window draft updates |
-| Security | only Apple automation cleanup cases | refuses to report a stopped session while its process group remains live |
-| Data | only user-data path and instance-lock ordering | prevents different profiles from sharing the wrong instance lock |
-| Security | only invalid identity and image refusal | rejects untrusted App presentation data and malformed owners |
-| Security and runtime | only quiet-stream, abort and owner-isolation cases | subscriptions do not silently stall and close only their owner’s resources |
-| Security | only setup authority, owner scope, bounded input and unknown-method cases | prevents forged simulator ownership and unsupported native calls |
-| Security | only untrusted page boundary case | identifies untrusted browser content in agent output |
-| Security and runtime | only sender identity, readiness ordering and malformed-message cases | prevents sender confusion and lost early readiness |
-| Data | only persistence and explicit-choice preservation | prevents background defaults from replacing saved user choices |
-| Security and data | only atomic persistence, corruption quarantine and concurrent mutation cases | preserves installation state and prevents unsafe recovery |
-| Security | only failure and exit cleanup | revokes emulator authority on connection failure or native exit |
-| Data | only deferred cleanup | avoids deleting an update while its download is in flight |
-| Security | only Folder and Space matching | prevents an App tab being routed to a different Folder or Space |
-| Security and data | only authenticated read and ordered idle-close cases | protects folder tabs from unauthenticated access and stale close writes |
-| Security and data | only production/Dev root isolation and saved root cases | keeps user data in its chosen profile and prevents Dev/Stable crossover |
-| Security | only unauthorized media and denial cases | confines microphone access to the trusted main renderer |
-| Security | only authenticated RPC and serial-scoped commands | confines emulator control to its authenticated device |
-| Security | only App/Space partition isolation | prevents browser session crossover |
-| Security | only origin, partition, sandbox, navigation and path refusal cases | confines App renderers to their assigned package and Space |
-| Runtime and security | only stalled, oversized and incomplete download cases | detects stalled or invalid package transfers |
-| Security and data | only malformed mutation refusals | rejects invalid permission grants and incomplete removal targets |
-| Data | only migration-recovery cases | routes a migration interruption to recovery without racing restarts |
-| Security and data | only profile isolation and browser repair cases | preserves browser databases and rejects foreign profile sources |
-| Security | only expanded-authority case | prevents automatic installation of an App update needing new grants |
-| Security | only explicit-Space resolution | prevents selecting handlers from another Space |
-| Security and data | only collision, owner history and partial-download recovery cases | preserves download bytes and isolates history by Space |
-| Security | only detached-host input isolation | prevents forwarding user pointer events to detached views |
-| Security and data | device-scoped lifecycle case | ensures deletion and control target the selected device |
 | Local auth (Q11) | `apps/server/src/wsRpc.auth.test.ts`, only "rejects an unauthorized websocket upgrade on a non-loopback bind", "does not accept a legacy query token on a non-loopback bind" and "disables the legacy loopback query token when an HTTPS public origin is configured" | nobody on the LAN can open the server's WebSocket without a session |
 | | `auth/Layers/ServerAuth.test.ts`, only "logs out the current session, invalidates its websocket ticket, and preserves others" and "bootstraps a remote owner session without accepting the legacy websocket token" | a logged-out ticket and the legacy token never open a session. The other cases (accept paths, error mapping, pairing issuance, listing) break visibly: delete them and helpers only they use |
 | | `apps/server/src/authEffectRoute.test.ts`, only "rejects every cookie-authenticated mutation without a trusted origin" and "rejects ambient cookie uploads without an origin and accepts explicit bearer auth" (Q16) | CSRF: no cookie-authenticated mutation or upload from an untrusted or missing origin |
@@ -1911,6 +1820,43 @@ Under that rule the desktop kept table grew from ~12 files to 439, as rows group
 
 ### P36 candidates
 
+- [ ] C475 penkra:apps/server/src/auth/Layers/ServerAuthPolicy.test.ts — "uses remote-reachable policy for wildcard desktop mode" — a network-accessible desktop server could expose local-only bootstrap policy.
+- [ ] C476 penkra:apps/server/src/auth/Layers/ServerAuthPolicy.test.ts — "uses remote-reachable policy for non-loopback web mode" — a network-accessible web server could be assigned a loopback-only authentication policy.
+
+- [ ] C460 penkra:apps/server/src/cleanCore/sendMessage.test.ts — "stale draft admission preserves a newer draft and failure cannot overwrite it" — a delayed send failure could silently overwrite newer composer text.
+- [ ] C461 penkra:apps/server/src/cleanCore/sendMessage.test.ts — "a draft-clear failure rolls back admission and publishes nothing" — a failed transaction could publish a message that was not durably admitted.
+- [ ] C462 penkra:apps/server/src/persistence/Layers/ManagedAttachments.test.ts — "uses exact IDs and owners even when legacy-safe thread segments collide" — one Thread could claim another Thread's attachment.
+- [ ] C463 penkra:apps/server/src/persistence/Layers/ManagedAttachments.test.ts — "converges file-backed crash windows without deleting claimed bytes" — crash recovery could silently delete an attachment already claimed by a message.
+- [ ] C464 penkra:apps/server/src/codexAccountPool.test.ts — "coalesces concurrent starts and discovery per account and attributes interleaved MCP calls" — shared Codex processes could attribute one account's tool call to another account.
+- [ ] C465 penkra:apps/server/src/provider/opencodeRuntime.test.ts — "strips inherited credentials and Penkra authority from managed server processes" — a provider process could inherit host or other-account credentials.
+- [ ] C466 penkra:apps/server/src/provider/Layers/CodexAdapter.test.ts — "retires a native session that becomes ready after startup was cancelled" — a cancelled startup could retain a provider session and its authority.
+- [ ] C467 penkra:apps/server/src/provider/Layers/ProviderConnectionLoginCoordinator.test.ts — "logs out and verifies a managed account before disconnecting it" — a removed Connection could retain valid provider credentials.
+- [ ] C468 penkra:apps/server/src/cleanCore/providerStreamConsumer.test.ts — "a failed turn settlement rolls back state and items and publishes nothing" — a failed transaction could publish a completed turn whose saved state was rolled back.
+- [ ] C469 penkra:apps/server/src/cleanCore/ThreadSender.test.ts — "claims queued attachments atomically and delivers them with their original owner" — queued sends could access another Thread's attachments or lose their ownership.
+- [ ] C470 penkra:apps/server/src/agentGateway/Layers/AgentGateway.test.ts — "rejects requests without a valid bearer token" — an unauthenticated caller could invoke agent gateway operations.
+- [ ] C471 penkra:apps/server/src/agentGateway/Layers/AgentGateway.test.ts — "rejects a provider-scoped token that no longer owns the thread" — a revoked provider session could continue acting on a Thread.
+- [ ] C472 penkra:apps/server/src/provider/Layers/OpenCodeAdapter.test.ts — "issues no credential or native session when gateway declarations cannot be prepared" — a failed startup could grant a provider session authority without its gateway boundary.
+- [ ] C473 penkra:apps/server/src/provider/Layers/ClaudeAdapter.test.ts — "derives bypass permission mode from full-access runtime policy" — a provider could receive a permission mode different from the user's selected runtime policy.
+- [ ] C474 penkra:apps/server/src/provider/Layers/ProviderService.test.ts — "lets an active turn drain before adopting a new credential generation" — an in-flight turn could silently switch to another credential generation.
+- [ ] C450 penkra:apps/server/src/remoteLink/relaySessionStart.test.ts — "writes an explicit rejection frame when the Mac has no phone trust" — an unpaired phone could establish a remote session.
+- [ ] C451 penkra:apps/server/src/remoteLink/relaySessionStart.test.ts — "routes a real XX pairing and an explicit denial through the session owner" — a denied pairing could gain access despite the owner's decision.
+- [ ] C452 penkra:apps/server/src/remoteLink/loopbackHttp.test.ts — "does not follow redirects or forward cookies" — a paired phone's proxied request could forward local credentials to another origin.
+- [ ] C453 penkra:apps/server/src/orchestration/providerRuntimeActivityProjection.test.ts — "does not project provider reasoning into activities" — private provider reasoning could be persisted or exposed as ordinary activity.
+- [ ] C454 penkra:apps/server/src/provider/managedProviderRuntime.test.ts — "fails closed when the activation record or executable is invalid" — an unverified or missing provider executable could become active.
+- [ ] C455 penkra:apps/server/src/textGeneration/Layers/CodexTextGeneration.test.ts — "uses the exact managed Codex profile and selected credential" — title generation could use another provider account's credential.
+- [ ] C456 penkra:apps/server/src/agentGateway/creationCoordinator.retry.test.ts — "rejects a child moved to another space before resolving or dispatching" — a retry could send work into a child Thread that moved outside the caller's Space.
+- [ ] C457 penkra:apps/server/src/provider/Layers/ProviderTurnSelectionResolver.test.ts — "uses the host default and never replaces an incompatible explicit account" — an explicit account choice could silently fall through to a different account.
+- [ ] C458 penkra:apps/server/src/provider/Layers/ProviderLaunchResolver.test.ts — "launches only the selected OpenCode Go credential in isolated state" — a provider process could receive another connection's credential.
+- [ ] C459 penkra:apps/server/src/codexAppServerTransport.test.ts — "does not expose unrecognized structural protocol labels in diagnostics" — malicious provider output could leak untrusted data into diagnostic logs.
+- [ ] C441 penkra:apps/server/src/outboundHttp.test.ts — "pins requests to an exact HTTPS origin" — a provider redirect could send credentials or data to another origin.
+- [ ] C442 penkra:apps/server/src/remoteLink/pairingConnection.test.ts — "invalid XX proof never opens the consent prompt or writes trust" — a phone without the correct handshake proof could become trusted.
+- [ ] C443 penkra:apps/server/src/remoteLink/pairingConnection.test.ts — "disconnect while awaiting consent dismisses the request without a grant or fabricated result" — disconnect could silently authorize a phone without the owner's consent.
+- [ ] C444 penkra:apps/server/src/remoteLink/httpBridge.test.ts — "refuses forbidden paths without HTTP access and leaves the session usable" — a paired phone could reach an unauthorized local HTTP endpoint.
+- [ ] C445 penkra:apps/server/src/workspace/Layers/WorkspaceFileSystem.test.ts — "rejects symlinks that escape the workspace root" — a workspace read could expose files outside its authorized root.
+- [ ] C446 penkra:apps/server/src/remoteLink/phoneRegistry.test.ts — "reconciling another account does not remove a saved phone from the original account" — switching accounts could silently erase another account's pairing.
+- [ ] C447 penkra:apps/server/src/provider/supervisedProcessTeardown.test.ts — "fails closed when forced termination cannot prove process-tree exit" — a replacement provider could start while a previous process still owns shared state.
+- [ ] C448 penkra:apps/server/src/provider/providerAttachmentPaths.test.ts — "rejects a claimed managed attachment whose storage object is missing" — a message could be dispatched without an attachment the user believed was present.
+- [ ] C449 penkra:apps/server/src/wsRpc.connectionLifecycle.test.ts — "accepts a websocket ticket only once while preserving the established socket" — a stolen WebSocket ticket could be replayed to create another session.
 - [x] C434 penkra:apps/server/src/provider/Layers/ProviderNativeStateMaterializer.test.ts — "rejects cloning native state onto its source folder" — a native state clone could overwrite its own source conversation. → delete (desktop budget full at 52; not more severe than the kept set)
 - [x] C435 penkra:apps/server/src/http.test.ts — "rejects browser authority, query, cookie, missing, malformed, and wrong tokens" — a browser or unauthenticated caller could invoke the private desktop shutdown endpoint. → delete (desktop budget full at 52; not more severe than the kept set)
 - [x] C436 penkra:apps/server/src/remoteLink/pairedConnection.test.ts — "revocation closes the authenticated Noise session and clears viewing state" — a revoked phone could keep an existing encrypted connection. → delete (desktop budget full at 52; not more severe than the kept set)
