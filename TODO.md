@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q53 (P40 locking, 2026-10-29 12:40): The requested `withBindingWriteLock` is a non-reentrant semaphore (`ProviderService.ts:299-324`). Holding it across the existing dispatch would reacquire it in `ensure` (binding upsert), `stop` (binding removal), and `sendTurn`/`steerTurn` (`persistStartedTurn`), deadlocking. In addition, idle stop disposes the adapter before its binding removal lock, so guarding only the removal does not prevent disposal during admission. Please specify the lock refactor and ordering that also preserves the existing runtime-event and native-retirement locks, and how `listSessions` should avoid disposing an adapter during legitimate startup before its binding is persisted (`resolveRoutableSession` documents that startup window). Binding-removal logging is being prepared independently; no routing change has been committed.
+- [x] Q53 (P40 locking, 2026-10-29 12:40): The requested `withBindingWriteLock` is a non-reentrant semaphore (`ProviderService.ts:299-324`). Holding it across the existing dispatch would reacquire it in `ensure` (binding upsert), `stop` (binding removal), and `sendTurn`/`steerTurn` (`persistStartedTurn`), deadlocking. In addition, idle stop disposes the adapter before its binding removal lock, so guarding only the removal does not prevent disposal during admission. Please specify the lock refactor and ordering that also preserves the existing runtime-event and native-retirement locks, and how `listSessions` should avoid disposing an adapter during legitimate startup before its binding is persisted (`resolveRoutableSession` documents that startup window). Binding-removal logging is being prepared independently; no routing change has been committed. → answered: P40 revised. Cause = Claude `listSessions` returns stopped contexts. Fix = adapters list only `hasSession` sessions; dispatch uses `isRoutable` under the existing `runIdleSensitiveProviderWork`; no new lock, no orphan disposal
 
   Additional source evidence: `resolveRoutableSession` at `ProviderService.ts:1346-1358` explicitly falls back to a live adapter when the binding is missing, including for `sendTurn`; P40's statement that it routes only through the binding does not match current source. Claude's `listSessions` includes every `sessions` entry, but `hasSession` excludes `context.stopped` (`ClaudeAdapter.ts:5118-5125`). Thus a stopped-but-retained adapter entry can explain dispatch seeing a session and the fallback finding none; the logged Production error alone does not distinguish this from removal races. Please reconcile that behavior with the intended fix and check.
 
@@ -1432,14 +1432,22 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 - When the adapter still holds a session but the binding is gone, dispatch skips `ensure` and `sendTurn` fails. Three paths remove the binding: `:419` `retireNativeContinuation`, `:1503` a failed replacement, `:1927` stop.
 - Which path removed it here isn't proven, because binding removal isn't logged.
 
-**Fix (one commit, `Step P40: route dispatch on the binding, never an orphan adapter session`):**
-1. **Dispatch asks the same question `sendTurn` does.** Replace the `listSessions()` lookup in `turnDispatch.ts` with a `ProviderService` method `routableSession(threadId)`: `Some` only when a binding exists **and** its adapter `hasSession`. If it returns `None`, `ensure` as today.
-2. **Idle stop can't interleave.** Hold `withBindingWriteLock(threadId)` from the routability check through `sendTurn`/`steerTurn` admission, so an idle stop or retirement waits for the send, or the send sees the binding gone and ensures.
-3. **No adapter session without a binding.** `listSessions` excludes adapter sessions with no binding. Each one found is logged `provider.session.orphaned {threadId, provider}` and disposed through `lifecycle.dispose` before ensure starts a new one.
+**Fix, revised after Q53 (planner 2026-10-29). Withdrawn: the lock across dispatch, and disposing "orphan" sessions.** The implementer's evidence gives the cause:
+- Claude idle stop marks the adapter context `stopped`, but leaves it in `sessions`.
+- `ClaudeAdapter.listSessions` (`ClaudeAdapter.ts:5118`) still returns it, while `hasSession` (`:5121-5125`) excludes it.
+- After the 30-minute idle stop (17:35 + 30 min = 18:05), dispatch saw the stopped entry in `listSessions` and skipped `ensure`. `sendTurn` then found no binding, and the live-adapter fallback (`ProviderService.ts:1346-1358`) found no live session.
+
+Commit: `Step P40: dispatch uses the same routability as sendTurn`.
+1. **One definition of "has a session".**
+   - Every adapter's `listSessions` returns only sessions that `hasSession` would report: for Claude, filter out `context.stopped`. Check OpenCode and Codex for the same mismatch and align them the same way.
+   - `turnDispatch.ts:77-79` replaces the `listSessions()` lookup with a new `ProviderService.isRoutable(threadId)` that runs the exact checks of `resolveRoutableSession`: the binding plus `adapter.hasSession`, or no binding but a live adapter during startup, which `:1346-1358` documents. `false` → `ensure`.
+2. **No lock; the existing idle hold covers the race.** Run the routability check, `ensure` and `sendTurn`/`steerTurn` inside `runIdleSensitiveProviderWork(threadId, …)` (`:504-523`). It already cancels a pending idle timer and waits for a running idle stop before the work, and it isn't a semaphore, so the inner `ensure`/`sendTurn` calls are unaffected. Expose it as `ProviderService.withIdleStopHeld(threadId, effect)` for dispatch. The binding, runtime-event and native-retirement locks stay exactly as they are.
+3. **No disposal of sessions without a binding.** The startup window is legitimate. Item 1 makes stopped contexts invisible, which is the real defect.
 4. **Every binding removal is logged:** `provider.binding.removed {threadId, provider, path: "stop"|"retire"|"replacement-failed", reason}` at `:419`, `:1503` and `:1927`, so the next occurrence names its path.
 5. **The failed messages:** the 4 combined messages are already kept as failed (D2) and go out with the next send. No migration or data change is needed.
 6. **Check in Penkra Dev:**
-   - start a Claude thread and let it idle-stop (set `threadSessionIdleMs` low through the existing option in a Dev-only run), then send: it starts a new session and delivers;
+   - start a Claude thread and let it idle-stop (set `threadSessionIdleMs` low through the existing option in a Dev-only run). Confirm `listSessions` no longer returns it, then send: it starts a new session and delivers;
+   - send exactly as the idle timer fires: the send waits for the stop, then ensures and delivers;
    - force `retireNativeContinuation`, then send: it delivers, and `provider.binding.removed path=retire` is logged.
 
 ### P39. `penkra app publish` fails on a busy Mac: guessed deadlines and a torn result file (operator, 2026-10-29)
