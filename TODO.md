@@ -1413,6 +1413,33 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+### P39. `penkra app publish` fails on a busy Mac: guessed deadlines and a torn result file (operator, 2026-10-29)
+
+**Seen:** `penkra app publish --directory …/readaloud/dist --visibility public` failed twice. The first time with "Unexpected end of JSON input"; the second with `App integration phase "tab-open" exceeded 10000 ms.` The App itself is fast; the Mac was under load.
+
+**Cause (measured):** publish first runs the App in an isolated test host. That harness breaks rule 0.5 (no guessed numbers or polling) in four places:
+- `apps/desktop/src/appTestHostPhases.ts:5`: every host phase has a 10 s wall-clock deadline, from `electron-ready` through `tab-open` and `diagnostics-read` (`appTestHost.ts:42-136`); `runtime-stop` gets 5 s and the evidence write 2 s (`:159-168`). On a loaded machine a healthy phase simply takes longer.
+- `apps/server/src/appDeveloperTools.ts:39`: a 30 s limit on the whole test.
+- `apps/server/src/appDeveloperTools.ts:9,155`: polls `result.json` every 25 ms (`APP_TEST_HOST_RESULT_POLL_MS`) and waits a guessed 250 ms for exit.
+- **The JSON error:**
+  - the host writes `result.json` with a plain `FS.writeFile` (`appTestHost.ts:164,178`);
+  - when the 2 s write deadline fires mid-write, the `.catch` path writes the file a second time over the first;
+  - the server then reads it whole (`appDeveloperTools.ts:41`), and a half-written file gives "Unexpected end of JSON input".
+
+**Decision:** the test waits for the event that means "done", not a clock.
+1. Delete `appTestHostPhases.ts` and `withAppTestPhaseTimeout`. `runHostPhase` keeps only its start, complete and failed diagnostic lines; it no longer sets a deadline. Each phase completes or fails on its own promise.
+2. **Write the evidence once, atomically:** write `result.json.tmp`, `fsync`, then `rename` it to `result.json`. Do this exactly once, in a single `finally`, with the success or failure result. Delete the second write in `.catch`. Then `process.exit`.
+3. **Server: no polling, no limits.** In `spawnAppTestHost`:
+   - wait for the child's `exit` event, then read `result.json`. The rename guarantees the file is complete or absent;
+   - delete `APP_TEST_HOST_RESULT_POLL_MS`, `APP_TEST_HOST_EXIT_GRACE_MS`, the poll interval, the 30 s timer and the `timeoutMs` input;
+   - a missing `result.json` after exit means "The App integration host exited (code N) without a result" and includes the host's diagnostic tail.
+4. **A hung App is visible and cancellable:**
+   - forward the host's `[penkra-app-test] phase=… state=start|complete` lines to the publish activity, so it shows "Opening the App tab…" while waiting, not a frozen spinner;
+   - cancelling the command (Ctrl-C, or stopping the activity) kills the host process tree and removes the profile, the same cleanup as today's timeout path.
+5. **Check:**
+   - publish `readaloud` while the Mac is busy (for example during a Penkra build): it succeeds, and the activity shows each phase;
+   - with an App whose tab never becomes ready, the activity stays on "Opening the App tab…" until you cancel, and cancelling leaves no `penkra-app-test-*` profile and no host process.
+
 ### P38. Auto-steer settings: "Conversations" in General (operator, 2026-10-29)
 
 **Today:** a message to a running thread is queued until the turn ends (`apps/server/src/cleanCore/threadQueue.ts:22` `planSend`). It steers only when the sender asks:
