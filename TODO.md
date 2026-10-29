@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q51 (R4/R5 local pairing topology, 2026-10-29 03:52): After consolidation, the numbered Dev launcher uses backend main `b8d8b90`; `GET http://127.0.0.1:3012/v1/pairings` returns 401 rather than 404, so the device route now exists. The desktop server still defaults to `wss://relay.penkra.com/v1` unless `PENKRA_REMOTE_RELAY_URL` is set, while the plan requires the Mac and Simulator to use the same explicitly local account and relay and prohibits ad hoc numbered-launcher recreation. Please specify the supported launcher configuration and phone endpoint for the local relay, including how to verify both peers share the local account, before enabling pairing.
+- [x] Q51 (R4/R5 local pairing topology, 2026-10-29 03:52): After consolidation, the numbered Dev launcher uses backend main `b8d8b90`; `GET http://127.0.0.1:3012/v1/pairings` returns 401 rather than 404, so the device route now exists. The desktop server still defaults to `wss://relay.penkra.com/v1` unless `PENKRA_REMOTE_RELAY_URL` is set, while the plan requires the Mac and Simulator to use the same explicitly local account and relay and prohibits ad hoc numbered-launcher recreation. Please specify the supported launcher configuration and phone endpoint for the local relay, including how to verify both peers share the local account, before enabling pairing. → answered: 7.x \"R4/R5 local pairing topology, decided\". The backend dev workspace supervises the relay on 3013 with the 3012 database; the launcher pins `PENKRA_REMOTE_RELAY_URL`; the Simulator scheme pins three loopback URLs; verify both device rows share one `user_id`
 
 - [x] Q50 (P37 Production recovery, 2026-10-29 01:40): After quitting the incompatible public app, the updater ran with Penkra Codex 0.163.0 and the requested no-rollback instruction against the verified candidate. It stopped at preflight: its actual launch/readiness monitor with HTTP-worker wake, directory-watch exercise, rotation handling and post-helper exit verification was not implemented and tested. Its report says no database verification, bundle swap or launch was attempted; Production remains the incompatible public build and is down. See `~/Penkra/.penkra/updates/20261029-014014-570246/report.md`, `run.log` and `preflight_monitor.py`. Please specify the recovery for this preflight failure. → answered: P37 \"Updater preflight failure\". Reuse the 2026-10-26 verified `updater.py` and rerun once
 
@@ -3176,6 +3176,24 @@ public RPC or a bearer sent to the phone.
 | R7 | **Production:** deploy backend + relay (approval), the operator turns on iPhone access on their Mac, pairs the iPhone 13, uses real chats. | The operator uses it on real chats, at home and away from home. |
 
 **R4/R5 local pairing environment gap (2026-10-28):** the canonical numbered Dev launcher fixes its account API and website to ports 3012/3000, whose running backend checkout lacks the mobile device routes; the isolated mobile fixture uses 3402/3400 and a local relay on 3013. The desktop remote runtime defaults to the production relay when no relay URL is supplied. The numbered-launcher rules prohibit ad hoc environment-based recreation, so these pieces cannot currently be combined into an isolated real pairing test as launched. Specify a supported, explicitly local test topology and verify that both peers use the same local account and relay before enabling access. See `docs/qa/mobile-pairing-environment-20261028.md`; signing in to the standard Dev account is not pairing evidence.
+
+**R4/R5 local pairing topology, decided (Q51, planner 2026-10-29).** One local stack, all launcher-owned, so pairing tests never need ad hoc environment overrides. The numbered Dev launcher already pins the account API to `http://localhost:3012` and the website to `http://localhost:3000` (`scripts/penkra-dev-launcher.ts:590-593`); the relay joins them.
+1. **Backend dev workspace runs the relay** (`penkra-backend/ops/dev-workspace.mjs`): add a supervised `relay` service beside the server, `pnpm --filter @penkra/relay start` with `PORT=3013`, `HOST=127.0.0.1` and the **same** `DATABASE_URL` the 3012 server uses. The relay authenticates devices against that database (`apps/relay/src/main.ts`), so both peers resolve to the same local accounts. Health = the WebSocket upgrade on `/v1` (`relay.ts:346`). Backend commit: `Dev workspace: supervise the local relay on 3013`.
+2. **The Dev launcher pins the relay** (`scripts/penkra-dev-launcher.ts`, the same env block): add `PENKRA_REMOTE_RELAY_URL: "ws://127.0.0.1:3013/v1"`. The server's `wss://relay.penkra.com/v1` default (`apps/server/src/main.ts:431`) then applies only to builds without the launcher, i.e. Production. Reinstall the launchers (`bun run dev:desktop:install-app`). Desktop commit: `Dev launcher: use the local relay`.
+3. **Phone in the Simulator**: these three environment variables go in the shared `PenkraMobile` scheme's Run action (Debug only, which the code already enforces: `AccountAuth.swift:54-61`, `Store.swift:1298-1305`), committed in `penkra-app`:
+   - `PENKRA_MOBILE_ACCOUNT_API_URL=http://localhost:3012/auth`;
+   - `PENKRA_MOBILE_ACCOUNT_SIGN_IN_URL=http://localhost:3000/sign-in`;
+   - `PENKRA_MOBILE_RELAY_URL=ws://127.0.0.1:3013/v1`.
+
+   The Simulator reaches the Mac's loopback directly.
+4. **One account on both peers:** sign Penkra Dev (instance 1) and the Simulator app in to the same seeded local account from `seed:local-accounts` (`list` prints them). The website at 3000 is the only sign-in path for both.
+5. **Verify before enabling pairing:**
+   1. the relay log (JSON, `component: "relay"`) shows two authenticated device connections;
+   2. local Postgres has the Mac's and the phone's device rows with the **same** `user_id`, by a read-only query on the device tables the relay store reads;
+   3. the phone's Mac list shows this Mac online.
+
+   Only then send the pairing request and answer it in Penkra Dev. Record the three checks in `docs/qa/mobile-pairing-environment-20261028.md`; signing in alone is not pairing evidence.
+6. Supersedes the "R4/R5 local pairing environment gap" paragraph above. The isolated 3402/3400 fixture is no longer used for pairing.
 
 ### 7.5 Amendments after implementer review (2026-10-23). These override 7.2 where they differ.
 
