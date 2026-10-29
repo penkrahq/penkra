@@ -1182,8 +1182,6 @@ Standing contracts and completion references are retained in
 
 ### Later (recorded, not started)
 
-- **Detached host after P3 (report only).** Under P3's rule, tabs whose folder is not open in any window are not agent-usable. That removes the command-delivery reason for the off-screen detached host (`appTabViewHost.ts:2504-2543`, `d752139131`). Report whether anything else needs it (retained renderer lifetime, background loading) and whether it can be deleted.
-- **Historical tool rows still `running`:** 1,552, nearly all created before 2026-10-10 (backfilled). Report only: whether the transcript shows them as running, and whether migration should settle them as `interrupted`.
 - Steer while a send is admitted but its turn has not started yet (thread `idle`, row `sending`) is queued, not steered.
 - `ThreadSender.queuedThread` scans every thread by page to find a message id (`ThreadSender.ts:383-405`).
 
