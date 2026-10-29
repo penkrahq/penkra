@@ -82,6 +82,14 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q33 (P36 Explorer forget access, 2026-10-28): `explorer/app.browser.test.mjs` checks that Forget revokes the picker grant, clears the restored route, and makes no reads after renderer reload. That may prevent a forgotten folder from being reopened without the user’s selection; the case currently requires Playwright and a desktop checkout, neither present in Apps CI. Is that a NEEDED security assertion, and if so where should it run? The browser test remains intact. → answered: not NEEDED, delete it. If Forget leaves the folder granted, the folder still shows as granted after reload, which is visible. The host's grant store is the boundary
 
+- [x] Q34 (P36 Canvas exported PDF validation, 2026-10-28): `canvas/compatibility/pdf-text-render.test.mjs` tests that PDF text is extractable and matches the Canvas rendering, including accented and mixed-weight text; it requires `pdftotext` and `pdftoppm`. `canvas/compatibility/pdf-profile-conformance.test.mjs` separately validates PDF/A and PDF/UA using pinned veraPDF or Docker, neither included in the Apps CI job. These may prevent silently corrupted or falsely labeled exported files, but require external tools. Which checks should remain, and where should the tools run? Both files remain intact. → answered: keep `pdf-profile-conformance` as a Canvas release check (veraPDF 1.30.2), delete `pdf-text-render` (P36 "Canvas export compatibility suites")
+
+- [x] Q35 (P36 native export compatibility, 2026-10-28): `canvas/compatibility/mobile-export-compilation.test.mjs` builds generated SwiftUI and Compose sources using Swift and Android/Gradle; the six `mobile-*-fidelity.test.mjs` files compare native screenshots against Canvas for fonts, sizing, paint and surface placement. These could catch broken or inaccurate exported code, but compile failures are visible when the generated App is built and visual changes can be seen in its UI. Swift/Android tooling and the captured research assets are not part of Apps CI. Do any meet the silent exported-file corruption bar, and if so where should they run? All remain intact. → answered: delete. Compile failures and visual drift are visible (P36 "Canvas export compatibility suites")
+
+- [x] Q36 (P36 vector export fidelity, 2026-10-28): `canvas/compatibility/vector-fidelity.test.mjs`, `pdf-vector-render.test.mjs`, `raster-compositing-fidelity.test.mjs` and `powerpoint-render-evidence.test.mjs` compare generated vector, blend and raster outputs against Canvas or native PowerPoint captures, including even-odd holes and clipped geometry. They may detect silently corrupted exports; they require Chrome/Poppler and/or research capture files absent from the Apps CI contract. Which should remain and where should their tools run? The files remain intact. → answered: delete. Visual drift is visible, and the silent fill-rule case is already kept as a unit case (Q21) (P36 "Canvas export compatibility suites")
+
+- [ ] Q37 (P36 vendored OpenPencil tests, 2026-10-28): `penkra-apps/canvas/vendor/open-pencil/source` contains a complete vendored upstream source tree, including hundreds of tracked upstream tests and test fixtures. The Apps root suite does not execute them, and P36 does not say whether third-party vendored tests are within the deletion rule. Should the vendored source tree remain intact, or must its tests also be classified and removed? The vendor tree remains intact.
+
 ## 0. Rules
 
 1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. That checkout is `penkra/` (since 2026-10-28; `penkra-worktrees/release-0143` is removed, see P36 step 1.5). Never run a bare `git stash`.
@@ -1916,6 +1924,22 @@ Commit it as is.
 | | everything else, including `browser/downloads-model.test.mjs` and `simulator/simulator-model.test.mjs` (Q22: its in-use refusal duplicates the host guard in `apps/desktop/src/simulatorManager.ts:261-285`, and its cancellation case is visible) | App UIs are reviewed by the planner |
 
 **Test command (`penkra-apps`):** the root `package.json` gets `"test": "node --test <the kept files above>"`. CI runs it in its single job.
+
+**Canvas export compatibility suites (Q34–Q36, planner 2026-10-28).**
+- **Keep only `canvas/compatibility/pdf-profile-conformance.test.mjs`, as a release check.** It does not run in CI.
+  - Why: `src/exporters/pdf.mjs` writes PDF/A and PDF/UA identification metadata. A file that claims a profile it fails looks perfect, and is only rejected later by an archive or accessibility check. That is the silent "falsely labelled" case.
+  - Before publishing any Canvas version, run `node --test canvas/compatibility/pdf-profile-conformance.test.mjs`, with Docker image `penkra-verapdf:1.30.2` present (or `CANVAS_VERAPDF` pointing at veraPDF 1.30.2), and report the result in the release notes.
+  - Add that sentence to the release section of `canvas/README.md` (or create a `## Release` heading there).
+- **Delete every other `canvas/compatibility/*.test.mjs` and the assets only they use:**
+  - `pdf-text-render`;
+  - `mobile-export-compilation` and the six `mobile-*-fidelity`;
+  - `vector-fidelity`, `pdf-vector-render`, `raster-compositing-fidelity`, `powerpoint-render-evidence`.
+- **Why those go:**
+  - generated SwiftUI or Compose code that doesn't compile fails visibly when the App is built;
+  - visual differences (fonts, sizing, paint, blending, placement) and unselectable PDF text are visible when the exported file is opened;
+  - export appearance is the planner's review in the real app;
+  - the one silent geometry loss (fill rules) is already kept as a unit case in `vector-path.test.mjs` (Q21).
+- **Before deleting,** check the `mobile-fixtures/` projects and `canvas/research/` captures for anything a kept file uses. If nothing uses them, delete them with the tests.
 
 **`penkra-apps` CI (Q25).** The Apps are independent plain-JavaScript folders, so there is no typecheck step.
 - **Root `package.json`:**
