@@ -92,6 +92,8 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q38 (P36 Canvas compatibility assets, 2026-10-28): No retained test references `canvas/compatibility/mobile-fixtures/` or `canvas/research/` captures, but active QA scripts use both: `generate-mobile-qa-fixtures.mjs` and `generate-font-delivery-fixtures.mjs` use the projects, `verify-mobile-vectors.mjs` and `verify-powerpoint-vectors.mjs` use captures, and `src/capability-tables.mjs` cites several captures as supporting evidence. Step 3 says to delete assets only the removed tests use, then says to delete these if no kept file uses them. Should the active scripts and their evidence be retained, or should they be removed along with the assets? I have preserved them. → answered: delete the verify/generate QA scripts, `compatibility/` (except the conformance check) and `research/`. `capability-tables.mjs` cites the pre-deletion commit instead of the paths (P36 "Canvas export compatibility suites")
 
+- [x] Q39 (P36 SDK license acceptance, 2026-10-28): `apps/desktop/src/androidSdkLicenseReviewer.test.ts` checks that each SDK license receives explicit trusted acceptance, that entering review is not treated as acceptance, and that cancellation stops the process. This protects against accepting third-party terms without the user’s decision, but that failure does not clearly fit the listed P36 classes. Should the acceptance cases stay, or are they outside the test bar? The file remains intact. → answered: keep two cases. Consent is a new class in the standing rule; see the desktop kept table, \"Consent\"
+
 ## 0. Rules
 
 1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. That checkout is `penkra/` (since 2026-10-28; `penkra-worktrees/release-0143` is removed, see P36 step 1.5). Never run a bare `git stash`.
@@ -1755,9 +1757,51 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 | Data | `apps/desktop/src/simulatorDeviceStore.test.ts`, only persistence, quarantine and concurrent replacement cases | preserves device definitions and corrupt state |
 | Data | `apps/desktop/src/appUpdateJournal.test.ts` | recovers interrupted App updates and quarantines corrupt journals |
 | Data | `apps/desktop/src/desktopStorageMigration.test.ts`, only snapshot, large draft and stale-write cases | preserves exported settings and drafts without overwriting newer data |
+| Security | `apps/desktop/src/accountAuthIpc.test.ts` | denies Account auth operations to App and destroyed renderers |
+| Security | `apps/desktop/src/appOperationSchema.test.ts`, only schema profile and invocation bounds | prevents unbounded or unsafe App operation validation |
+| Security | `apps/desktop/src/defaultRegistryAppsBootstrap.test.ts`, only immutable identity refusal | prevents a substituted default App from being installed |
+| Security and data | `apps/desktop/src/shellWindowRegistry.test.ts`, only live shell identity, exact owner and composer broadcast | restricts shell ownership and preserves cross-window draft updates |
+| Security | `apps/desktop/src/simulatorAdapterBundle.test.ts`, only Apple automation cleanup cases | refuses to report a stopped session while its process group remains live |
+| Data | `apps/desktop/src/initialBackendWindowOpen.test.ts`, only user-data path and instance-lock ordering | prevents different profiles from sharing the wrong instance lock |
+| Security and data | `apps/desktop/src/remoteLinkCredentialVault.test.ts` | encrypts and isolates credentials, access and identity across accounts and services |
+| Security | `apps/desktop/src/appTabIpc.test.ts`, only invalid identity and image refusal | rejects untrusted App presentation data and malformed owners |
+| Security and runtime | `apps/desktop/src/appControllerSubscriptions.test.ts`, only quiet-stream, abort and owner-isolation cases | subscriptions do not silently stall and close only their owner’s resources |
+| Security | `apps/desktop/src/simulatorIpc.test.ts`, only setup authority, owner scope, bounded input and unknown-method cases | prevents forged simulator ownership and unsupported native calls |
+| Security | `apps/desktop/src/appTabAgentSurface.test.ts`, only untrusted page boundary case | identifies untrusted browser content in agent output |
+| Security and runtime | `apps/desktop/src/appRendererIpcBridge.test.ts`, only sender identity, readiness ordering and malformed-message cases | prevents sender confusion and lost early readiness |
+| Runtime | `apps/desktop/src/appTabActivation.test.ts` | settles or cancels activation only for its owning window, preventing silent waits |
+| Security | `apps/desktop/src/appOperationCatalog.test.ts` | confines operation help to the selected Space and rejects instruction symlink escape |
+| Data | `apps/desktop/src/appOpenWithPreferences.test.ts`, only persistence and explicit-choice preservation | prevents background defaults from replacing saved user choices |
+| Security and data | `apps/desktop/src/appScopedFileWriteStore.test.ts` | preserves atomic ordered writes and confines write sessions to their owner |
+| Security and data | `apps/desktop/src/appAccountData.test.ts` | confines Account data requests, credentials and subscription events to the App |
+| Security and data | `apps/desktop/src/appInstallationStore.test.ts`, only atomic persistence, corruption quarantine and concurrent mutation cases | preserves installation state and prevents unsafe recovery |
+| Security | `apps/desktop/src/remoteAccountCoordinator.test.ts` | prevents stale account access after sign-out, switching or sleep transitions |
+| Security | `apps/desktop/src/androidEmulatorSessionHost.test.ts`, only failure and exit cleanup | revokes emulator authority on connection failure or native exit |
+| Data | `apps/desktop/src/updatePendingCache.test.ts`, only deferred cleanup | avoids deleting an update while its download is in flight |
+| Security | `apps/desktop/src/appTabOpenedRouting.test.ts`, only Folder and Space matching | prevents an App tab being routed to a different Folder or Space |
+| Security and data | `apps/desktop/src/desktopFolderAppTabsClient.test.ts`, only authenticated read and ordered idle-close cases | protects folder tabs from unauthenticated access and stale close writes |
+| Security and data | `apps/desktop/src/penkraRoot.test.ts`, only production/Dev root isolation and saved root cases | keeps user data in its chosen profile and prevents Dev/Stable crossover |
+| Security | `apps/desktop/src/mediaPermissions.test.ts`, only unauthorized media and denial cases | confines microphone access to the trusted main renderer |
+| Security | `apps/desktop/src/androidEmulatorController.test.ts`, only authenticated RPC and serial-scoped commands | confines emulator control to its authenticated device |
+| Security | `apps/desktop/src/browserSessionPolicy.test.ts`, only App/Space partition isolation | prevents browser session crossover |
+| Security | `apps/desktop/src/appRuntimePolicy.test.ts`, only origin, partition, sandbox, navigation and path refusal cases | confines App renderers to their assigned package and Space |
+| Runtime and security | `apps/desktop/src/appRegistryPackageDownload.test.ts`, only stalled, oversized and incomplete download cases | detects stalled or invalid package transfers |
+| Security and data | `apps/desktop/src/appTransfer.test.ts` | preserves transferred bytes and confines upload tickets to one use |
+| Security and data | `apps/desktop/src/appInstallationIpc.test.ts`, only malformed mutation refusals | rejects invalid permission grants and incomplete removal targets |
+| Security | `apps/desktop/src/appRegistryTrust.test.ts` | validates pinned release signatures, selection and revocation policy |
+| Security | `apps/desktop/src/accountAuthLifecycle.test.ts` | serializes account transitions and prevents stale sign-in or sign-out from restoring authority |
+| Runtime | `apps/desktop/src/desktopRunningWorkClient.test.ts` | preserves active work across stream changes and prevents stale generations from releasing it |
+| Data | `apps/desktop/src/backendSupervisionPolicy.test.ts`, only migration-recovery cases | routes a migration interruption to recovery without racing restarts |
+| Security and data | `apps/desktop/src/desktopUserDataProfile.test.ts`, only profile isolation and browser repair cases | preserves browser databases and rejects foreign profile sources |
+| Security | `apps/desktop/src/remoteLinkRegistration.test.ts` | confines device credentials, registration and renewal to the authenticated account |
+| Security | `apps/desktop/src/automaticRegistryAppUpdates.test.ts`, only expanded-authority case | prevents automatic installation of an App update needing new grants |
+| Security | `apps/desktop/src/appIntentRouter.test.ts`, only explicit-Space resolution | prevents selecting handlers from another Space |
+| Security and data | `apps/desktop/src/appBrowserDownloadManager.test.ts`, only collision, owner history and partial-download recovery cases | preserves download bytes and isolates history by Space |
+| Security | `apps/desktop/src/appTabViewHost.test.ts`, only detached-host input isolation | prevents forwarding user pointer events to detached views |
 | Local auth (Q11) | `apps/server/src/wsRpc.auth.test.ts`, only "rejects an unauthorized websocket upgrade on a non-loopback bind", "does not accept a legacy query token on a non-loopback bind" and "disables the legacy loopback query token when an HTTPS public origin is configured" | nobody on the LAN can open the server's WebSocket without a session |
 | | `auth/Layers/ServerAuth.test.ts`, only "logs out the current session, invalidates its websocket ticket, and preserves others" and "bootstraps a remote owner session without accepting the legacy websocket token" | a logged-out ticket and the legacy token never open a session. The other cases (accept paths, error mapping, pairing issuance, listing) break visibly: delete them and helpers only they use |
 | | `apps/server/src/authEffectRoute.test.ts`, only "rejects every cookie-authenticated mutation without a trusted origin" and "rejects ambient cookie uploads without an origin and accepts explicit bearer auth" (Q16) | CSRF: no cookie-authenticated mutation or upload from an untrusted or missing origin |
+| Consent (Q39) | `apps/desktop/src/androidSdkLicenseReviewer.test.ts`, only "answers multiple prompts only after trusted acceptance" and "enters review mode without treating it as license acceptance" | Penkra never accepts an SDK license the user didn't accept. Answering every prompt and the cancel/cleanup flows are visible: delete them |
 | | `auth/Layers/SessionCredentialService.test.ts`, only these (Q16) | a ticket is used once; revoked or expired sessions can't connect or stay connected: |
 | | • "leaves a client unusable when renewal races explicit revocation" | |
 | | • "never resumes revoked clients, another phone, or an owner credential" | |
@@ -1810,6 +1854,7 @@ Any `NEEDED` assertion not already covered by the kept list is moved into the ke
   - secrets or personal data leaking into output, audit, logs or third parties;
   - silent loss or corruption of user data, including exported files;
   - a silent stall.
+  - acting on the user's behalf without their decision, e.g. accepting third-party license terms (Q39).
 - **What to do with it:**
   - keep it in the file where it already is;
   - delete that file's other cases and any helpers only they used;
@@ -1986,6 +2031,7 @@ Commit it as is.
 | | `mail/operations.test.mjs`: only "accounts.add stores metadata and a vault password; list hides it" (standing rule) | account listings cannot expose mail passwords |
 | | `canvas/collaboration/pen-yjs-model.test.mjs`: preservation, mutation refusal, concurrent edits, structural convergence, undo and offline/update replay cases (standing rule) | collaborative document data and independent edits survive sync, conflict, invalid input and undo |
 | | `canvas/src/openpencil-engine.test.mjs`: deferred-graph termination, derived-event isolation, asset refresh, authored mutation targeting and rich-text/link persistence cases (standing rule) | editor rendering cannot silently author changes, corrupt text/link data, lose edits or stall on an empty component |
+| | `canvas/src/openpencil-artifact.test.mjs`: source provenance hash and dynamic-code refusal (standing rule) | prevents unverified engine changes and dynamic code execution |
 | | everything else, including `browser/downloads-model.test.mjs` and `simulator/simulator-model.test.mjs` (Q22: its in-use refusal duplicates the host guard in `apps/desktop/src/simulatorManager.ts:261-285`, and its cancellation case is visible) | App UIs are reviewed by the planner |
 
 **Test command (`penkra-apps`):** the root `package.json` gets `"test": "node --test <the kept files above>"`. CI runs it in its single job.
