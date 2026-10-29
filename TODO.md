@@ -1447,6 +1447,8 @@ Both come from the same root: SwiftUI's `LazyVStack` *estimates* off-screen heig
 
 One commit: `Phone: inverted timeline (P41)`. The intermittent blank timeline (`75a3c2094`) is a separate issue and stays open.
 
+**Implementation review (2026-10-29):** The in-progress frozen-last-ID approach falls back to showing all rows when that ID disappears. `Store.renderItems` replaces a running `live-<turnID>` final with `final-<turnID>` when the turn settles. Check that a reader in history still keeps later rows buffered across this identity transition; the direct prefix calculation fails for that input, but a live UI reproduction is not yet established. Evidence: `docs/qa/p41-implementation-review-20261029.md`.
+
 ### P40. "Cannot route thread … because no persisted provider binding exists" is back (operator, 2026-10-29)
 
 **Not fixed before.** The earlier item (the provider-error table, row "PS `1990`") only replaced a string match on this message with a typed `Option`. It classified the error; it never removed its cause.
