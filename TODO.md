@@ -19,7 +19,13 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q2 (P36 step 1.5 H, 2026-10-28): `/private/tmp/penkra-501` → keep; it is the app command-pipe directory. Answered in step 1.5 H, `Plan: answer Q2`
 
-(no open questions)
+- [x] Q3 (P36 website CI, 2026-10-28 15:36): The plan requires typecheck, lint and tests in each repo's CI. `penkra-website/package.json` defines `typecheck`, `test` and `build` but has no lint command or linter configuration; `.github/workflows/ci.yml` has one job. Which linter or existing check should the website use? The three retained tests pass, and CI test wiring is prepared. → answered: P36 \"Wiring per repo\", website lint (oxlint 1.56.0)
+
+- [x] Q4 (P36 iPhone kept tests, 2026-10-28 15:38): `penkra-app/PenkraMobileTests/AccountAuthTests.swift` checks that a wrong callback scheme or nonce cannot exchange a code, and `RemoteDeviceTests.swift` checks that trust is scoped to the owning account and requires registration. These appear to guard silent security failures, but neither file is in the kept table. Where should these assertions be retained? Both files remain unchanged. → answered: P36 \"Kept tests per repo\", `penkra-app` rows (one case from each file)
+
+- [x] Q5 (P36 backend kept tests, 2026-10-28 15:39): `penkra-backend/apps/server/src/routes/remote-devices.test.ts` verifies account-derived registration, session requirements, Mac-scoped pairing reads and authenticated-device mutation; `apps/server/src/lib/account-auth-electron.test.ts` checks rejection of unregistered clients and retention of state/PKCE verification. These appear to protect against silent cross-account access or authorization bypass, but neither file is in the backend kept table. Where should those checks live? Both files remain intact. → answered: P36 \"Kept tests per repo\", `penkra-backend` rows (`remote-devices.test.ts` whole; two cases of `account-auth-electron.test.ts`)
+
+- [x] Q6 (P36 migration fixture, 2026-10-28 15:40): Step 4 requires an older real database from a rehearsal copy under §3.0, which requires Production to be quit for `VACUUM INTO`. An existing verified v214-to-v215 migration backup is recorded in `docs/qa/wal-snapshot-investigation-20261028.md`, but it was created by the updater, not by the §3.0 rehearsal-copy procedure. Can a sanitized copy of that older backup be used for the fixture, or must the operator quit Production for a new rehearsal copy? No Production database is being opened for this question. → answered: P36 step 4, \"Fixture source\" (use the 2026-10-26 v214 snapshot, read-only copy, sanitized)
 
 ## 0. Rules
 
@@ -1649,6 +1655,19 @@ Any `NEEDED` assertion not already covered by the kept list is moved into the ke
 
 Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thread, message and folder counts match the fixture's.
 
+**Fixture source (Q6, planner 2026-10-28):** use the existing updater snapshot from 2026-10-26 (schema v214, before the v215 migration; `quick_check` ok in `docs/qa/wal-snapshot-investigation-20261028.md`). It is a stopped, consistent pre-migration copy, which is what §3.0 exists to produce, so Production does not need to be quit.
+1. Copy it without opening it for writing: `sqlite3 'file:<snapshot>?mode=ro&immutable=1' "VACUUM INTO '$PWD/.penkra/scratch/migration-fixture/raw.sqlite'"`. The snapshot itself is never opened any other way, moved or changed.
+2. Work only on `raw.sqlite`:
+   - keep 3 threads in 2 folders (one with a finished turn, one with a tool call, one with a queued or steered message if any exists), and delete all other threads with their rows;
+   - replace every value written by a person, agent, tool or provider (message and item text, titles, prompts, tool input/output, provider payload JSON, attachment names and paths, folder names and paths, account name/email) with `placeholder <n>`;
+   - delete attachment blobs and any secrets or tokens;
+   - a column whose content you can't classify is replaced too.
+3. `VACUUM INTO apps/server/src/persistence/fixtures/pre-migration.sqlite`. Check:
+   - it is < 1 MB;
+   - `PRAGMA integrity_check` = `ok`;
+   - `strings` on it finds none of: the operator's name, email, `/Users/`, `@penkra.com` or any real thread title from the snapshot.
+4. Trash `.penkra/scratch/migration-fixture/`.
+
 **Step 5: wiring.**
 - `bun run test` = the kept files only (server vitest include list = the table above, minus contracts). It runs in under a minute.
 - `providers:bump` runs the contract suite. The smoke test runs only in the release flow.
@@ -1685,10 +1704,15 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
 |---|---|---|
 | `penkra-app` | `RelayFrameTests`, `RelayPairingTests`, `TunnelCodecTests`, `TunnelTextReceiverTests`, `TunnelSendWindowTests`, `SealedPushTests` | the phone side of the same wire formats, chunking, send window and push encryption as the desktop's kept remoteLink tests |
 | | `PendingSendTests` | the durable `messageId`: a resent message is never delivered twice |
+| | `AccountAuthTests`, only `testWrongSchemeAndNonceNeverExchangeAndExpiredSessionClears` (Q4) | a callback with the desktop scheme or a wrong state never reaches the code exchange; an expired session is cleared; an invalid configuration never deletes the session |
+| | `RemoteDeviceTests`, only `testTrustIsScopedToAccountAndRequiresRegistration` (Q4) | a Mac's key is trusted only for the account that accepted it, never before this phone is registered, and never empty |
+| | the rest of `AccountAuthTests` (`testRFC7636Challenge`, `testMobileCallbackExchangesPKCEPersistsAndRestoresAccount`, the device-only `testPhysicalProductionAccountSession`) and of `RemoteDeviceTests`: delete, with helpers only they use (`MemoryAccount`, `fixture`, `MemoryPhoneIdentity` stay if the kept case uses them) | happy-path sign-in and registration fail visibly |
 | `penkra-backend` | `auth.test`, `account-auth-trusted-origins.test`, `app-identity-tokens.test`, `app-identity-access.test`, `security-primitives.test`, `master-password.test` | sign-in, token and secret handling |
 | | `app-registry-signing.test`, `app-registry-revocation.test`, `registry-permission-contract.test` | a tampered, revoked or over-permissioned App can't be published or installed |
 | | `scoped-sql.test` | one account can never read another's data |
 | | relay server wire tests on `mobile-client-auth` (once merged) | the relay end of the phone wire format |
+| | `apps/server/src/routes/remote-devices.test.ts`, whole file (Q5) | sealed-notification requests are authenticated; registration uses the session's account, never a caller-sent one; a device bearer never replaces the account session; caller-written presence and malformed identities are refused; a Mac reads only its own pairings; every mutation acts on the bearer's device |
+| | `apps/server/src/lib/account-auth-electron.test.ts`, only "rejects an unregistered client" and "retains state and PKCE verification for mobile" (Q5) | an authorization code is never issued to an unknown client, and mobile sign-in cannot skip state or PKCE. The other five cases (upstream pin, mobile cookie selection, shipped packets, legacy default, email verification) are visible when broken: delete |
 | `penkra-website` | `lib/download-assets.test.ts`, only "rejects untrusted download origins" | the download button can never point at a non-`https://github.com/penkrahq/penkra/releases/` file; losing that check silently ships an attacker's executable |
 | | `lib/electron-auth-query.test.ts`, only "rejects malformed padding and unrelated clients" and "accepts and preserves the separate mobile client while rejecting desktop overrides" | a sign-in request for an unknown `client_id`, flavor or instance is refused, so an authorization code is never issued for another app |
 | | `lib/auth-client.test.ts`, only "returns the mobile client to its own scheme without changing desktop callbacks" | the code is never returned to an unknown app's scheme (`unknown-app` and dev-instance mobile → `undefined`) |
@@ -1702,6 +1726,11 @@ Assert that every migration completes, `PRAGMA integrity_check` = `ok`, and thre
   - For `penkra-app`, that is the Xcode test plan of the unit-test target listing only the kept test classes.
   - The UI-test target is removed from the scheme and the project.
 - Its CI (if any) is one job: typecheck, lint, tests.
+  - **`penkra-website` lint (Q3):** add `oxlint` at the desktop's version, exact `1.56.0`, as a devDependency (`pnpm add -D oxlint@1.56.0`).
+    - `package.json` gets `"lint": "oxlint --quiet --report-unused-disable-directives"`.
+    - New `.oxlintrc.json`, a copy of `penkra/.oxlintrc.json` (same plugins, categories and three rules) with `ignorePatterns` = `[".next", "storybook-static", "node_modules", "*.tsbuildinfo", "next-env.d.ts"]`.
+    - `ci.yml` gets a `Lint` step (`pnpm lint`) between `Typecheck` and `Test`. `Build` stays.
+    - One commit: `Chore: lint the website with oxlint`. Errors found by `--quiet` are fixed in that commit; if there are more than 20, list them in section Q instead of fixing.
 - Its `AGENTS.md`/README test instructions point to the P36 bar.
 - Xcode UI tests (`AccountSignInUITests`) and the `phone-proxy.test.mjs` harness in `penkra-app` are deleted.
 
