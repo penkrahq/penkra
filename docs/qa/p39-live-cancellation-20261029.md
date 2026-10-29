@@ -1,0 +1,3 @@
+# P39 live cancellation check, 2026-10-29
+
+In numbered Penkra Dev, an existing GPT-6 Luna test thread ran `penkra app test` on a disposable copy of Explorer whose tab script intentionally looped forever. The live activity displayed “Testing App Opening the App tab…”. Stopping the turn ended the activity; a subsequent process search found no `penkra-app-test` host and `/tmp` contained no `penkra-app-test-*` profile. The disposable source fixture was removed. This verifies live gateway progress and cancellation cleanup for this controlled hang. It does not verify a public `readaloud` publication under load.
