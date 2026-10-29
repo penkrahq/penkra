@@ -1,5 +1,7 @@
 # Connection-native usage — 2026-10-22
 
+> Historical note: this document records the 2026-10-22 implementation and checks. The 2026-10-26 P28 amendment changed Claude usage reads to use an existing matching thread runtime. Current `apps/server/src/provider/Layers/ClaudeAdapter.ts` returns an awaiting snapshot when no matching runtime exists and requests usage from the active query otherwise; its separate read-only query helper is used for catalog loading. The earlier Claude usage-process description and its test counts below are historical, not verification of the amended implementation. Live Claude and all-account validation remain open.
+
 ## Source and boundary
 
 Usage reads now resolve the selected managed Connection and active pinned
