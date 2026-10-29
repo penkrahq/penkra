@@ -61,7 +61,11 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q23 (P36 Canvas folder mutation, 2026-10-28 16:16): `penkra-apps/canvas/src/folder-actions.test.mjs` checks that creating a folder from a document uses the single atomic `moveDocumentToNewFolder` backend operation. A non-atomic replacement could leave a document moved or stranded if the second write fails; no matching retained test is apparent. Is this data-preservation check needed, and where should it live? The file remains intact. → answered: not NEEDED, delete it. A two-call replacement (create folder, then move) that fails halfway leaves an empty folder and the document where it was. That is visible and loses nothing, so it doesn't meet the bar. The backend's atomic route is the guarantee.
 
-- [ ] Q24 (P36 backend conditional writes, 2026-10-28 16:18): `penkra-backend/apps/server/src/lib/instructions.test.ts` and `ops/run-disposable-e2e.mjs:848-876` check that stale instruction revisions cannot overwrite newer user-authored content. The unit test checks the database lock and S3 conditional write; the e2e test checks the storage endpoint end to end. This appears to prevent silent data loss, but no instructions area is in the kept table. Where should the required assertion live? Both files remain intact.
+- [x] Q24 (P36 backend conditional writes, 2026-10-28 16:18): `penkra-backend/apps/server/src/lib/instructions.test.ts` and `ops/run-disposable-e2e.mjs:848-876` check that stale instruction revisions cannot overwrite newer user-authored content. The unit test checks the database lock and S3 conditional write; the e2e test checks the storage endpoint end to end. This appears to prevent silent data loss, but no instructions area is in the kept table. The four unit cases are now listed and wired under the standing rule; does the real-storage e2e assertion need separate coverage? Both files remain intact. → answered: keep the four unit cases. The real-storage check becomes a README step on SeaweedFS image bumps; the e2e is deleted
+
+- [x] Q25 (P36 Apps CI wiring, 2026-10-28 16:20): `penkra-apps` has no existing root package, CI workflow, typecheck or lint command. The prescribed root `npm test` now runs the retained files, including additions under the standing rule (56 passing cases); the Canvas export check requires `canvas/bun.lock` dependencies. P36 says its single CI job runs typecheck, lint and tests. Which repository-wide typecheck/lint commands and CI runner should be used for these independent JS Apps? The root test command remains uncommitted. → answered: P36 `penkra-apps` CI: no typecheck, oxlint 1.56.0, `npm test`, one `ubuntu-latest` job with Canvas's bun install
+
+- [x] Q26 (P36 desktop transition sequencing, 2026-10-28 16:21): `c655fdfca` (Plan: answer Q23) also committed the in-progress desktop CI/test wiring and trimmed local-auth files, before the planned single deletion-and-wiring commit. The expanded CSRF/session tests and fixture remain uncommitted, and other test files remain to be classified. Nothing was pushed. Should the final P36 commit complete the transition on top of this local commit, or should that local commit be corrected? → answered: P36 step 3, "Commit shape, corrected": keep the local commits and finish on top. The planner's `-a` sweep was the mistake
 
 
 ## 0. Rules
@@ -1682,6 +1686,17 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 | Release | `apps/desktop` `smoke-test` (`scripts/smoke-test.mjs`) | the installed app launches; run before shipping only |
 
 **Step 3: delete everything else, in one commit.**
+
+**Commit shape, corrected (Q26, planner 2026-10-28).** The planner's commits `5a2329bba`, `86be943e7` and `c655fdfca` used `git commit -a`. That swept the implementer's uncommitted P36 work into `Plan:` commits:
+- `5a2329bba`: `ThreadRuntime.test.ts`;
+- `86be943e7`: `Migrations.test.ts`;
+- `c655fdfca`: `.github/workflows/ci.yml`, the trimmed `ServerAuth.test.ts` and `wsRpc.auth.test.ts`, `apps/server/vitest.config.ts`, `package.json`.
+
+This was the planner's mistake.
+- **Don't rewrite them.** They are local, and rewriting history under concurrent work risks more than it fixes.
+- **Complete P36 steps 2–5 in one final commit on top of them.** Its message names those three commits and the files they carried, so the transition reads as one change.
+- **Rule 0.6 still applies to the final commit.** The kept suite must pass.
+- **From now on the planner commits only with `git add TODO.md && git commit`, never `-a`.**
 - Every other `*.test.ts`, `*.test.tsx`, `*.test.mjs` and `*.browser.tsx` in `apps/*` and `packages/*`, including the ~10 per-migration tests (those migrations have already run on every install).
 - Test-only code nothing else imports:
   - fixtures, mocks, `TestProviderAdapter.integration.ts`, `providerService.integration.test.ts`;
@@ -1798,6 +1813,8 @@ Commit it as is.
 | | • "returns a normalized report without leaking the credential into output or audit" | |
 | | • "prevents a client token from selecting another client's credential" | |
 | | `apps/server/tests/updates.test.ts`, only "rejects a missing token before redirecting to the release", "fails closed when the gate secret is not configured" and "rejects unknown platforms and unsafe filenames" (Q13) | no update download without the gate token, and no path injection |
+| | `apps/server/src/lib/instructions.test.ts`: the four stale-revision cases (Q24, under the standing rule) | a stale instruction revision never overwrites newer user-authored content |
+| | the real-storage e2e version (`ops/run-disposable-e2e.mjs:848-876`, Q24): delete. It adds one fact: SeaweedFS honours S3 conditional writes (`If-Match`/`If-None-Match`). That is a property of the pinned image, so verify it when the image changes, not on every run. Add this line to the SeaweedFS section of `penkra-backend/README.md`: "When bumping the SeaweedFS image (`chrislusf/seaweedfs:3.96` today), confirm a `PutObject` with a stale `If-Match` returns 412 before merging." | |
 | | unknown-email sign-in (Q15): move the e2e assertion (`ops/run-disposable-e2e.mjs:908-921`) into `apps/server/src/lib/auth.test.ts` as one case. Mock the mail sender. Assert that an unknown email gets the same response body and status as a known one, and that the sender is never called. | sign-in doesn't reveal which emails have accounts |
 | | e2e data-preservation scenario (`ops/run-disposable-e2e.mjs:506-565`, Q14): delete. It proves already-applied migrations of legacy queue and key data (already-run migrations rule). | |
 | | `app-registry-signing.test`, `app-registry-revocation.test`, `registry-permission-contract.test` | a tampered, revoked or over-permissioned App can't be published or installed |
@@ -1807,6 +1824,7 @@ Commit it as is.
 | | `apps/server/src/lib/account-auth-electron.test.ts`, only "rejects an unregistered client" and "retains state and PKCE verification for mobile" (Q5) | an authorization code is never issued to an unknown client, and mobile sign-in cannot skip state or PKCE. The other five cases (upstream pin, mobile cookie selection, shipped packets, legacy default, email verification) are visible when broken: delete |
 | | `apps/server/tests/webhooks.test.ts`, only "maps invalid Stripe signatures to a typed client error" and "rejects invalid Paystack webhook signatures" (Q8) | a forged payment event is never accepted. The other four cases (not-configured errors, signed-payload parsing, malformed signed payload) are visible or need a valid provider signature: delete |
 | | `apps/server/tests/durable-turns.test.ts`, whole file (Q8) | a terminal invalid turn releases the thread's strict FIFO (otherwise every later message silently stalls), and a non-terminal one stays retryable |
+| | `apps/server/src/lib/instructions.test.ts`, all four conditional-write cases (standing rule; Q24 remains open for real-storage coverage) | stale revisions cannot silently overwrite newer instruction content; missing-document creation cannot overwrite an existing object |
 | | **Role privileges (Q10): not a test file.** The check moves from `ops/run-disposable-e2e.mjs:576-615` into `.github/workflows/migrate.yml` step "Verify migrated schema", so it runs against the real database after every migration. See the SQL below. | developer and client roles can never read `pgboss.job` or call each other's enqueue functions |
 | `penkra-website` | `lib/download-assets.test.ts`, only "rejects untrusted download origins" | the download button can never point at a non-`https://github.com/penkrahq/penkra/releases/` file; losing that check silently ships an attacker's executable |
 | | `lib/electron-auth-query.test.ts`, only "rejects malformed padding and unrelated clients" and "accepts and preserves the separate mobile client while rejecting desktop overrides" | a sign-in request for an unknown `client_id`, flavor or instance is refused, so an authorization code is never issued for another app |
@@ -1820,9 +1838,40 @@ Commit it as is.
 | | `canvas/src/collection-cache.test.mjs`: only "collection caches are account scoped and malformed entries are ignored" (Q20) | another account never reads the cache |
 | | `canvas/src/share-people.test.mjs`: only "Navii receives only an account ID seed and initials remain local" (Q20) | names and emails never reach the avatar service |
 | | `canvas/src/vector-path.test.mjs`: only "DrawingML fill lowering preserves both source rules under either destination rule" (Q21) | exported shapes keep their fill geometry (silent corruption of the exported file) |
+| | `canvas/src/document-projection.test.mjs`: all three mutation and deletion cases (standing rule) | projected edits retain their structure and recursive deletions persist without corrupting the document |
+| | `canvas/src/canvas-imports.test.mjs`: both exact-revision/asset namespace and cycle cases (standing rule) | imports cannot silently use the wrong revision or stall on a cycle |
+| | `canvas/src/document-assets.test.mjs`: only "keeps SVG source bytes and prepares a separate renderer cache" (standing rule) | rendering does not replace original user asset bytes |
+| | `canvas/src/canvas-api.test.mjs`: retry-without-write-replay, separate recoverable/permanent deletion, direct and multipart snapshots, pending-update hydration, multipart asset bytes and ranged asset reassembly (standing rule) | saves and assets retain their data, writes are not replayed and a Trash action cannot become permanent deletion |
+| | `canvas/src/canvas-schema.test.mjs`: only "validation rejects mutual component recursion before resolver expansion" (standing rule) | recursive component references cannot stall expansion |
+| | `canvas/src/canvas-resolver.test.mjs`: dotted aliases and cycle rejection, export ancestor modes, qualified library references, imported paragraph style identity (standing rule) | cycles cannot stall resolution and exported content retains the correct values and library assets |
+| | `canvas/src/node-reference.test.mjs`: only "uses the authored path at runtime while resolving effective properties" (standing rule) | edits to nested component instances target the authored descendant rather than another node |
+| | `canvas/src/image-materialization.test.mjs`: durable local asset path, original SVG bytes, missing relative asset rejection, bounded remote response, and cancellation cases (standing rule) | imported image data is retained, missing files cannot be silently accepted and oversized downloads cannot exhaust the process |
+| | `canvas/src/document-model.test.mjs`: snapshot preservation, offline and incremental catch-up, duplicate remote updates, local-only undo, and inverse replacement update (standing rule) | saved documents and concurrent edits survive restoration, catch-up and undo |
+| | `canvas/src/document-screenshot.test.mjs`: only "large viewBox multi-subpath paths match in editor tiles and document export" (standing rule) | exported image geometry does not silently lose content shown in the editor |
+| | `canvas/src/export-bundle.test.mjs`: all five exclusive publication, collision, symlink and path validation cases (standing rule) | exports cannot overwrite existing files, mix concurrent bundles or escape their destination |
+| | `canvas/src/export-service.test.mjs`: only "directory extraction names artifacts by node ID and rejects collisions before writing" (standing rule) | invalid or colliding extraction paths cannot overwrite or partially publish files |
+| | `canvas/src/exporter-ir.test.mjs`: nested SVG modes, complete unsupported subtree, SVG paint order and raster backdrop cases (standing rule) | exported files retain authored content, ordering and appearance |
+| | `canvas/src/exporters/mobile-fonts.test.mjs`: all three font integrity and source-name collision cases (standing rule) | exported bundles cannot silently substitute fonts or lose a screen to a name collision |
+| | `canvas/src/exporters/pdfx-fonts.test.mjs`: only "PDF export rejects missing glyphs instead of drawing a silent notdef box" (standing rule) | PDF output cannot silently replace unsupported characters |
 | | everything else, including `browser/downloads-model.test.mjs` and `simulator/simulator-model.test.mjs` (Q22: its in-use refusal duplicates the host guard in `apps/desktop/src/simulatorManager.ts:261-285`, and its cancellation case is visible) | App UIs are reviewed by the planner |
 
-**Test command (`penkra-apps`):** the root `package.json` gets `"test": "node --test <the eight files above>"`. CI runs it in its single job.
+**Test command (`penkra-apps`):** the root `package.json` gets `"test": "node --test <the kept files above>"`. CI runs it in its single job.
+
+**`penkra-apps` CI (Q25).** The Apps are independent plain-JavaScript folders, so there is no typecheck step.
+- **Root `package.json`:**
+  - `"private": true`, no workspaces;
+  - devDependency `oxlint` exact `1.56.0`;
+  - scripts `"lint": "oxlint --quiet --report-unused-disable-directives"` and the `test` script above.
+- **Root `.oxlintrc.json`:** a copy of `penkra/.oxlintrc.json` with `ignorePatterns` = `["**/node_modules", "**/dist", "**/build", "**/output", "**/tmp", "canvas/vendor", "canvas/research", "canvas/compatibility", "**/*.min.js"]`.
+- **New `.github/workflows/ci.yml`**, one job `check` on `ubuntu-latest`, triggered by `push` to `main` and `workflow_dispatch`. Steps:
+  1. `actions/checkout@v7`;
+  2. `actions/setup-node@v6` with Node 22;
+  3. `oven-sh/setup-bun@v2` with `bun-version: 1.4.0`;
+  4. `npm ci`;
+  5. `bun install --cwd canvas --frozen-lockfile` (the Canvas export check needs those dependencies);
+  6. `npm run lint`;
+  7. `npm test`.
+- **Commit:** `Chore: one CI job for the Apps repo`. Lint errors follow the website's 20-error rule.
 | `penkra-node` | `tests/index.test.ts`, trimmed to four cases: "verifies Penkra's Ed25519 signature and invokes only the matching surface", "rejects unsigned invocation", "binds developer-page launches to the page audience and exact path", "keeps exact signed bytes through every supported adapter" (incl. its unauthenticated approval-form 403). Delete the other five cases (definition sync, output-bug reporting, channel-user linking, approval page render, approval submit) and any helper only they use | a forged or unsigned invocation, a launch token replayed on another path or audience, or an adapter that re-serializes the body would let a caller run a developer's operations; types and normal use never show this (implementer review, 2026-10-28) |
 | `penkra-app-expo` | none | |
 
