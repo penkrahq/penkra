@@ -91,3 +91,7 @@ accessibility element. A controlled held transfer and coordinate input then
 verified Pause (displayed Paused), Resume, Cancel (displayed Cancelled), and
 Try again; after the fixture released the bytes, the retry completed at 1 MiB.
 Neither a Production package nor a real large download was tested.
+
+## Local package and isolated runtime check (2026-10-29)
+
+A temporary copy of the current Browser source, excluding `node_modules` and `.DS_Store`, was packaged using the shared `packageAppDirectory` implementation used by the CLI. Validation succeeded for `com.penkra.browser` 0.2.14; the resulting 157,011-byte archive had SHA-256 `55d0de7541dd0897a89e2718ee0ab240a47c11dc760f2790974d864859366203`, passed `unzip -t`, and its `app.js` matched the source SHA-256 `83492f01cfe351c2b24cdca1961fb6bdceb60653b1fa2924f7cf3054c3def78b`. Independently, the same `testAppDirectory` function used by the CLI ran against the temporary source with Dev's Electron and compiled app-test host. Its isolated profile started, installed the App, validated generated help including `tab.open`, opened the tab ready, stopped, and reported the profile removed. This direct function invocation was not a registered CLI call and did not install the archive or exercise downloads in the test host; it is package validation and isolated startup evidence, not packaged Production download verification. No publication occurred.
