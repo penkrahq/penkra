@@ -1,0 +1,7 @@
+# Local Production candidate, 2026-10-29
+
+Built current desktop checkout `7fd245be0d9c9f5825a6874bc1a04bf5663365f6` with `bun scripts/build-desktop-artifact.ts --platform mac --target dmg --arch arm64 --local-sign --keep-stage`. The first build stopped in the standalone App-controller verifier after its five-second handshake deadline; the verifier passed when run independently, and the subsequent build completed. The build embedded required Apps 0.2.10 with digest `a541ff967066e9e57b7b829093f4b8798342fe9a34476ac8e750199838931c16`.
+
+The staged app is `../penkra-desktop-mac-stage-PcDPty/app/dist/mac-arm64/Penkra.app`; its `app.asar` SHA-256 is `208a2c7312f548437b990f3e2960a5d932e7129577cbaf720ce39d687cdd1285`. `codesign --verify --deep --strict` succeeded. Signature metadata identifies Developer ID Application and a timestamp. As expected for a local unnotarized build, the informational `spctl --assess --type execute` returned `rejected`, source `Unnotarized Developer ID`. In-memory inspection of the staged archive found the P40 `provider.binding.removed` marker and the registry trust-key ID `6066d5fcc9993e30`.
+
+This is a built and signature-verified candidate, not a Production update or a completed live Claude validation. The required current Production database snapshot/rehearsal and updater handoff have not been performed for this candidate. No Production app or database was modified.
