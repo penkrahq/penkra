@@ -1411,6 +1411,39 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+### P38. Auto-steer settings: "Conversations" in General (operator, 2026-10-29)
+
+**Today:** a message to a running thread is queued until the turn ends (`apps/server/src/cleanCore/threadQueue.ts:22` `planSend`). It steers only when the sender asks:
+- in the composer, ⌘↩ (`ChatView.tsx:5826-5832`);
+- for agents, `now` on `penkra_send_message` (`AgentGateway.ts:342,386`).
+
+**Decision (operator):** two server settings in a new General → **Conversations** group, both **off by default**. When on, a plain send to a running thread steers instead of queueing.
+
+**Design (planner, done):** `apps/web/src/components/settings/conversations-section-shared/ConversationsSectionShared.tsx`, with a story at `Settings/Sections/Conversations`. The implementer wires it and doesn't restyle it.
+- **"Steer my messages":** composer sends. The description names the shortcut that does the other thing: off → "Press ⌘↩ to steer one anyway"; on → "Press ⌘↩ to queue one instead".
+- **"Steer messages from other threads":** agent sends that come from another Penkra thread.
+
+**Wiring:**
+1. `packages/contracts/src/settings.ts` `ServerSettings`: add `conversations: { steerComposerMessages: boolean, steerThreadMessages: boolean }`. Both decode to `false`.
+2. **Server decision.** In the send path, before `planSend`, a message whose `dispatchMode` is the default `"queue"` becomes `"steer"` when all of these hold:
+   - the thread is running;
+   - its queue is empty, so queued messages keep their order;
+   - the provider supports native steer. OpenCode, or a different account selected, stays queued: auto-steer never interrupts. An explicit `now`/⌘↩ keeps today's interrupt-and-deliver.
+   - the setting for the message's origin is on: `user` → `steerComposerMessages`, `agent{…}` → `steerThreadMessages`.
+3. **Explicit choices still win.** The composer sends `dispatchMode` explicitly:
+   - setting off: ↩ = `"queue"`, ⌘↩ = `"steer"` (today's behaviour);
+   - setting on: ↩ = `"steer"`, ⌘↩ = `"queue"`.
+
+   The server applies the auto rule only when the client sent no explicit mode. Add `dispatchMode` as optional on the input and let the composer always send it. Agents that pass `now` are unchanged; without `now` the setting decides.
+4. **General page** (`SettingsGeneralPage.tsx`): render `ConversationsSectionShared` first, above "Open with". Read and write through `serverQueryKeys.settings()` and `server.updateSettings({ conversations: … })` with the same optimistic pattern as `SkillsSettingsPanel.tsx:63-91`. `disabled` stays true while the settings query hasn't loaded.
+5. **Phone:** sends from the phone are `user` origin and follow `steerComposerMessages`. No phone UI.
+6. **Tool description:** update `AgentGateway.ts:326` so agents know a busy target may steer by the owner's setting, and that `now` still forces it.
+7. **Check in Penkra Dev:**
+   - with both off, behaviour is unchanged;
+   - with "Steer my messages" on, ↩ during a Codex turn shows the message joining that turn (`steered` result), and ⌘↩ queues it;
+   - on an OpenCode thread ↩ queues;
+   - a thread-to-thread send steers only with the second switch on.
+
 ### P37. Opening Apps fails: "No trusted Penkra registry signing key is configured" (operator, 2026-10-29)
 
 **Cause (measured).**
