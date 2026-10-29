@@ -33,6 +33,13 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q9 (P36 backend CI, 2026-10-28 15:49): The backend root and server/relay package scripts contain no `lint` command or lint configuration, but P36 requires lint in every CI job. Should the backend use the same oxlint version/configuration chosen for the website? No backend lint changes have been made. → answered: P36 "Wiring per repo", backend lint: oxlint 1.56.0, and CI drops the e2e steps
 
+- [x] Q10 (P36 backend e2e classification, 2026-10-28 15:52): `penkra-backend/ops/run-disposable-e2e.mjs:576-615` checks real PostgreSQL role privileges, including that developer and client roles cannot read the job queue or invoke each other's enqueue functions. I found no matching assertions in backend test files. This protects a silent security boundary and appears NEEDED under P36. Where should this check be retained, given it requires a disposable PostgreSQL instance? The e2e script and CI steps remain intact while classification continues. → answered: P36 backend rows plus "role-privilege check": a migrate.yml post-migration check against the real database
+
+- [x] Q11 (P36 desktop security tests, 2026-10-28 15:55): `apps/server/src/wsRpc.auth.test.ts` verifies that unauthorized and legacy-token WebSocket upgrades are rejected on non-loopback bindings; `apps/server/src/auth/Layers/ServerAuth.test.ts` also verifies logout invalidates its WebSocket ticket. These appear to guard silent unauthorized access, but the desktop kept-test table has no local authentication area. Where should these assertions be retained? Both files remain intact. → answered: P36 step 2 kept table, "Local auth": three cases of wsRpc.auth.test.ts, two of ServerAuth.test.ts
+
+- [x] Q12 (P36 iPhone test timing, 2026-10-28 16:00): The retained `PenkraMobile` Xcode test plan passed 37 tests with no skips, but the simulator launch took 384.6 seconds (Xcode sample showed a CoreSimulator application-launch wait). A rerun after regenerating the project is still active beyond one minute. P36 requires the test command under one minute; should the gate measure test execution separately from simulator launch, or is a different supported runner required? The active rerun is not being restarted. → answered: P36 "Wiring per repo": only test-without-building on a booted simulator is timed
+
+
 ## 0. Rules
 
 1. **Where:** one checkout, on `main`. No worktrees and no branches, ever (operator, 2026-10-28; `AGENTS.md`). Parallel agents split work by file. That checkout is `penkra/` (since 2026-10-28; `penkra-worktrees/release-0143` is removed, see P36 step 1.5). Never run a bare `git stash`.
@@ -1635,6 +1642,8 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 | Data | `apps/server/src/persistence/Migrations.test.ts` | all migrations run in order on a fresh database **and on a real older database** (new: see step 4) |
 | | `persistence/MigrationBackup.test.ts`, `src/restoreMigrationBackup.test.ts` | the pre-migration backup is written and restores |
 | Runtime | `apps/server/src/provider/ThreadRuntime.test.ts` | start/stop state machine, including P30 |
+| Local auth (Q11) | `apps/server/src/wsRpc.auth.test.ts`, only "rejects an unauthorized websocket upgrade on a non-loopback bind", "does not accept a legacy query token on a non-loopback bind" and "disables the legacy loopback query token when an HTTPS public origin is configured" | nobody on the LAN can open the server's WebSocket without a session |
+| | `auth/Layers/ServerAuth.test.ts`, only "logs out the current session, invalidates its websocket ticket, and preserves others" and "bootstraps a remote owner session without accepting the legacy websocket token" | a logged-out ticket and the legacy token never open a session. The other cases (accept paths, error mapping, pairing issuance, listing) break visibly: delete them and helpers only they use |
 | Release | `apps/desktop` `smoke-test` (`scripts/smoke-test.mjs`) | the installed app launches; run before shipping only |
 
 **Step 3: delete everything else, in one commit.**
@@ -1733,6 +1742,7 @@ Commit it as is.
 | | `apps/server/src/lib/account-auth-electron.test.ts`, only "rejects an unregistered client" and "retains state and PKCE verification for mobile" (Q5) | an authorization code is never issued to an unknown client, and mobile sign-in cannot skip state or PKCE. The other five cases (upstream pin, mobile cookie selection, shipped packets, legacy default, email verification) are visible when broken: delete |
 | | `apps/server/tests/webhooks.test.ts`, only "maps invalid Stripe signatures to a typed client error" and "rejects invalid Paystack webhook signatures" (Q8) | a forged payment event is never accepted. The other four cases (not-configured errors, signed-payload parsing, malformed signed payload) are visible or need a valid provider signature: delete |
 | | `apps/server/tests/durable-turns.test.ts`, whole file (Q8) | a terminal invalid turn releases the thread's strict FIFO (otherwise every later message silently stalls), and a non-terminal one stays retryable |
+| | **Role privileges (Q10): not a test file.** The check moves from `ops/run-disposable-e2e.mjs:576-615` into `.github/workflows/migrate.yml` step "Verify migrated schema", so it runs against the real database after every migration. See the SQL below. | developer and client roles can never read `pgboss.job` or call each other's enqueue functions |
 | `penkra-website` | `lib/download-assets.test.ts`, only "rejects untrusted download origins" | the download button can never point at a non-`https://github.com/penkrahq/penkra/releases/` file; losing that check silently ships an attacker's executable |
 | | `lib/electron-auth-query.test.ts`, only "rejects malformed padding and unrelated clients" and "accepts and preserves the separate mobile client while rejecting desktop overrides" | a sign-in request for an unknown `client_id`, flavor or instance is refused, so an authorization code is never issued for another app |
 | | `lib/auth-client.test.ts`, only "returns the mobile client to its own scheme without changing desktop callbacks" | the code is never returned to an unknown app's scheme (`unknown-app` and dev-instance mobile → `undefined`) |
@@ -1744,6 +1754,13 @@ Commit it as is.
 **Wiring per repo:**
 - Its test command runs only the kept files, in under a minute.
   - For `penkra-app`, that is the Xcode test plan of the unit-test target listing only the kept test classes.
+  - **How the one-minute limit is measured for `penkra-app` (Q12):** the limit covers running the tests, not building the app or booting the simulator.
+    1. `xcrun simctl boot "iPhone 17"` (or any installed iPhone simulator) and wait for `xcrun simctl bootstatus <udid> -b`.
+    2. `xcodebuild build-for-testing -scheme PenkraMobile -testPlan PenkraMobile -destination 'id=<udid>'`.
+    3. `time xcodebuild test-without-building` with the same arguments.
+    - Step 3 must take under 60 s; report its time and the `xcresult` test duration.
+    - A cold CoreSimulator launch, like the 384.6 s one, is an environment cost and is not counted. Rerun step 3 on the booted simulator.
+    - If step 3 is still over 60 s on a booted simulator, write the `xcresult` per-test durations into section Q. Don't change the runner.
   - The UI-test target is removed from the scheme and the project.
 - Its CI (if any) is one job: typecheck, lint, tests.
   - **`penkra-website` lint (Q3):** add `oxlint` at the desktop's version, exact `1.56.0`, as a devDependency (`pnpm add -D oxlint@1.56.0`).
@@ -1751,6 +1768,27 @@ Commit it as is.
     - New `.oxlintrc.json`, a copy of `penkra/.oxlintrc.json` (same plugins, categories and three rules) with `ignorePatterns` = `[".next", "storybook-static", "node_modules", "*.tsbuildinfo", "next-env.d.ts"]`.
     - `ci.yml` gets a `Lint` step (`pnpm lint`) between `Typecheck` and `Test`. `Build` stays.
     - One commit: `Chore: lint the website with oxlint`. Errors found by `--quiet` are fixed in that commit; if there are more than 20, list them in section Q instead of fixing.
+  - **`penkra-backend` role-privilege check (Q10).** Append this block to the `DO $verify$` body in `migrate.yml` "Verify migrated schema", before its final `END`. It uses the same roles as the step "Reconcile client-schema guard" and the same expectations as the e2e assertion. Make it in the same commit that deletes the e2e suite.
+    ```sql
+    DECLARE r record;
+    ```
+    goes in the `DECLARE` section, and in the body:
+    ```sql
+    SELECT client_role, developer_role INTO r FROM core.client_schema_guard_config WHERE singleton;
+    IF NOT has_table_privilege(r.developer_role, 'client.approval', 'SELECT,INSERT,UPDATE')
+       OR NOT has_table_privilege(r.developer_role, 'client.notification', 'INSERT')
+       OR NOT has_table_privilege(r.developer_role, 'client.organization_key', 'SELECT')
+       OR has_table_privilege(r.developer_role, 'pgboss.job', 'SELECT')
+       OR has_table_privilege(r.client_role, 'pgboss.job', 'SELECT')
+       OR NOT has_function_privilege(r.developer_role, 'pgboss.enqueue_approval_execution(uuid,uuid,uuid)', 'EXECUTE')
+       OR has_function_privilege(r.developer_role, 'pgboss.enqueue_agent_turn(uuid,uuid)', 'EXECUTE')
+       OR NOT has_function_privilege(r.client_role, 'pgboss.enqueue_agent_turn(uuid,uuid)', 'EXECUTE')
+       OR has_function_privilege(r.client_role, 'pgboss.enqueue_approval_execution(uuid,uuid,uuid)', 'EXECUTE')
+    THEN
+      RAISE EXCEPTION 'Role privileges wrong after migration: developer %, client %', r.developer_role, r.client_role;
+    END IF;
+    ```
+    - Before deleting the e2e suite, read the rest of `ops/run-disposable-e2e.mjs` for other `NEEDED` assertions. Any such assertion becomes a `migrate.yml` check if it is about database state, otherwise it goes to section Q.
   - **`penkra-backend` lint (Q9):** the same tool and config as the website. Exact `oxlint@1.56.0` as a root devDependency.
     - Root `package.json`: `"lint": "oxlint --quiet --report-unused-disable-directives"`.
     - Root `.oxlintrc.json`: a copy of `penkra/.oxlintrc.json` with `ignorePatterns` = `["**/dist", "node_modules", "*.tsbuildinfo", "services/sandbox/penkra-sandbox", "tmp"]`.
