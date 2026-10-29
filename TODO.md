@@ -1413,6 +1413,31 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+### P40. "Cannot route thread … because no persisted provider binding exists" is back (operator, 2026-10-29)
+
+**Not fixed before.** The earlier item (the provider-error table, row "PS `1990`") only replaced a string match on this message with a typed `Option`. It classified the error; it never removed its cause.
+
+**Seen (Production `server.log`):**
+- thread `c53cde4d-…` (Claude) went `running → ready` at 17:35:47 UTC, then logged nothing;
+- at 18:35:49 a delivery of 4 combined messages logged `provider.delivery.prepared` and `wire_input`, then failed in `ProviderService.sendTurn` with this error;
+- no stop, retirement or `native_termination_unconfirmed` line was logged for the thread in between.
+
+**Cause (code):**
+- `cleanCore/turnDispatch.ts:77-105` decides whether to start a session from `provider.listSessions()`. `ProviderService.listSessions` (`ProviderService.ts:2131-2156`) returns every **adapter** session, whether or not a persisted binding exists.
+- `sendTurn` routes only through the binding (`resolveRoutableSession`, `:1339-1362`).
+- When the adapter still holds a session but the binding is gone, dispatch skips `ensure` and `sendTurn` fails. Three paths remove the binding: `:419` `retireNativeContinuation`, `:1503` a failed replacement, `:1927` stop.
+- Which path removed it here isn't proven, because binding removal isn't logged.
+
+**Fix (one commit, `Step P40: route dispatch on the binding, never an orphan adapter session`):**
+1. **Dispatch asks the same question `sendTurn` does.** Replace the `listSessions()` lookup in `turnDispatch.ts` with a `ProviderService` method `routableSession(threadId)`: `Some` only when a binding exists **and** its adapter `hasSession`. If it returns `None`, `ensure` as today.
+2. **Idle stop can't interleave.** Hold `withBindingWriteLock(threadId)` from the routability check through `sendTurn`/`steerTurn` admission, so an idle stop or retirement waits for the send, or the send sees the binding gone and ensures.
+3. **No adapter session without a binding.** `listSessions` excludes adapter sessions with no binding. Each one found is logged `provider.session.orphaned {threadId, provider}` and disposed through `lifecycle.dispose` before ensure starts a new one.
+4. **Every binding removal is logged:** `provider.binding.removed {threadId, provider, path: "stop"|"retire"|"replacement-failed", reason}` at `:419`, `:1503` and `:1927`, so the next occurrence names its path.
+5. **The failed messages:** the 4 combined messages are already kept as failed (D2) and go out with the next send. No migration or data change is needed.
+6. **Check in Penkra Dev:**
+   - start a Claude thread and let it idle-stop (set `threadSessionIdleMs` low through the existing option in a Dev-only run), then send: it starts a new session and delivers;
+   - force `retireNativeContinuation`, then send: it delivers, and `provider.binding.removed path=retire` is logged.
+
 ### P39. `penkra app publish` fails on a busy Mac: guessed deadlines and a torn result file (operator, 2026-10-29)
 
 **Seen:** `penkra app publish --directory …/readaloud/dist --visibility public` failed twice. The first time with "Unexpected end of JSON input"; the second with `App integration phase "tab-open" exceeded 10000 ms.` The App itself is fast; the Mac was under load.
