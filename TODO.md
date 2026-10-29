@@ -88,7 +88,9 @@ The implementer writes each question here instead of in chat. The planner checks
 
 - [x] Q36 (P36 vector export fidelity, 2026-10-28): `canvas/compatibility/vector-fidelity.test.mjs`, `pdf-vector-render.test.mjs`, `raster-compositing-fidelity.test.mjs` and `powerpoint-render-evidence.test.mjs` compare generated vector, blend and raster outputs against Canvas or native PowerPoint captures, including even-odd holes and clipped geometry. They may detect silently corrupted exports; they require Chrome/Poppler and/or research capture files absent from the Apps CI contract. Which should remain and where should their tools run? The files remain intact. → answered: delete. Visual drift is visible, and the silent fill-rule case is already kept as a unit case (Q21) (P36 "Canvas export compatibility suites")
 
-- [ ] Q37 (P36 vendored OpenPencil tests, 2026-10-28): `penkra-apps/canvas/vendor/open-pencil/source` contains a complete vendored upstream source tree, including hundreds of tracked upstream tests and test fixtures. The Apps root suite does not execute them, and P36 does not say whether third-party vendored tests are within the deletion rule. Should the vendored source tree remain intact, or must its tests also be classified and removed? The vendor tree remains intact.
+- [x] Q37 (P36 vendored OpenPencil tests, 2026-10-28): `penkra-apps/canvas/vendor/open-pencil/source` contains a complete vendored upstream source tree, including hundreds of tracked upstream tests and test fixtures. The Apps root suite does not execute them, and P36 does not say whether third-party vendored tests are within the deletion rule. Should the vendored source tree remain intact, or must its tests also be classified and removed? The vendor tree remains intact. → answered: leave `canvas/vendor/open-pencil/source` intact. Vendored third-party source is outside P36: its tests never run in our suite, and editing it would complicate upstream syncs
+
+- [x] Q38 (P36 Canvas compatibility assets, 2026-10-28): No retained test references `canvas/compatibility/mobile-fixtures/` or `canvas/research/` captures, but active QA scripts use both: `generate-mobile-qa-fixtures.mjs` and `generate-font-delivery-fixtures.mjs` use the projects, `verify-mobile-vectors.mjs` and `verify-powerpoint-vectors.mjs` use captures, and `src/capability-tables.mjs` cites several captures as supporting evidence. Step 3 says to delete assets only the removed tests use, then says to delete these if no kept file uses them. Should the active scripts and their evidence be retained, or should they be removed along with the assets? I have preserved them. → answered: delete the verify/generate QA scripts, `compatibility/` (except the conformance check) and `research/`. `capability-tables.mjs` cites the pre-deletion commit instead of the paths (P36 "Canvas export compatibility suites")
 
 ## 0. Rules
 
@@ -1692,6 +1694,67 @@ Then `rmdir penkra-worktrees`. (`/.penkra/` is ignored in `penkra/`.)
 | Data | `apps/server/src/persistence/Migrations.test.ts` | all migrations run in order on a fresh database **and on a real older database** (new: see step 4) |
 | | `persistence/MigrationBackup.test.ts`, `src/restoreMigrationBackup.test.ts` | the pre-migration backup is written and restores |
 | Runtime | `apps/server/src/provider/ThreadRuntime.test.ts` | start/stop state machine, including P30 |
+| Data | `packages/shared/src/threadExport.test.ts`, only the running-turn and streaming-message refusals | prevents incomplete thread exports |
+| Data | `packages/shared/src/migrationRecovery.test.ts`, only resume-budget and malformed-marker cases | fail closed on untrusted recovery markers and bound migration retries |
+| Security | `packages/shared/src/windowsProcess.test.ts`, only current-directory command rejection and batch control-character refusal | prevents workspace executable hijacking and shell command injection |
+| Security | `packages/shared/src/windowsCertificate.test.ts`, only incomplete-pin and mismatched-signer refusal | prevents accepting an incorrectly signed Windows release |
+| Data | `packages/shared/src/serverSettings.connectionDefaults.test.ts`, only existing or explicit defaults surviving initialization and unrelated-provider preservation | prevents background defaults from silently replacing the user’s connection choices |
+| Security and data | `packages/shared/src/desktopIdentity.test.ts`, only bundle IDs, auth schemes and numbered Dev identities | keeps production and Dev credentials and user data separated |
+| Security | `packages/shared/src/logging.test.ts`, only the startup rotation case | checks private permissions on logs that can contain personal data |
+| Data | `packages/shared/src/conversationRollback.test.ts` | identifies only the turns in a requested rollback tail |
+| Security | `packages/sdk/src/permissions.test.ts`, only audience changes and expanded-permission review | prevents App updates gaining new authority without review |
+| Security | `packages/sdk/src/manifest.test.ts`, only unsafe paths, identity audience, unsupported authority and bounded schema cases | rejects unsafe App declarations |
+| Security | `packages/contracts/src/providerUsage.test.ts` | requires explicit connection IDs for provider usage |
+| Security and data | `packages/contracts/src/orchestration.test.ts`, only activity payload round-trip, legacy secret removal and unsafe image rejection | prevents silent payload loss, secret propagation and SVG injection |
+| Data | `packages/contracts/src/providerRuntime.test.ts`, only provider event text round-trip | preserves provider-authored whitespace |
+| Security | `packages/contracts/src/provider.test.ts`, only missing runtime-mode refusal | requires an explicit permission mode for provider sessions |
+| Security | `apps/desktop/src/diagnosticsQaEnvironment.test.ts` | strips QA secrets and fixtures from packaged runtime |
+| Security | `apps/desktop/src/simulatorLicenseReview.test.ts` | escapes untrusted license text in privileged chrome |
+| Runtime | `apps/desktop/src/serverListeningDetector.test.ts` | readiness across log chunks and failure cannot silently stall startup |
+| Runtime | `apps/desktop/src/protectedPublisher.test.ts`, only observer isolation | an observer failure cannot silently prevent later installation and tab notifications |
+| Security | `apps/desktop/src/appBlobUrlRegistry.test.ts` | confines blob access and revocation to the originating App and tab |
+| Security | `apps/desktop/src/desktopPlatform.test.ts`, only platform trust and updater policies | prevents silently using an inappropriate release trust policy |
+| Data | `apps/desktop/src/bufferedPreloadEvent.test.ts` | preserves startup and remount events |
+| Security | `apps/desktop/src/simulatorNativeCommand.test.ts`, only shell-free invocation | prevents shell interpolation of simulator arguments |
+| Data | `apps/desktop/src/appTabIdleClose.test.ts` | avoids stale idle-close writes racing tab selection |
+| Security and data | `apps/desktop/src/appSettings.test.ts`, only vault-key identity | prevents sensitive setting collisions and raw names in vault keys |
+| Security | `apps/desktop/src/appTabResourceStores.test.ts` | isolates and revokes watch and subscription authority by owner |
+| Security | `apps/desktop/src/desktopProtocolSchemes.test.ts` | preserves privileged content and auth scheme registration |
+| Security | `apps/desktop/src/appRendererIdentityStore.test.ts` | prevents renderer identity replacement and cross-generation detachment |
+| Security | `apps/desktop/src/remoteAccessIpc.test.ts` | restricts remote-access IPC to the shell and current account |
+| Security | `apps/desktop/src/appRegistryIpc.test.ts`, only undeclared-field refusal | prevents arbitrary request targets through registry IPC |
+| Security | `apps/desktop/src/remoteAccessController.test.ts`, only cancelled enable and failed-registration cases | access cannot be re-enabled after disable or failed registration |
+| Data | `apps/desktop/src/backendStartupBlock.test.ts`, only recognized database safety blocks | detects corruption, locks and unsafe runtimes before retries |
+| Security | `apps/desktop/src/appIdentityService.test.ts`, only pairwise identity case | prevents disclosure of account identifiers and cross-App identity correlation |
+| Security | `apps/desktop/src/devRemoteDebugging.test.ts`, only default-off case | debugging is not exposed without explicit configuration |
+| Security | `apps/desktop/src/appNetworkFetch.test.ts`, only address classification and unsafe request refusals | constrains mediated App network requests |
+| Runtime | `apps/desktop/src/backendProcessOutput.test.ts`, only detector delivery | startup output reaches the safety and readiness detectors |
+| Security | `apps/desktop/src/remoteLifecycleHost.test.ts` | serializes remote lifecycle transitions and blocks replacement before cleanup |
+| Security | `apps/desktop/src/accountAuth.test.ts`, only insecure origin and callback refusals | confines auth callbacks and avoids insecure remote sign-in |
+| Security | `apps/desktop/src/appTheme.test.ts`, only CSS injection refusal | prevents stylesheet injection into App chrome |
+| Security | `apps/desktop/src/appleAppiumServer.test.ts` | keeps automation loopback-only and limits process-group cleanup |
+| Security | `apps/desktop/src/updateArtifactIdentity.test.ts`, only changed, missing and symlink refusals | prevents installing a substituted update |
+| Data | `apps/desktop/src/bundleSwapDetection.test.ts`, only unstable or unreadable bundle cases | prevents using an incomplete application snapshot |
+| Security | `apps/desktop/src/appPermissionQuery.test.ts` | scopes grants to the renderer’s App and Space and denies undeclared authority |
+| Security and data | `apps/desktop/src/appDataVault.test.ts`, only scoped persistence and scoped erasure | protects secrets across Apps and Spaces and preserves unrelated secrets |
+| Security | `apps/desktop/src/appIdentityToken.test.ts`, only scoped token request and audience refusal | protects Account cookies and identity token scope |
+| Security | `apps/desktop/src/androidEmulatorLauncher.test.ts`, only authenticated launcher and endpoint checks | confines emulator access to its authenticated endpoint |
+| Security | `apps/desktop/src/desktopStaticProtocol.test.ts`, only encoded traversal refusal | keeps protocol reads inside the static root |
+| Security | `apps/desktop/src/appScopedFilePaths.test.ts`, only traversal and symlink escape refusals | confines App file access to selected paths |
+| Data | `apps/desktop/src/appAccountDataSubscriptionBridge.test.ts`, only early event delivery | prevents losing Account-data events during subscription handshake |
+| Data | `apps/desktop/src/appTabIdleRetention.test.ts`, only selected-tab and visibility recheck cases | avoids closing a visible App tab through a stale idle decision |
+| Security | `apps/desktop/src/accountServiceEndpoints.test.ts`, only partial environment and insecure endpoint refusals | avoids mixing Account environments or sending credentials to insecure endpoints |
+| Data | `apps/desktop/src/simulatorHostRuntime.test.ts`, only durable restoration and corrupt-state recovery | preserves device definitions and reports corrupt state |
+| Data | `apps/desktop/src/updateInstallPreparation.test.ts`, only cancellation and recovery coordination | prevents cancelled update preparation racing recovery |
+| Runtime | `apps/desktop/src/activeWorkPowerBlocker.test.ts`, only server-work and renderer isolation cases | keeps active server work from silently sleeping |
+| Security and data | `apps/desktop/src/appStorage.test.ts`, only path escape, scoped erasure and download collision cases | confines App storage and protects unrelated files |
+| Security | `apps/desktop/src/appSideloadOwnership.test.ts`, only ownership conflict and identity audience cases | confines sideload identity and token audience |
+| Security and data | `apps/desktop/src/providerCredentialVault.test.ts` | protects encrypted secrets, credential identity and single-use or revoked leases |
+| Security | `apps/desktop/src/appScopedFileHandleStore.test.ts`, only cross-owner and revocation cases | confines selected file handles to their App and Space |
+| Data | `apps/desktop/src/composerDraftJournal.test.ts` | preserves draft attachments and acknowledged voice data across interruption |
+| Data | `apps/desktop/src/simulatorDeviceStore.test.ts`, only persistence, quarantine and concurrent replacement cases | preserves device definitions and corrupt state |
+| Data | `apps/desktop/src/appUpdateJournal.test.ts` | recovers interrupted App updates and quarantines corrupt journals |
+| Data | `apps/desktop/src/desktopStorageMigration.test.ts`, only snapshot, large draft and stale-write cases | preserves exported settings and drafts without overwriting newer data |
 | Local auth (Q11) | `apps/server/src/wsRpc.auth.test.ts`, only "rejects an unauthorized websocket upgrade on a non-loopback bind", "does not accept a legacy query token on a non-loopback bind" and "disables the legacy loopback query token when an HTTPS public origin is configured" | nobody on the LAN can open the server's WebSocket without a session |
 | | `auth/Layers/ServerAuth.test.ts`, only "logs out the current session, invalidates its websocket ticket, and preserves others" and "bootstraps a remote owner session without accepting the legacy websocket token" | a logged-out ticket and the legacy token never open a session. The other cases (accept paths, error mapping, pairing issuance, listing) break visibly: delete them and helpers only they use |
 | | `apps/server/src/authEffectRoute.test.ts`, only "rejects every cookie-authenticated mutation without a trusted origin" and "rejects ambient cookie uploads without an origin and accepts explicit bearer auth" (Q16) | CSRF: no cookie-authenticated mutation or upload from an untrusted or missing origin |
@@ -1734,6 +1797,8 @@ This was the planner's mistake.
 - `NEEDED`.
 
 Any `NEEDED` assertion not already covered by the kept list is moved into the kept file for its area, with no new files. The commit message lists every `NEEDED` assertion moved, and states that all other files were checked. If an area needs a test the table lacks, it goes back to the planner; the implementer does not add files.
+
+**Vendored third-party source** (`canvas/vendor/**`) is outside P36 and stays intact (Q37).
 
 **Standing rule for `NEEDED` cases in files not in the tables (planner, 2026-10-28, from Q13–Q22).** Don't ask the planner about these.
 - An existing case is `NEEDED` when it proves a refusal or an invariant in one of these classes:
@@ -1940,6 +2005,15 @@ Commit it as is.
   - export appearance is the planner's review in the real app;
   - the one silent geometry loss (fill rules) is already kept as a unit case in `vector-path.test.mjs` (Q21).
 - **Before deleting,** check the `mobile-fixtures/` projects and `canvas/research/` captures for anything a kept file uses. If nothing uses them, delete them with the tests.
+- **Q38 decision, which replaces the previous bullet:**
+  - **Delete** the QA harnesses and their inputs:
+    - `scripts/verify-mobile-corners.mjs`, `verify-mobile-gaps.mjs`, `verify-mobile-shape-opacity.mjs`, `verify-mobile-vectors.mjs`, `verify-powerpoint-vectors.mjs`, `verify-roleless-pdf.mjs`;
+    - `scripts/generate-mobile-qa-fixtures.mjs`, `generate-font-delivery-fixtures.mjs`;
+    - `canvas/compatibility/` except the kept `pdf-profile-conformance.test.mjs` and the files it imports;
+    - `canvas/research/` (≈236 MB).
+    They are measurement tests in script form, and the same P36 reasoning applies. `scripts/generate-icon-chunks.mjs` is a build step: keep it.
+  - **`src/capability-tables.mjs` keeps every row and its status and measured claims.** In each evidence string, replace the cited paths (`compatibility/…`, `research/…`, `scripts/verify-…`) with `(evidence removed in P36; see <sha>)`. `<sha>` is the last commit that contains those files, i.e. the parent of the deletion commit. The claims stay true and traceable in git, with no dangling paths.
+  - **Commit:** the deletion and the citation edit go together in the P36 deletion commit for `penkra-apps`.
 
 **`penkra-apps` CI (Q25).** The Apps are independent plain-JavaScript folders, so there is no typecheck step.
 - **Root `package.json`:**
