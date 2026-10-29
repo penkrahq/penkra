@@ -37,3 +37,5 @@ With the initial-offset bottom anchor restored, but the size-change anchor and e
 Adding a non-animated `scrollTo` on last-row identity (including initial observation) also rendered the same conversation on two openings, but both landed near the earlier messages. That comparison did not reach the latest row. A subsequent temporary build yields once before the same scroll request to investigate scheduling; yielding is not evidence that layout has completed and this remains an experiment.
 
 The temporary `Task.yield()` comparison opened the long conversation at the newest message on two consecutive openings, with rows visible. This is encouraging but does not establish a reliable layout-completion guarantee or test pagination, new messages, or other devices, so it is not accepted as a fix.
+
+A temporary `ScrollPosition` bottom-edge comparison (initial bottom edge plus a bottom-edge request on last-row change) displayed the long transcript, but its first opening landed near earlier messages rather than the newest row. It is not accepted as a fix. The comparison source was restored; the simulator still has that experimental binary running.
