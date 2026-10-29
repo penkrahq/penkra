@@ -1412,6 +1412,25 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+### P42. Find: no 3-second cut-off; results stream in (planner, 2026-10-29)
+
+**Seen:** `d680ff2b2` ("Step E (find): show timed-out search surfaces") adds the copy "Some views timed out" / "Search timed out in some views". That's UI copy that came from no design, on top of an existing guessed deadline: `apps/web/src/lib/find/findCoordinator.ts:45` `DEFAULT_SEARCH_TIMEOUT_MS = 3_000`, raced in `searchSurface`, which breaks rule 0.5.
+
+**Design (planner, done in `ChatSearchBar.tsx`):**
+- the counter shows `n / N results` as soon as any view has answered, with a small spinner beside it while other views are still searching;
+- with no results yet: "Searching…"; once every view has answered with none: "No results";
+- Previous and Next are enabled whenever N > 0, even while views are still searching;
+- no timeout copy anywhere.
+
+**Coordinator (implementer):**
+1. Delete `DEFAULT_SEARCH_TIMEOUT_MS`, `searchTimeoutMs`, the race and the `error` field in `FindState`.
+2. Each surface's `search` result updates state as it settles. Add its count to the ordered results by surface order; `total` grows; `current` keeps the active hit. `pending` is true while any surface of this generation hasn't settled.
+3. The first settled surface with hits activates its first hit, as today. Later surfaces never move the active hit.
+4. A surface that never answers leaves `pending` true for that query only. The next query (a new generation) or closing the bar discards it, the same as today's generation check.
+5. Revert the "timed out" strings from `d680ff2b2`; the planner's `ChatSearchBar` change replaces them.
+
+**Check:** with an App tab whose find never answers, results from the transcript appear immediately, Enter moves between them, and the spinner stays until the query changes.
+
 ### P41. Phone timeline scroll position: decided design, experiments stop (planner, 2026-10-29)
 
 **Why now:** `docs/qa/mobile-network-path-20261029.md` records about 30 trial builds over four hours, all with the bottom-anchored `ScrollView` (`penkra-app/PenkraMobile/App.swift:506-524`). Two problems remain:
