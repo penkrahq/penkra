@@ -1582,6 +1582,8 @@ Commit: `Step P40: dispatch uses the same routability as sendTurn`.
    - on an OpenCode thread ↩ queues;
    - a thread-to-thread send steers only with the second switch on.
 
+**Dev checks (2026-10-29):** The default queue, Codex plain-send steer, opposite shortcut, phone send, and thread-to-thread switch behavior were observed with GPT-6 Luna Low. OpenCode's unsupported-provider fallback was observed using Beam Free: the follow-up queued and started separately. Both switches were restored to off. Details and the temporary Git workaround are in `docs/qa/mobile-pairing-environment-20261028.md`.
+
 ### P37. Opening Apps fails: "No trusted Penkra registry signing key is configured" (operator, 2026-10-29)
 
 **Cause (measured).**
