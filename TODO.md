@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q64 (R5 physical iPhone local topology, 2026-10-30): The connected iPhone 13 is available and `com.penkra.mobile` is installed, but Q51 specifies `localhost` account and relay endpoints only for the Simulator. On a physical phone, loopback is the phone, not the Dev Mac; `penkra-app/PenkraMobile/AccountAuth.swift:54-61` and `Store.swift:1292-1295` also reject non-loopback local overrides. The Mac's local relay is bound to 127.0.0.1:3013. Please specify an isolated, supported physical-device path to the same local account and relay, including how to preserve the installed app's data and avoid exposing services or credentials to the LAN. The phone was unlocked and displaying an active WorkApp test session; no Penkra installation, sign-in, or pairing was changed.
+- [x] Q64 (R5 physical iPhone local topology, 2026-10-30): The connected iPhone 13 is available and `com.penkra.mobile` is installed, but Q51 specifies `localhost` account and relay endpoints only for the Simulator. On a physical phone, loopback is the phone, not the Dev Mac; `penkra-app/PenkraMobile/AccountAuth.swift:54-61` and `Store.swift:1292-1295` also reject non-loopback local overrides. The Mac's local relay is bound to 127.0.0.1:3013. Please specify an isolated, supported physical-device path to the same local account and relay, including how to preserve the installed app's data and avoid exposing services or credentials to the LAN. The phone was unlocked and displaying an active WorkApp test session; no Penkra installation, sign-in, or pairing was changed. → answered: P45 (operator chose option A). Deploy the phone backend and relay for real and pair the physical iPhone against Production; the Simulator stays on the local stack for Dev
 
 - [x] Q63 (P44 no-backup rollback, 2026-10-29 22:37): Q60 says no `database.migration.backup_ready` event proves no migration started and requires no database action. The candidate's `apps/server/src/persistence/MigrationBackup.ts:832-851` instead catches insufficient backup space for a canonical-forward migration, logs `Continuing canonical forward migration without a pre-migration backup`, and continues the migration without emitting `backup_ready`. The disk currently has about 2.6 GiB free, less than the 3.9 GiB Production database. The earlier Production snapshot was already at migration 215 and the candidate's latest migration is 215, but Production has since reopened and the final closed-database state has not been checked. Please specify a fail-closed preflight or recovery rule for a launch whose migration can run without a backup; otherwise a later failure could start the old app against an upgraded database with no exact event-named snapshot. No Production swap has been attempted. The fixture rehearsal continues independently. → answered: P44 \"Migration without a backup\". Preflight compares migration ids; if one will run, it requires free space ≥ db + WAL or fails before quitting; a skipped backup during the run is a hard stop. Today: 215 = 215, so no migration
 
@@ -1435,6 +1435,41 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
 **Q55 acceptance (2026-10-29):** The operator’s exact create → Stop first turn → New thread path passed in the same Dev folder with GPT-6 Luna Low. The new empty draft had a different route, and the stopped Thread remained separately listed. P35 closes under the Q55 decision; evidence: `docs/qa/p35-dev-check-20261029.md`. This is not a pre-fix reproduction or packaged Production validation.
+
+### P45. Phone backend live: migrate, deploy, start the relay, then pair a real iPhone (operator approved option A, 2026-10-30)
+
+**Why:** a physical iPhone can't reach the Dev Mac's loopback services (Q64). Acceptance on real hardware uses the real path: the App Store build of the phone app, the operator's account, Production Penkra (which has had the phone link since the 2026-10-30 update), and `api.penkra.com` and `relay.penkra.com`. Dev iteration stays on the Simulator with the local stack (Q51); nothing changes there.
+
+**Measured 2026-10-30:**
+- `GET https://api.penkra.com/v1/devices` and `/v1/pairings` return 404, and `relay.penkra.com` doesn't answer. Its DNS already resolves to `49.13.149.60`, the same host as the API.
+- The last migrate run was 2026-09-16 (batch `0057_playbooks`–`0058_playbooks_hardening`), and the last deploy 2026-10-27. Pending migrations: `0059_remote_devices`, `0060_remote_pairing_revocation`, `0061_app_project_permanent_delete_grant`. They are additive only: new tables, triggers and conditional grants; nothing existing is altered. Planner-reviewed.
+- `.github/workflows/deploy.yml` builds only the main compose file. `compose.relay.yml` (the relay service, port 3013, `VIRTUAL_HOST`/`LETSENCRYPT_HOST relay.penkra.com`, health `/health`) isn't part of any deploy.
+
+**Steps, in order.** The operator approved this batch and this deploy; any other migration or service needs a new approval.
+1. **Wire the relay into deploy** (backend commit `Deploy: include the relay service`): `deploy.yml` builds and starts with `-f docker-compose.yml -f compose.relay.yml` (or the exact base file name `deploy.yml` uses). Its health loop also waits for `relay` healthy and prints its logs on failure, like `penkra-backend`. Push.
+2. **Migrate:**
+   - run `ops/prepare-migration-batch.sh 0059_remote_devices 0061_app_project_permanent_delete_grant migration-batch.psql` locally and note the printed batch SHA-256;
+   - dispatch `migrate.yml` with `migration_start=0059_remote_devices`, `migration_end=0061_app_project_permanent_delete_grant` and that SHA;
+   - its "Verify migrated schema" step must pass. Add `public.devices` and `public.device_pairings` to its required-tables list in the same step-1 commit.
+3. **Deploy:** dispatch `deploy.yml` on `main`. **Check:**
+   - `GET /v1/devices` returns 401 (the route exists and requires auth), not 404;
+   - `https://relay.penkra.com/health` returns 200;
+   - a WebSocket upgrade on `/v1` without a device token is refused by the relay (not a 404 or a TLS error).
+4. **Pair on the real iPhone 13:**
+   - in Production Penkra, Settings → Phone → turn on access (sign in if asked);
+   - on the iPhone, install the current `penkra-app` build. TestFlight isn't set up, so use a direct device install from Xcode with **Release** configuration, signed with the team. Release builds ignore every local-endpoint override, so it uses `api.penkra.com` and `relay.penkra.com`. Keep the installed app's data, by updating in place rather than deleting the app;
+   - sign in with the operator's account, choose the Mac, and approve the code on the Mac.
+5. **Acceptance on the device:**
+   - the thread list loads;
+   - open the 100-line thread at the newest message (P41);
+   - send a message and see it on the Mac;
+   - a question can be answered from the phone;
+   - Stop works;
+   - a push notification arrives with the phone locked;
+   - VoiceOver reads the timeline in order.
+
+   Record the results in `docs/qa/physical-iphone-20261030.md`.
+6. **If any step fails,** stop at that step and report in section Q. Don't roll back the migrations: they're additive and harmless unused. To take the relay down, stop just the `relay` service with compose `stop relay`.
 
 ### P44. Production updater: one committed, reviewed helper instead of an agent-written one (planner, 2026-10-29)
 
