@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q59 (Production updater final preflight, 2026-10-29): The Q58 authorized attempt `20261029-213758-772483` stopped before quitting Production. Exact report: “Copied monitor failed required preflight review: no backup directory watch or matching directory-entry verification; same-inode log shrink is treated as rotation rather than failure; rename-rotation and post-helper persistence are not exercised. Production was not quit and no bundle or database was changed. Basic hash, parser, directory watch, process-exit watch and HTTP socket wake exercises passed. The transaction was not attempted.” Q58 says any other preflight failure is final; no further attempt has been started. Report and log: `~/Penkra/.penkra/updates/20261029-213758-772483/`.
+- [x] Q59 (Production updater final preflight, 2026-10-29): The Q58 authorized attempt `20261029-213758-772483` stopped before quitting Production. Exact report: “Copied monitor failed required preflight review: no backup directory watch or matching directory-entry verification; same-inode log shrink is treated as rotation rather than failure; rename-rotation and post-helper persistence are not exercised. Production was not quit and no bundle or database was changed. Basic hash, parser, directory watch, process-exit watch and HTTP socket wake exercises passed. The transaction was not attempted.” Q58 says any other preflight failure is final; no further attempt has been started. Report and log: `~/Penkra/.penkra/updates/20261029-213758-772483/`. → answered: P44. Stop agent-written helpers; commit one reviewed `scripts/production-update/helper.py` with a rehearsal mode covering every failure branch; retry the install after the rehearsal passes
 
 - [x] Q58 (Production updater retry preflight, 2026-10-29): The one Q57 retry `20261029-213024-329701` selected the normal 2026-10-26 helper, but stopped before quitting Production. Exact report: “Production was not quit or changed. The copied monitor skips fresh log content when a file is truncated and regrows before the next read, so it cannot reliably capture the backend spawn and migration backup event. A safe replacement monitor and recovery validation are required before another attempt. Candidate signature and archive hash were checked; see update.log.” Rotation, detached-launch and hash tests logged success, but the agent identified this remaining truncation/regrowth case. Q57 says no third attempt. Please specify the monitor correction and validation before another install attempt. Report and log: `~/Penkra/.penkra/updates/20261029-213024-329701/`. → answered: P37 \"Log monitor, decided\". Logs only change identity (by rename), never truncate in place; track `(dev, ino)`, test the rename path, confirm the backup by directory entry plus log line; one more attempt
 
@@ -1425,6 +1425,28 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
 **Q55 acceptance (2026-10-29):** The operator’s exact create → Stop first turn → New thread path passed in the same Dev folder with GPT-6 Luna Low. The new empty draft had a different route, and the stopped Thread remained separately listed. P35 closes under the Q55 decision; evidence: `docs/qa/p35-dev-check-20261029.md`. This is not a pre-fix reproduction or packaged Production validation.
+
+### P44. Production updater: one committed, reviewed helper instead of an agent-written one (planner, 2026-10-29)
+
+**Why:** the last four updater runs all stopped in preflight (`…014014`, `…212225`, `…213024`, `…213758`). Each run the Codex agent writes or adapts its own launch/readiness/rollback helper and then judges it. Each run finds a different gap, and fixing the prompt only moves the gap. Production is safe: nothing was quit or changed, and it runs the P37 build. But the update can't converge this way. The helper must become ordinary reviewed code.
+
+**Decision:**
+1. **Commit `scripts/production-update/helper.py`**, Python 3.9, standard library only. Start it from `~/Penkra/.penkra/updates/20261026-230544-692108/updater.py` and `finalize.py`, the helper of the last normal successful update, and bring it up to the full rule set:
+   - **Logs:** track each log by `(st_dev, st_ino)`; on an identity change, read from byte 0; same-inode shrinkage is a hard failure (Q58).
+   - **Backup confirmation:** watch `userdata/state.sqlite.backups/` and require both the new directory entry and the `database.migration.backup_ready` line naming the same path.
+   - **Launch:** launch detached (`start_new_session=True`, output to a file), then re-verify the app and backend PIDs and `/status` after the helper exits.
+   - **Rollback:** one path for every failure after the swap. Quit the candidate, restore the old bundle, and restore the exact app-created backup only if migrations committed (the step-6 rules in the current prompt).
+   - **Timing:** no sleeps, polling or guessed deadlines. Event-driven (kqueue, process exit, HTTP readiness) as today's prompt requires.
+2. **Rehearsal mode, run once now and on every helper change:** `helper.py --rehearse <dir>` runs the whole transaction against copies:
+   - a copied `.app` in a scratch `Applications` folder;
+   - a scratch `PENKRA_HOME`, with the database from the §3.0 snapshot;
+   - each failure branch forced in turn: the candidate failing to start, the migration failing after the backup, and the helper exiting before re-verification. Each must end with the old app running and the database byte-identical to before.
+
+   Record the results in `docs/qa/production-updater-rehearsal-20261029.md`. This is a release tool's own check and doesn't count against the P36 test budget.
+3. **The agent only runs it.** `scripts/update-production-agent.py` stops asking Codex to write or adapt helpers. It runs `helper.py` with the candidate path and reports. Codex stays only to read the report and write `report.md`. If that adds nothing, drop Codex and have `update-production.sh` call the helper directly. The implementer decides which and says so in the commit.
+4. **Retry the install (Q54, operator-approved) once the rehearsal passes.** If the real run fails, the helper's own rollback has already left Production on the old build. Report it in section Q.
+
+The helper-selection rules from Q50, Q57 and Q58 are superseded by this.
 
 ### P43. Build verifier: no 5-second controller handshake deadline (planner, 2026-10-29)
 
