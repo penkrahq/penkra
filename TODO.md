@@ -3021,6 +3021,26 @@ Commit it as is.
 - only the kept test files exist;
 - its test command passes in under a minute.
 
+### P46. Phone: match the desktop for thread composer, folders and loading (operator, 2026-10-30; after P45)
+
+Found by the operator on the iPhone, causes verified in `penkra-app` by the planner.
+
+1. **Composer model and effort per thread, set before anything loads.**
+   - Cause: `Store` keeps one global `model`/`effort`. `openThread` changes the model only after subscribing, reading items and restoring the draft, so the previous thread's choice shows first. The effort is never taken from the thread at all: the summary's `modelOptions` (JSON: `effort` for Claude, `reasoningEffort` for others; see `penkra/apps/server/src/wsRpc.ts:477`) is ignored, and the default is the hard-coded `"High"`.
+   - Fix, the same way the desktop does it (`ChatView.tsx`: thread `modelSelection`, overridden by the thread's composer draft `modelSelectionByProvider`):
+     - the composer selection is keyed by thread (`""` = new thread), like `drafts`;
+     - a thread's selection starts from its summary's `model`, `connectionId` and parsed `modelOptions`, and is set synchronously at the start of `openThread`, before any `await`;
+     - changing model or effort in a thread changes only that thread's selection; the new-thread composer keeps its own;
+     - remove the `"High"` default: with no thread value, use the model's first supported effort, as today's `didSet` does;
+     - compare effort values in their wire form (lowercase) and capitalize only in the label.
+   - Acceptance: a test opens a thread whose summary has `medium` while the previous thread used `high`; the composer reads `Medium` with no other value shown first. On the iPhone, opening three threads with different models and efforts shows each one's own right away.
+2. **Folders with no threads don't open.** A folder with zero threads has no open or closed state: tapping its row does nothing, it keeps the closed folder glyph, and there is no "No threads" row. The new-thread pencil stays. While searching, folders with no matches are hidden, as today.
+3. **Folder icons.** Folders carry `iconDataUrl` (`packages/contracts/src/cleanCore.ts:402`) and the desktop sidebar draws it. On the phone, decode it once per change into `images`, and draw it at 17 pt with a 4 pt corner radius in place of `t-folder`. Without one, keep `t-folder`/`t-folder-open`. Include it in `FolderM` and the cache.
+4. **Loading.** `loadThreads` lists each space and folder one after another, 50 at a time, on every navigation change. Load them concurrently with a task group and keep the cache-first launch. **No SQLite store for now:** the phone already shows its cached snapshot first, and the list is small. Revisit only if this concurrent load is still visibly slow on the iPhone 13; record the timing in the QA doc.
+5. While doing this, compare every other composer and sidebar behavior on the phone with the desktop source it names in comments. Fix plain mismatches and list them in the QA doc. Raise a question only for a real design choice.
+
+Commit per item (`Phone: …`). Acceptance on the iPhone 13 with a Release build, recorded in `docs/qa/physical-iphone-20261030.md`.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
