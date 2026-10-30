@@ -1412,6 +1412,22 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+### P43. Build verifier: no 5-second controller handshake deadline (planner, 2026-10-29)
+
+**Seen:** the local candidate build (`docs`, commit `549b4c3b1`) stopped once at `scripts/verify-desktop-app-controller-bundle.ts:49-52`: "App controller handshake timed out" after a fixed `5_000` ms. The same verifier passed when rerun, and the build passed on retry. That is a guessed deadline failing under load, the same class as P39 (rule 0.5).
+
+**Fix (one commit, `Step P43: controller verifier waits for ready, startup-error or exit`):**
+- in `waitForControllerReady`, delete the `setTimeout`/`clearTimeout` and the "handshake timed out" message;
+- it settles only on the child's `ready` message, its `startup-error` message, its `error`, or its `exit`, all of which it already handles;
+- a controller that hangs without exiting is visible as a build that doesn't finish, and Ctrl-C stops it;
+- check the rest of the file (`waitForControllerResult` and any other `setTimeout`) the same way and remove guessed deadlines there too.
+
+**Check:** run the candidate build twice while the Mac is busy; neither fails at the controller verifier.
+
+**Not changed:** `verify-packaged-desktop-startup.ts --timeout-ms` belongs to the release smoke test, which already exists in the release flow, and stays as it is.
+
+**The new local candidate (`../penkra-desktop-mac-stage-PcDPty`) is not installed.** Installing it in Production needs the operator's go-ahead, through 5.A, the same as P37.
+
 ### P42. Find: no 3-second cut-off; results stream in (planner, 2026-10-29)
 
 **Seen:** `d680ff2b2` ("Step E (find): show timed-out search surfaces") adds the copy "Some views timed out" / "Search timed out in some views". That's UI copy that came from no design, on top of an existing guessed deadline: `apps/web/src/lib/find/findCoordinator.ts:45` `DEFAULT_SEARCH_TIMEOUT_MS = 3_000`, raced in `searchSurface`, which breaks rule 0.5.
