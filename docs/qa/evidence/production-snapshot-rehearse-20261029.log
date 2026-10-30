@@ -1,0 +1,206 @@
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: "SELECT count(*) AS count FROM thread_items WHERE kind IN ('user','text')",
+  queryHash: '9a757db70e5ff7bc',
+  parameterCount: 0,
+  durationMs: 19497,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:06.255Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT thread_id AS "threadId",count(*) AS source FROM thread_items WHERE kind IN ('user','text') GROUP BY thread_id`,
+  queryHash: '4cd7318657617430',
+  parameterCount: 0,
+  durationMs: 5342,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:11.598Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 281,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:12.450Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 106,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:12.824Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 155,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:13.150Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 223,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:13.807Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 147,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:14.238Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 199,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:14.521Z'
+}
+[21:18:14.943] INFO (#3): Running all migrations...
+[21:18:14.945] INFO (#3): Migrations ran successfully { migrations: [] }
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 114,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:15.473Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 77,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:15.770Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 83,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:16.338Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 128,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:16.676Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT i.thread_id AS "threadId",i.source_id AS "sourceId",i.kind AS role, i.text,i.created_at AS "createdAt",i.data, NULL AS "legacySender" FROM thread_items i WHERE i.kind IN ('user','text') AND (i.thread_id,i.source_id)>(?,?) ORDER BY i.thread_id,i.source_id LIMIT 50`,
+  queryHash: 'ce5fb01d8fd0452a',
+  parameterCount: 2,
+  durationMs: 149,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:16.897Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: "SELECT COUNT(*) AS count FROM thread_items WHERE kind IN ('user', 'text')",
+  queryHash: '09c5af4acbe8a7dc',
+  parameterCount: 0,
+  durationMs: 529,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:17.803Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: `SELECT thread_id AS "threadId",count(*) AS items FROM thread_items WHERE kind IN ('user','text') GROUP BY thread_id`,
+  queryHash: '52f113d2ba9b1791',
+  parameterCount: 0,
+  durationMs: 797,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:18.600Z'
+}
+[sqlite] query exceeded the bounded-query target {
+  ownerFiberId: 3,
+  phase: 'execute',
+  query: 'PRAGMA integrity_check',
+  queryHash: '5703922d81e137ae',
+  parameterCount: 0,
+  durationMs: 11056,
+  targetMs: 50,
+  completedAtUtc: '2026-10-30T03:18:29.658Z'
+}
+{
+  "database": "/Users/emmanuelgyekyeatta-penkra/penkra-rehearsal/p40-20261029/rehearsal.sqlite",
+  "executed": [],
+  "durationMs": 6,
+  "before": {
+    "threads": 604,
+    "userAndText": 132892,
+    "openQuestions": 0
+  },
+  "source": "clean-core",
+  "after": {
+    "threads": 604,
+    "thread_items": 861342,
+    "thread_items_user_or_text": 132892,
+    "open_questions": 0
+  },
+  "conversationFidelity": {
+    "before": {
+      "messages": 132892,
+      "agents": 22550,
+      "knownSenders": 11636,
+      "unknownSenders": 10914,
+      "attachments": 782,
+      "skills": 0,
+      "mentions": 289,
+      "steered": 11355
+    },
+    "after": {
+      "messages": 132892,
+      "agents": 22550,
+      "knownSenders": 11636,
+      "unknownSenders": 10914,
+      "attachments": 782,
+      "skills": 0,
+      "mentions": 289,
+      "steered": 11355
+    },
+    "matched": true
+  },
+  "integrityCheck": "ok",
+  "pageCount": 1023978,
+  "freePages": 0,
+  "messageMismatchThreads": []
+}
