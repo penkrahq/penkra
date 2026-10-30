@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q58 (Production updater retry preflight, 2026-10-29): The one Q57 retry `20261029-213024-329701` selected the normal 2026-10-26 helper, but stopped before quitting Production. Exact report: “Production was not quit or changed. The copied monitor skips fresh log content when a file is truncated and regrows before the next read, so it cannot reliably capture the backend spawn and migration backup event. A safe replacement monitor and recovery validation are required before another attempt. Candidate signature and archive hash were checked; see update.log.” Rotation, detached-launch and hash tests logged success, but the agent identified this remaining truncation/regrowth case. Q57 says no third attempt. Please specify the monitor correction and validation before another install attempt. Report and log: `~/Penkra/.penkra/updates/20261029-213024-329701/`.
+- [x] Q58 (Production updater retry preflight, 2026-10-29): The one Q57 retry `20261029-213024-329701` selected the normal 2026-10-26 helper, but stopped before quitting Production. Exact report: “Production was not quit or changed. The copied monitor skips fresh log content when a file is truncated and regrows before the next read, so it cannot reliably capture the backend spawn and migration backup event. A safe replacement monitor and recovery validation are required before another attempt. Candidate signature and archive hash were checked; see update.log.” Rotation, detached-launch and hash tests logged success, but the agent identified this remaining truncation/regrowth case. Q57 says no third attempt. Please specify the monitor correction and validation before another install attempt. Report and log: `~/Penkra/.penkra/updates/20261029-213024-329701/`. → answered: P37 \"Log monitor, decided\". Logs only change identity (by rename), never truncate in place; track `(dev, ino)`, test the rename path, confirm the backup by directory entry plus log line; one more attempt
 
 - [x] Q57 (Production updater preflight, 2026-10-29): The Q54 candidate was approved and canonical updater run `20261029-212225-175248` stopped before quitting Production. Exact report: “Copied updater fails transaction preflight: its database-verification failure branch explicitly refuses to relaunch the old app, and its post-swap failure branch explicitly refuses to restore the old bundle or the exact migration snapshot. Its finalizer also lacks recovery after post-helper verification failure. These branches conflict with the required recovery guarantees; no safe swap can be made using this copied helper. Rotation and post-helper failure recovery were not validated.” The selector chose successful Q50 recovery `20261029-014331-945079`, whose no-rollback exception was specific to the incompatible public build. The earlier successful `20261026-230544-692108/updater.py` has normal rollback paths. Please specify how to select/adapt a normal rollback-capable helper and validate recovery before any retry. Production remains running and no app or database was changed by this updater. Report and log: `~/Penkra/.penkra/updates/20261029-212225-175248/`. → answered: P37 \"Helper selection, corrected\". The selector skips recovery-only runs, so it uses `20261026-230544-692108`; retry once
 
@@ -1671,6 +1671,21 @@ Commit: `Step P40: dispatch uses the same routability as sendTurn`.
 2. Write the chosen folder and the reason into `run.log` at the top.
 3. Leave the prompt's preflight requirements unchanged: the copied helper must pass them, including the rollback, rotation and post-helper recovery branches, before anything is quit or swapped.
 4. Retry the Q54 install once (operator-approved). If preflight fails again, write the failing branch into section Q; don't run a third attempt.
+
+**Log monitor, decided (Q58, planner 2026-10-29).** The retry's preflight refused because the copied monitor might miss lines "when a file is truncated and regrows before the next read".
+
+**Measured: Penkra never truncates its logs in place.** `packages/shared/src/logging.ts`:
+- appends with `appendFileSync` (`:24`);
+- rotates by `renameSync(file, file.1)` (`:15`);
+- rewrites by writing a temporary file and then `renameSync(temporary, file)` (`:122-133`).
+
+Every reset of `desktop.log`/`server.log` therefore gives the path a **new inode**. Same-inode truncation and regrowth can't happen.
+
+**Steps:**
+1. `scripts/update-production-agent.py` adds one paragraph to the prompt:
+   "Penkra's logs are append-only and are replaced only by rename (`packages/shared/src/logging.ts`). Track each log by `(st_dev, st_ino)`. When the identity at the path changes, read the new file from byte 0. In the same identity, a size below the read offset can't occur. Treat it as a failed run (`PREFLIGHT FAILED`, nothing quit), not as a case to handle. Exercise the identity-change path in preflight by renaming a scratch log and recreating it. Don't require a same-inode truncation test.
+   For the backup event, also watch `userdata/state.sqlite.backups/` for the new file and require both the directory entry and the `database.migration.backup_ready` line naming the same path."
+2. **One more attempt is authorized** (planner, superseding Q57's "no third attempt" for this specific correction). Any other preflight failure goes back to section Q, and this time it's final.
 
 **Then get Dev and local Production running on `main` (operator, 2026-10-29: "get Penkra app updated / running").**
 1. **Order:**
