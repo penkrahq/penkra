@@ -9,3 +9,10 @@ A subsequent inspection of Dev's Agents settings showed Claude expanded with “
 The “preparing” state was misleading: Dev startup logged Claude 2.1.307 active, and its installation list placed retired 2.1.308 first. Desktop commit `e751cda88` makes the settings page prefer the active installation. In Dev, Claude then displayed “No connections yet” and offered sign-in and API-key setup. No connection was added, and the live Claude checks remain outstanding.
 
 On 2026-10-29, a read-only inspection of `/Applications/Penkra.app` found version 0.14.6 and SHA-256 `d28c5ab398142e0ec6eb355d66c22b52427c8078758f01110673b9e51da6194b` for its `app.asar`. Extracting the installed server bundle in memory found no literal `provider.binding.removed` marker, which P40 adds. This supports that the installed Production bundle lacks the complete P40 change; it is not a live reproduction of the failure. No Production files were modified.
+
+After the successful P44 Production update on 2026-10-30, the installed
+`app.asar` SHA-256 is `208a2c7312f548437b990f3e2960a5d932e7129577cbaf720ce39d687cdd1285`.
+A fresh in-memory inspection found `provider.binding.removed` in its packaged
+`apps/server/dist/index.mjs`. This supersedes the earlier installed-bundle
+observation and confirms the marker is present in the new package, but does not
+replace the outstanding live Claude idle-stop and retirement checks.

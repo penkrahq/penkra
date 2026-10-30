@@ -11,6 +11,13 @@ matching the candidate. The previous app remains in the update directory.
 The Production window opened with existing thread names in the sidebar;
 this observation does not prove every thread or App operation.
 
+After the update, the live Production desktop log at 2026-10-30 06:14 UTC
+recorded `bootstrap required Apps controller ready` for version 0.2.10, then
+created the `com.penkra.apps` renderer and reported it ready and mounted for
+an Apps tab. This confirms controller and renderer startup; no registry-backed
+install or other App operation was exercised by this observation. The window
+was left on the user's actively running WorkApp thread.
+
 The Q63 rerun is recorded in `docs/qa/evidence/p44-q63/`. All four branches
 returned rollback, integrity `ok`, migration ID 214, and no marker before
 relaunch; the three branches with backups matched the event-named backup's dump
