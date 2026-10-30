@@ -1424,6 +1424,8 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Check:** run the candidate build twice while the Mac is busy; neither fails at the controller verifier.
 
+**Implemented and checked (2026-10-29):** `16e898001` removes both controller deadlines. The standalone controller verifier, typecheck, lint, and retained suite passed. Two local signed macOS arm64 builds completed under concurrent machine load, including the desktop build and controller verifier; their logs are `/tmp/penkra-p43-build-one.log` and `/tmp/penkra-p43-build-two.log`. No Production update was performed.
+
 **Not changed:** `verify-packaged-desktop-startup.ts --timeout-ms` belongs to the release smoke test, which already exists in the release flow, and stays as it is.
 
 **The new local candidate (`../penkra-desktop-mac-stage-PcDPty`) is not installed.** Installing it in Production needs the operator's go-ahead, through 5.A, the same as P37.
