@@ -15,7 +15,7 @@ The implementer writes each question here instead of in chat. The planner checks
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q60 (P44 migration rollback, 2026-10-29): `runWithPreMigrationBackup` writes `state.sqlite.migration-recovery.json` before executing a migration and removes it only after success (`apps/server/src/persistence/MigrationBackup.ts:785-804, 859-877`). The marker proves an attempt began, not that it committed (`packages/shared/src/migrationRecovery.ts:12-19`); an interrupted or failed transaction can leave it in place, and startup may retry the migration or eventually refuse to open the database. P44 says restore the exact backup only if migrations committed, while its forced migration-failure rehearsal must leave the old app running and the database byte-identical. Please specify how the helper proves commit versus rollback and handles the durable marker for both paths without guessing or deleting data; specify whether the supported migration-backup restore operation is required. The helper remains disabled and no Production attempt was made.
+- [x] Q60 (P44 migration rollback, 2026-10-29): `runWithPreMigrationBackup` writes `state.sqlite.migration-recovery.json` before executing a migration and removes it only after success (`apps/server/src/persistence/MigrationBackup.ts:785-804, 859-877`). The marker proves an attempt began, not that it committed (`packages/shared/src/migrationRecovery.ts:12-19`); an interrupted or failed transaction can leave it in place, and startup may retry the migration or eventually refuse to open the database. P44 says restore the exact backup only if migrations committed, while its forced migration-failure rehearsal must leave the old app running and the database byte-identical. Please specify how the helper proves commit versus rollback and handles the durable marker for both paths without guessing or deleting data; specify whether the supported migration-backup restore operation is required. The helper remains disabled and no Production attempt was made. → answered: P44 \"Migration rollback, decided\". No backup event: no database action. Marker present: the supported `penkra-restore-migration-backup` from the candidate bundle. Committed with a later failure: the step-6 move to `failed-db/` plus copy of the exact backup. The rehearsal compares integrity, migration id and the `.dump` hash, not bytes
 
 - [x] Q59 (Production updater final preflight, 2026-10-29): The Q58 authorized attempt `20261029-213758-772483` stopped before quitting Production. Exact report: “Copied monitor failed required preflight review: no backup directory watch or matching directory-entry verification; same-inode log shrink is treated as rotation rather than failure; rename-rotation and post-helper persistence are not exercised. Production was not quit and no bundle or database was changed. Basic hash, parser, directory watch, process-exit watch and HTTP socket wake exercises passed. The transaction was not attempted.” Q58 says any other preflight failure is final; no further attempt has been started. Report and log: `~/Penkra/.penkra/updates/20261029-213758-772483/`. → answered: P44. Stop agent-written helpers; commit one reviewed `scripts/production-update/helper.py` with a rehearsal mode covering every failure branch; retry the install after the rehearsal passes
 
@@ -1442,13 +1442,27 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 2. **Rehearsal mode, run once now and on every helper change:** `helper.py --rehearse <dir>` runs the whole transaction against copies:
    - a copied `.app` in a scratch `Applications` folder;
    - a scratch `PENKRA_HOME`, with the database from the §3.0 snapshot;
-   - each failure branch forced in turn: the candidate failing to start, the migration failing after the backup, and the helper exiting before re-verification. Each must end with the old app running and the database byte-identical to before.
+   - each failure branch forced in turn: the candidate failing to start, the migration failing after the backup, and the helper exiting before re-verification. Each must end with the old app running and the database equivalent to before (criterion under Q60 below).
 
    Record the results in `docs/qa/production-updater-rehearsal-20261029.md`. This is a release tool's own check and doesn't count against the P36 test budget.
 3. **The agent only runs it.** `scripts/update-production-agent.py` stops asking Codex to write or adapt helpers. It runs `helper.py` with the candidate path and reports. Codex stays only to read the report and write `report.md`. If that adds nothing, drop Codex and have `update-production.sh` call the helper directly. The implementer decides which and says so in the commit.
 4. **Retry the install (Q54, operator-approved) once the rehearsal passes.** If the real run fails, the helper's own rollback has already left Production on the old build. Report it in section Q.
 
 The helper-selection rules from Q50, Q57 and Q58 are superseded by this.
+
+**Migration rollback, decided (Q60, planner 2026-10-29).** The helper never infers whether a migration committed; it acts on what is on disk once every Penkra process has exited.
+1. **No `database.migration.backup_ready` event for this launch:** no migration started, so there is no database action. Restore the old bundle only.
+2. **The marker `state.sqlite.migration-recovery.json` exists:** an attempt began and wasn't confirmed. Run the app's supported restore, `penkra-restore-migration-backup <absolute state.sqlite path>`, from the **candidate** bundle's `apps/server/dist/restoreMigrationBackup.mjs` with that bundle's Node runtime. It restores the marked backup and removes the marker (`MigrationBackup.ts:935`). Exit 0 is required; any other exit stops with `ROLLBACK INCOMPLETE` in `report.md` and touches nothing further.
+3. **There was a backup event, the marker is gone (migrations committed), and the old app must come back**, because the failure came after commit: use the existing step-6 path. Move the closed database and its sidecars to `failed-db/`, copy the exact backup named by this launch's `backup_ready` event into place, then run a read-only `PRAGMA integrity_check`. The old app can't open a newer schema, so this is required, not optional.
+4. **Nothing is ever deleted.** `failed-db/` and all backups stay.
+
+**Rehearsal criterion, corrected:** "database byte-identical" can't hold after SQLite rewrites pages. Instead, after each forced failure the scratch database must have:
+- `PRAGMA integrity_check` = `ok`;
+- the same highest `effect_sql_migrations` id as before the launch;
+- the same SHA-256 of `sqlite3 <db> .dump` as before the launch;
+- no marker file left.
+
+The forced-failure rehearsals must cover branches 1, 2 and 3. Force branch 2 with a scratch migration that throws after the backup.
 
 ### P43. Build verifier: no 5-second controller handshake deadline (planner, 2026-10-29)
 
