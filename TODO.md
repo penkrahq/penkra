@@ -1416,6 +1416,8 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 **Browser-harness attempt (2026-10-28):** the existing `creates a fresh draft after the previous draft thread is promoted` test manually clears the draft after promotion, so it does not reproduce P35 as written. Removing that manual clear and running the single test with Playwright Chromium did not reach the scenario: the chat composer failed to mount and the harness timed out. The manual-clear change was reverted; resolve the harness or reproduce in Dev before claiming the UI defect reproduced or fixed.
 
+**Q55 acceptance (2026-10-29):** The operator’s exact create → Stop first turn → New thread path passed in the same Dev folder with GPT-6 Luna Low. The new empty draft had a different route, and the stopped Thread remained separately listed. P35 closes under the Q55 decision; evidence: `docs/qa/p35-dev-check-20261029.md`. This is not a pre-fix reproduction or packaged Production validation.
+
 ### P43. Build verifier: no 5-second controller handshake deadline (planner, 2026-10-29)
 
 **Seen:** the local candidate build (`docs`, commit `549b4c3b1`) stopped once at `scripts/verify-desktop-app-controller-bundle.ts:49-52`: "App controller handshake timed out" after a fixed `5_000` ms. The same verifier passed when rerun, and the build passed on retry. That is a guessed deadline failing under load, the same class as P39 (rule 0.5).
