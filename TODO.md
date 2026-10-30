@@ -1480,7 +1480,9 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 - `ci.yml` sets `PENKRA_LOCAL_DATABASE_URL: postgresql://penkra:penkra_local_password@127.0.0.1:5434/penkra_local`, the same URL `test:playbooks:integration` already uses, on the `local:migrate` step.
 - Commit: `CI: migrate the disposable database without Dev runtime files`. CI must be green before P45 step 4.
 
-6. **If any step fails,** stop at that step and report in section Q. Don't roll back the migrations: they're additive and harmless unused. To take the relay down, stop just the `relay` service with compose `stop relay`.
+6. **If a step fails:**
+   - **failed before changing production** (no migration applied, no container rebuilt or recreated, no DNS or data change), **and** the cause and fix are mechanical and checked on the runner before retrying (a wrong file name, a wrong argument format): fix it, record it in the step's QA doc, and retry that step **once** without asking;
+   - **anything else**, including a second failure of the same step or any failure after production changed: stop at that step and report in section Q. Don't roll back the migrations: they're additive and harmless unused. To take the relay down, stop just the `relay` service with compose `stop relay`.
 
 ### P44. Production updater: one committed, reviewed helper instead of an agent-written one (planner, 2026-10-29)
 
