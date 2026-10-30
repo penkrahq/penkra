@@ -11,3 +11,9 @@ A small independent evaluation of the current prefix calculation used a frozen `
 This does not reproduce or prove the live pending-pill behavior, the paired 100-line cold launches, or VoiceOver spoken order. The iOS simulator Accessibility screen inspected for this run did not offer a visible VoiceOver control. The paired simulator's launch request is still pending in CoreSimulator.
 
 The same isolated iOS 26.3.1 simulator subsequently cold-launched the 30-row design preview twice more. On each opening of the fixture, Row 30 was fully visible above the composer, for three observed cold launches total. This covers the preview fixture's opening position, not the separate paired 100-line thread or pending-message checks.
+
+## Paired 100-line cold launches
+
+The paired simulator had been launched with an unsigned diagnostic bundle and design preview enabled. After disabling preview for the launch, the phone reported it could not read the saved account session. A normal Xcode Debug build produced simulated application and Keychain access-group entitlements, unlike the diagnostic executable. Installing that build over the existing app restored the saved local account and paired Dev thread list without deleting credentials. The launch used the scheme's local account and relay URLs.
+
+On the iOS 26.3.1 paired simulator, the existing “Write a numbered list of 100” thread was opened after each of three separate app process launches. Device Hub showed the latest `QUEUED` response fully above the composer on all three; the last portion of the 100-line answer and subsequent messages were visible. No provider was invoked during these openings. This checks opening position on that live paired thread; the pending-message pill and VoiceOver spoken order remain unverified.
