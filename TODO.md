@@ -6,7 +6,20 @@ This file lists only open work plus the rules finished work must keep true (prun
 
 ## Q. Questions for the planner (operator, 2026-10-28)
 
-The implementer writes each question here instead of in chat. The planner checks this section about every 10 minutes.
+The implementer writes each question here instead of in chat.
+
+**What counts as a question (operator, 2026-10-30).** Ask only about a real decision:
+- **Design or architecture:** what something should look like or do, which approach to take, or a trade-off between options.
+- **Product or scope:** whether to build something, or whether a requirement still applies.
+- **The plan and the code disagree on *intent*:** following either would change behaviour or design.
+- **Safety or approval:** anything outside an approval already given, including any new production change, deletion of operator data, a push, or spending money; or a failure **after** production changed.
+
+**Not questions; handle them and record them in the step's QA doc:**
+- a plan detail that is mechanically wrong against the code: a file name, an argument format, an exact status code or wording in an acceptance check. Do what the code shows is intended, as long as the observed behaviour is clearly the intended one (for example, `/v1/devices` without its required `kind` answering 400 before auth);
+- a failure before production changed, with a mechanical and verified fix (retry once, per P45 step 6);
+- the choice between equivalent ways of doing the same thing.
+
+If unsure whether something is a real decision, it isn't: record the reasoning, proceed, and the planner reviews it from the QA doc.
 - **Format:** `- [ ] Q<n> (<P-item/step>, YYYY-MM-DD HH:MM): <question, with the measured evidence: paths, SHAs, output>`.
 - **Planner answers:**
   - writes the decision into the relevant plan section;
