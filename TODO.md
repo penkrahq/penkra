@@ -1483,6 +1483,8 @@ Both come from the same root: SwiftUI's `LazyVStack` *estimates* off-screen heig
 
 **Identity correction (2026-10-29):** `penkra-app` commit `c0cbf82` keeps the same `final-<turnID>` identity while the answer streams and after it settles, removing the specific frozen-boundary identity transition found in review. The simulator build and retained Xcode test plan passed (37 tests, no skips). One isolated 30-row preview opened at Row 30; its accessibility tree was chronological. The live pending-pill check, paired 100-line cold launches, and VoiceOver spoken order remain open. Evidence: `docs/qa/p41-implementation-review-20261029.md`.
 
+**Live follow-up (2026-10-29):** The paired 100-line thread opened at newest on three cold launches. A live exchange initially exposed a viewport shift; `penkra-app` commit `283fa47` freezes the timeline boundary before arrivals. With that build, a same-scale before/after check showed the same history line at the same position, the pending pill appeared, and tapping it revealed the new messages. The retained iOS plan passed 37 tests. VoiceOver spoken order and broader event ordering remain unverified; a separate `CancellationError` notification also needs a correlated reproduction. Details: `docs/qa/p41-implementation-review-20261029.md`.
+
 ### P40. "Cannot route thread … because no persisted provider binding exists" is back (operator, 2026-10-29)
 
 **Not fixed before.** The earlier item (the provider-error table, row "PS `1990`") only replaced a string match on this message with a typed `Option`. It classified the error; it never removed its cause.
