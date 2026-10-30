@@ -71,3 +71,14 @@ On 2026-10-29 the paired iOS 26.3.1 simulator was used for additional read-only 
 On 2026-10-29, `devicectl` identified the physical iPhone 13 as paired, booted, running iOS 27.0.1, and in Developer Mode. After an initial app-list timeout and a disconnect error, Device Hub connected to its screen and a subsequent app inventory listed `com.penkra.mobile` and `com.penkra.app.dev`. The physical screen was locked, so no app launch, sign-in, pairing, or physical-device interaction was performed. Presence of an installed app does not establish its build, environment, pairing, or correctness. Physical validation remains open pending an unlocked device.
 
 A paired-simulator photo-upload check was prepared with a copy of the repository's app icon added to the simulator photo library. A new Dev draft was explicitly set to GPT-6 Luna Low, and the iOS photo picker showed the fixture. The picker did not expose individual photos in the Device Hub accessibility tree, and coordinate clicks returned `noWindowsAvailable` in both compact and expanded Device Hub windows. No photo was selected, no upload was started, and no model request was sent; this is preparation, not upload evidence. The simulator photo picker remains open for continuation.
+
+On 2026-10-30 the standard Dev launcher initially failed because the local
+PostgreSQL container had stopped after a disk-full error. The host had space
+again; starting the existing container completed PostgreSQL crash recovery,
+and the canonical Dev launcher then reported running. The local backend and
+website returned HTTP 200, and the relay listened on 3013. Device Hub opened
+the paired simulator's existing image-test conversation and showed the fixture
+in the photo picker. The picker again had no accessible photo controls and a
+coordinate selection returned `noWindowsAvailable`; selecting the separate
+Simulator app timed out. No upload or provider request occurred, so photo
+upload remains unverified.
