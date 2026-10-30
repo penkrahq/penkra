@@ -2,7 +2,14 @@
 
 Status: the final Q63 fixture rehearsal passed on 2026-10-30 after aligning
 the space check with the app's backup factors. The authorized Production
-retry remains outstanding.
+retry succeeded in `~/Penkra/.penkra/updates/20261030-000901-6o21h4qc/`.
+The updater reported `UPDATE OK`: installed version 0.14.6, app PID 15676,
+backend PID 15692, `/status` migration `ok` after the worker exited, and no
+migration backup event. The installed app.asar SHA-256 was
+`208a2c7312f548437b990f3e2960a5d932e7129577cbaf720ce39d687cdd1285`,
+matching the candidate. The previous app remains in the update directory.
+The Production window opened with existing thread names in the sidebar;
+this observation does not prove every thread or App operation.
 
 The Q63 rerun is recorded in `docs/qa/evidence/p44-q63/`. All four branches
 returned rollback, integrity `ok`, migration ID 214, and no marker before
