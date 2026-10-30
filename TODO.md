@@ -1440,6 +1440,12 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 ### P42. Find: no 3-second cut-off; results stream in (planner, 2026-10-29)
 
+**Conflict with an operator decision (planner, 2026-10-29). Waiting on the operator.** Rule 0.5 records operator decision 3b (2026-10-11): the search-surface deadlines in `findCoordinator.ts` and `pdfFindSurface.ts` are allowed as named constants, and a deadline fires a typed timeout that the caller shows. P42 removed that deadline without the operator's say. P42 is implemented (`68430fd06`, `45cef3211`) and leaves nothing broken. Options:
+- (a) **keep P42**: results stream with no deadline, and rule 0.5 drops the find exception;
+- (b) **restore 3b**: a named deadline constant comes back, and the counter shows the typed timeout as `n / N results · Some views timed out`, with streaming kept.
+
+Until the operator decides, nothing changes.
+
 **Seen:** `d680ff2b2` ("Step E (find): show timed-out search surfaces") adds the copy "Some views timed out" / "Search timed out in some views". That's UI copy that came from no design, on top of an existing guessed deadline: `apps/web/src/lib/find/findCoordinator.ts:45` `DEFAULT_SEARCH_TIMEOUT_MS = 3_000`, raced in `searchSurface`, which breaks rule 0.5.
 
 **Design (planner, done in `ChatSearchBar.tsx`):**
