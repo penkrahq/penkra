@@ -18,6 +18,12 @@ an Apps tab. This confirms controller and renderer startup; no registry-backed
 install or other App operation was exercised by this observation. The window
 was left on the user's actively running WorkApp thread.
 
+On 2026-10-30 at 05:37 MDT, opening Apps in the local Dev window caused its
+launcher log to record creation and presentation of a `com.penkra.apps` renderer.
+The computer-use view did not expose the catalogue contents. This confirms a
+Dev renderer was created, not that the catalogue loaded or that a signed App
+was installed or opened; the P37 live acceptance remains outstanding.
+
 The Q63 rerun is recorded in `docs/qa/evidence/p44-q63/`. All four branches
 returned rollback, integrity `ok`, migration ID 214, and no marker before
 relaunch; the three branches with backups matched the event-named backup's dump
