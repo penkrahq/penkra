@@ -3031,6 +3031,8 @@ Commit it as is.
 
 Found by the operator on the iPhone, causes verified in `penkra-app` by the planner.
 
+0. **Done by the planner (`penkra-app`, 2026-10-30):** sending from the new-thread screen used to push a second screen with the thread. Now home has one navigation path (`HomeStack`, `HomeRoute`), and the new-thread route is replaced by the thread in place, so Back returns to the list. Verified in the simulator. Keep this when wiring P46 items 4–5: a waiting new thread opens the same way.
+
 1. **Composer model and effort per thread, set before anything loads.**
    - Cause: `Store` keeps one global `model`/`effort`. `openThread` changes the model only after subscribing, reading items and restoring the draft, so the previous thread's choice shows first. The effort is never taken from the thread at all: the summary's `modelOptions` (JSON: `effort` for Claude, `reasoningEffort` for others; see `penkra/apps/server/src/wsRpc.ts:477`) is ignored, and the default is the hard-coded `"High"`.
    - Fix, the same way the desktop does it (`ChatView.tsx`: thread `modelSelection`, overridden by the thread's composer draft `modelSelectionByProvider`):
