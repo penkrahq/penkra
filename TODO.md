@@ -3180,6 +3180,35 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
 
 **Release:** steps 1–2 change the Mac app, so they reach Production with the next Mac release through the normal updater. The phone's fallback covers the gap.
 
+### P48. Every message says who really sent it (operator, 2026-10-31; desktop, next after P46)
+
+**Seen:** in a desktop thread, messages that agents wrote show "Steering conversation", the marker for the user's own steer, with no thread name. They read as if the user typed them.
+
+**Cause (verified, Production read-only):**
+- There are two ways to send into a thread.
+  - **From inside a Penkra thread** (`penkra_exec_command` → gateway): origin `agent` with `senderThreadId`, shown as "Sent/Steered by <thread>". This is correct.
+  - **Through the desktop WebSocket** (`cleanCore.sendMessage`): `wsRpc.ts:315` stamps every message `origin: { _tag: "user" }`, whatever the client is. The standalone `penkra` CLI (`/usr/local/bin/penkra`, connecting to `ws://127.0.0.1`) uses this path. So any agent outside a Penkra thread that runs `penkra threads send` (Claude Code, a terminal Codex, a script) is stamped as the user.
+- Since 2026-10-24: 547 steered and 1,437 other user-origin messages. In thread `477ace2d…` alone, dozens are agent reports ("R514 evidence correction…", "R498 ready…") marked `user` and `steered`.
+
+**Decision (planner): the server stamps the origin from who is connected; a client never chooses it.**
+1. **A new origin, `{ _tag: "external", client: string }`.** The WebSocket server knows each connection's kind at the handshake:
+   - the desktop renderer and the paired phone are `user`;
+   - every other client (the `penkra` CLI, the SDK) is `external`, with the client name it declares (default "Terminal").
+   `cleanCore.sendMessage` and `createAndSendThread` stamp from the connection, never from the payload. The contract and `UserItemData` gain the variant; it's additive.
+2. **The CLI inside a Penkra agent's shell** (thread identity in its environment) keeps going through the gateway as `agent` with its sender. Verify it does. If it falls back to the WebSocket when that identity is present, fix it to use the gateway.
+3. **Markers (`userTurnMarker.ts` and the phone):**
+   - `external` shows "Sent from Terminal" or "Steered from Terminal" (the client name), with the terminal icon;
+   - `agent` with a sender whose title isn't loaded fetches the shell (`getThreadShell`) instead of falling back to the generic label;
+   - "Steering conversation" stays only for the user's own steer.
+4. **Old rows stay as they are.** There's no way to tell them apart afterwards, and no backfill guess.
+
+**Acceptance:**
+- server tests: a CLI connection's send is stored as `external`, a renderer send as `user`, and a gateway send as `agent` with its sender;
+- a web test for the three markers;
+- on the desktop: `penkra threads send` from a terminal shows "Sent from Terminal", and a Penkra thread's send shows "Sent by <thread>".
+
+**Release:** a Mac app change. It reaches Production with the next release through the normal updater.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
