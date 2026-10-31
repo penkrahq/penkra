@@ -1514,7 +1514,7 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 
 6. **If a step fails:**
    - **failed before changing production** (no migration applied, no container rebuilt or recreated, no DNS or data change), **and** the cause and fix are mechanical and checked on the runner before retrying (a wrong file name, a wrong argument format): fix it, record it in the step's QA doc, and retry that step **once** without asking;
-   - **anything else**, including a second failure of the same step or any failure after production changed: stop at that step and report in section Q. Don't roll back the migrations: they're additive and harmless unused. To take the relay down, stop just the `relay` service with compose `stop relay`.
+   - **anything else**, including a second failure of the same step or any failure after production changed: stop at that step and report in section Q. Don't roll back the migrations: they're additive and harmless unused. **Phone-app bugs found during step 5 aren't step failures (planner, 2026-10-30, after Q68–Q72):** diagnose them read-only, fix them in `penkra-app` with a test, install the signed Release in place, record them in the QA doc, and continue. Stop only for a change to Production itself (backend, relay, database or the Mac app), data deletion, or a real design decision. To take the relay down, stop just the `relay` service with compose `stop relay`.
 
 ### P44. Production updater: one committed, reviewed helper instead of an agent-written one (planner, 2026-10-29)
 
