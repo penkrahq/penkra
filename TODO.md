@@ -3307,7 +3307,7 @@ The operator's iPhone 13 recording (2026-10-31 11:19) shows seven faults. Each c
      - Cancellation is never a failure.
      - Only an action the person just took and that failed says so, in plain words, in an `ActionToast` above the composer, with Retry when the action can just run again. The notification-style `banner` is used only for real notices (sign-in, design preview), never for errors.
 
-**Design (planner, done in code, penkra-app `57649a1`):** `ChatMarkdown.swift`, `LiveMotion.swift` (`Spinner`, `.liveShimmer()`), `ComposerModelMenu.swift`, `ActionToast.swift` (`FailurePresentation`). They're new files, and the app type-checks with them.
+**Design (planner, done in code, penkra-app `c7d228f`):** `ChatMarkdown.swift`, `LiveMotion.swift` (`Spinner`, `.liveShimmer()`), `ComposerModelMenu.swift`, `ActionToast.swift` (`FailurePresentation`). They're new files, and the app type-checks with them.
 
 **Implementer wiring:**
 - `Markdown(text:)` → `ChatMarkdown(text:)` for assistant text and work-step text. User bubbles use `ChatMarkdown(text:, keepsLineBreaks: true)`.
