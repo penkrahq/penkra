@@ -3335,9 +3335,20 @@ The operator's iPhone 13 recording (2026-10-31 11:19) shows seven faults. Each c
 - Simulator Debug build: **BUILD SUCCEEDED**.
 - **Left to the implementer:** items 3 (in progress), 4 and 6, and the live phone acceptance.
 
+**Timeline correction (planner, 2026-10-31 14:30, penkra-app `d1286c4`):** fixes the "33 new" and "2 new" pills from the QA run.
+- Rows freeze behind the pill only after the reader's own drag.
+- At the newest row, every content-height change re-pins to the bottom, so the first frame is right despite lazy height estimates.
+- In history, `scrollTargetLayout` holds the row being read while the turn settles below it or an older page lands above it.
+- A send jumps to the newest row.
+- The older-page row is drawn only while older pages exist.
+
+Checked in the simulator preview. **Implementer:** install a Release build and repeat the five-thread open check, the running-thread open check and the send-from-history check on the iPhone.
+
 **Item 1 (the un-flipped timeline) is planner design work:** I do it in `ChatView` myself once the implementer's current `App.swift` edits are committed. Until then the implementer doesn't touch the timeline's scroll structure.
 
 **Item 1 phone finding (implementer, 2026-10-31):** In the current working-tree design, a running thread opened above its newest items with a “33 new” pill; in the QA thread, sending from the newest position left the just-sent message behind a “2 new” pill. The screenshots and steps are recorded in `docs/qa/physical-iphone-20261030.md`. The planner-owned timeline still needs the open-at-newest and follow-newest behavior corrected and rechecked.
+
+**Implementer handoff:** the combined phone work is committed as `penkra-app` `6ac4d77`, so the planner can now revise the timeline. The 63 retained physical-device tests passed on the combined working tree; the timeline findings above remain open.
 
 **Order:** commit the current uncommitted phone work first. Then 3 → 4 → 8 → wiring of 2/5/7 → planner item 1 → 6 (check). Items 3–4 come first because they remove the blank and offline screens on every open.
 
