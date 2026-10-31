@@ -3079,6 +3079,7 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
      - clear the composer;
      - show the message at the end of the timeline as a normal user bubble with a "Waiting for Mac" line under it.
      A new thread shows in its folder as a row titled with the message and the same waiting status. Opening it shows the bubble.
+   - **Send stays enabled while offline.** Today `Composer.swift:128` disables it on `!store.macOnline`, which swallows the tap silently (Q71). After this, Send is disabled only for an empty draft or a send in progress. A missing model still reaches the gate's 'Choose a model' banner.
    - **One waiting message per thread, and one waiting new thread,** which is the existing slot model. A second send while one is waiting shows "A message is already waiting for the Mac." Tapping the waiting bubble offers **Edit** (back into the composer; the waiting record is removed) and **Delete**, matching how the phone already edits queued messages.
    - **Delivery:** when the Mac connects (the `macOnline` change and a live socket), send the waiting records oldest first: stage photos, call the stored RPC, then use `resolvePendingSend` with retry allowed, so a send that was admitted but never confirmed isn't duplicated.
      - On success, remove the record and refresh the thread.
