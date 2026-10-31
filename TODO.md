@@ -3316,6 +3316,19 @@ The operator's iPhone 13 recording (2026-10-31 11:19) shows seven faults. Each c
 - `report(_:)` logs only. Add `fail(_ action: String, _ error: Error, retry: (() -> Void)?)` that sets `@Published var toast` from `FailurePresentation.message`. Call it only at user-action sites: send, stop, answer, sign in, pair, add photo, edit or delete a waiting message, and review. `ChatView` and `NewThreadView` show `ActionToast` above the composer. Never put an error in `banner`.
 - After xcodegen, the four files are in the target.
 
+**Progress (planner, 2026-10-31 11:40, in the working tree, not committed; include it in your P50 commit):**
+- **Item 1 done** (`ChatView`): a chronological `LazyVStack` with `defaultScrollAnchor(.bottom)` for initial offset, size changes and alignment; `atNewest` is measured from the bottom; the "N new" pill scrolls to `.bottom`. `NoScrollEdgeEffect`, the per-row flip and `TimelineEntry.order` are gone. The custom Copy `contextMenu`s on message text are removed; user bubbles render inline Markdown and are selectable.
+- **Wiring for 2, 5 and 7 done:** `Spinner`, `.liveShimmer()`, `ChatMarkdown`, `ComposerModelMenu(lockedProvider:)`. `Shimmer`, `Markdown` and `ModelEffortMenu` are deleted.
+- **Item 8 done:**
+  - `report` is log-only;
+  - `fail(error, action)` is used at the user-action sites (send, stop, answer, sign in/out, pair, switch Mac, edit, delete or steer messages, prompts, review, export, rename, archive, compact);
+  - refreshes after a successful action stay `report`;
+  - `say(text)` replaces the `("Penkra", …)` banners and the Composer's `report(RPCError(message:))`;
+  - `RootView` draws the `ActionToast`.
+- `xcodegen generate` adds the four files to `project.pbxproj`. Restore the shared scheme after it: XcodeGen drops its local-dev environment variables.
+- Simulator Debug build: **BUILD SUCCEEDED**.
+- **Left to the implementer:** items 3 (in progress), 4 and 6, and the live phone acceptance.
+
 **Item 1 (the un-flipped timeline) is planner design work:** I do it in `ChatView` myself once the implementer's current `App.swift` edits are committed. Until then the implementer doesn't touch the timeline's scroll structure.
 
 **Order:** commit the current uncommitted phone work first. Then 3 → 4 → 8 → wiring of 2/5/7 → planner item 1 → 6 (check). Items 3–4 come first because they remove the blank and offline screens on every open.
@@ -3944,3 +3957,9 @@ public RPC or a bearer sent to the phone.
 - Found 2026-10-14 on Dev slot 1: schema at >=172 (projection_folders present, projection_threads.project_id renamed to folder_id) but no effect_sql_migrations table. reconcileMigrationLineage (persistence/Migrations.ts ~547-552) returns early when the tracker is absent, before the projection_folders guard (~559-569), so the Migrator replays from 1 and fails at 005_Projections (no such column: project_id).
 - Fix when scheduled: if the tracker is absent but projection_folders exists, create the tracker and seed canonical 1..151 via the existing guard; keep MigrationBackup's untracked classification consistent. Origin of the missing tracker is unknown.
 - Dev slot 1 was reset to a fresh DB by operator decision instead (whole old dev dir preserved as ~/Penkra_Dev/.penkra/dev.set-aside-20261014; fresh dev dir created 2026-10-14).
+
+## Local SeaweedFS: empty volumes multiply and burn CPU (not scheduled; reported by WorkApp Strategy, 2026-10-31)
+- Found 2026-10-31 on this Mac: `penkra-local-seaweedfs` (chrislusf/seaweedfs:3.96, penkra-backend/docker-compose.local.yml) ran at 200-295% CPU while holding 154 MB in 380 volumes, 359 of them empty (360 in the default collection, 11 penkra-local-private, 9 penkra-local-releases). The log shows hundreds of "master see new volume" lines and repeated "volume grow request failed: only 1 volumes left, not enough for 2". Running as `weed server` with the default `-volume.max=0` (auto, from free disk) and `-master.volumeSizeLimitMB=1024`, the master keeps growing volumes; every volume adds heartbeat and maintenance work, so CPU scales with volume count, not data.
+- Done on the operator's approval (2026-10-31): empty volumes deleted with `weed shell` `volume.deleteEmpty -quietFor=1h -force`. No data volume was touched.
+- Fix when scheduled: cap volume growth in the local compose (for example a small `-volume.max` and a smaller `-master.volumeSizeLimitMB` suited to local data) so volumes do not multiply again; check after a week of normal use that the count stays small and CPU stays near idle.
+- Follow-up 2026-10-31 17:40Z: after the deletion (380 -> 21 volumes, 0 empty, 154 MB unchanged) CPU stayed at ~210%. Logs are quiet (0 lines/min), no outside connections, no disk IO; several weed threads at 4-6% each of the VM's 8 cores. So volume count was not the main cause: something inside the single `weed server` process (master + volume + filer + s3 in one) spins at idle. Running since 2026-10-30 17:20Z, 0 restarts. pprof is not exposed (404), so the hot loop is not identified. Next: run with `-debug -debug.port` (or `-cpuprofile`) to find it, and check SeaweedFS releases after 3.96 for an idle-CPU fix.
