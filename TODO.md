@@ -3036,7 +3036,37 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
    - Acceptance: a test opens a thread whose summary has `medium` while the previous thread used `high`; the composer reads `Medium` with no other value shown first. On the iPhone, opening three threads with different models and efforts shows each one's own right away.
 2. **Folders with no threads don't open.** A folder with zero threads has no open or closed state: tapping its row does nothing, it keeps the closed folder glyph, and there is no "No threads" row. The new-thread pencil stays. While searching, folders with no matches are hidden, as today.
 3. **Folder icons.** Folders carry `iconDataUrl` (`packages/contracts/src/cleanCore.ts:402`) and the desktop sidebar draws it. On the phone, decode it once per change into `images`, and draw it at 17 pt with a 4 pt corner radius in place of `t-folder`. Without one, keep `t-folder`/`t-folder-open`. Include it in `FolderM` and the cache.
-4. **Loading.** `loadThreads` lists each space and folder one after another, 50 at a time, on every navigation change. Load them concurrently with a task group and keep the cache-first launch. **No SQLite store for now:** the phone already shows its cached snapshot first, and the list is small. Revisit only if this concurrent load is still visibly slow on the iPhone 13; record the timing in the QA doc.
+4. **Local-first phone store (replaces the JSON cache; operator, 2026-10-30).**
+   - **Today:** `Store.Cache` is one JSON file holding the sidebar list and the models. Nothing inside a thread is kept: every open goes over the relay (subscribe, then read items), so a thread is blank or stale until the Mac answers, and unreadable while the Mac is asleep or offline.
+   - **What the phone is for:** a window into the Mac, often on weak networks and while the Mac sleeps. Its jobs are a glance at status, reading the latest reply, answering a question, and sending or steering. It should:
+     - open anything already seen instantly, including offline;
+     - never show a value it doesn't know (better blank than wrong, as with the composer);
+     - be honest about freshness;
+     - keep every send even when it can't be delivered yet.
+     This is the local-first pattern of Mail, Messages and Linear: the screen reads only the local store, and the network only fills the store.
+   - **Store:** SQLite through the system `SQLite3` library, with no new package (the app has none today), in WAL mode. One database per account and Mac, next to today's cache file. It's removed with the account and the Mac the same way the cache is. Tables:
+     - `spaces`;
+     - `folders` (with `iconDataUrl`);
+     - `threads` (the full summary, including `model`, `connectionId` and `modelOptions`);
+     - `items` (`threadId`, `seq`, the item JSON);
+     - `turn_details`;
+     - `drafts` and `composer_selection` per thread;
+     - `sync_state` (the last `updatedAt` for threads, and the last `seq` per thread).
+     `PendingSendStore` stays the outbox, unchanged.
+   - **Reading:** `Store` publishes from the database on launch and after every write, never from in-flight network results. Opening a thread draws its stored items and its composer selection in the same frame, then catches up.
+   - **Sync, by deltas, not by re-listing:**
+     - the sidebar takes threads changed since the last `updatedAt`;
+     - a thread takes its items after the last stored `seq`, and replaces a stored item when the same `seq` comes back changed (a running turn);
+     - `subscribeSidebar` and `subscribeThread` stay as the "something changed" signals that trigger a delta.
+     - `listThreads` has no `updatedAfter` and `listThreadItemsPage` has only `beforeSeq`. Add `updatedAfter` and `afterSeq` to those contracts in `penkra/packages/contracts/src/cleanCore.ts` and the server. Both are additive, and the desktop doesn't use them. This needs a Production update before the phone release; it goes through the normal updater.
+   - **What's kept:** everything for threads opened in the last 30 days, and the sidebar for all threads. Older thread bodies are pruned at launch and fetched again on open.
+   - **Freshness:** when the Mac is offline, the home screen and the thread show "Mac offline · updated 5 min ago" in the existing banner style. When online, show nothing extra.
+   - **Acceptance:**
+     - tests for the delta merge (new, changed and archived threads; appended and replaced items) and for pruning;
+     - on the iPhone 13: open 5 threads, put the Mac to sleep, relaunch the phone, and all 5 open instantly with their content, model and effort, plus the offline line;
+     - wake the Mac, and new messages arrive without a full reload;
+     - record cold-launch and thread-open times before and after in the QA doc.
+   - The planner designs the offline line and any loading states in code before wiring. The implementer builds the store and the sync.
 5. While doing this, compare every other composer and sidebar behavior on the phone with the desktop source it names in comments. Fix plain mismatches and list them in the QA doc. Raise a question only for a real design choice.
 
 Commit per item (`Phone: …`). Acceptance on the iPhone 13 with a Release build, recorded in `docs/qa/physical-iphone-20261030.md`.
