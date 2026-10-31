@@ -3096,6 +3096,23 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
      - A thread with nothing stored, opened while offline, shows "This thread loads when your Mac is back."
      - There's no other loading state: a stored thread draws at once, and an online thread with nothing stored keeps today's behavior.
      The implementer builds the store and the sync.
+4b. **Launch goes straight to where you were (operator, 2026-10-31; next commit after item 5, before anything else).**
+   - **Seen:** signed in, yet every launch shows the sign-in screen, then Choose Mac, then home. iOS relaunches apps often, so it looks like the app keeps navigating to sign-in.
+   - **Cause (verified):**
+     - `Store.signedIn` starts `false` and turns true only after `AccountAuth.restore()` finishes a network `get-session` call (`AccountAuth.swift:150`);
+     - `mac` stays `nil` until `loadRemoteDevices()` has registered and fetched Macs over the network (`Store.swift` ~1670);
+     - `RootView` routes on both, so each wait shows a screen.
+   - **Design (planner): the phone opens on the screen you left, from local state only; the network only confirms.**
+     1. `AccountAuth.savedUser()` reads the persisted session synchronously (Keychain, no network).
+     2. `Store.init`: with a saved user, set `signedIn = true` and `accountLabel` at once. With a saved selected Mac (the existing `selectedMacKey`) whose trust key exists (`PhoneTrust`, synchronous Keychain read), set `mac`, `macName` (store the name next to the id when it's selected), call `activateMacState`, and restore the local copy (item 4). The first frame is home with the stored threads.
+     3. Then run `restore()` and `loadRemoteDevices()` in the background, as today:
+        - sign out only when `restore()` says the session is invalid (it returns `nil`); a network error keeps you signed in;
+        - go to Choose Mac only when the device list says the selected Mac is no longer paired.
+     4. **Connecting isn't offline.** Add `macPresenceKnown`, false at launch and after a relay reconnect. `OfflineBanner` shows only when `!macOnline && macPresenceKnown`, which is set by the first presence or by a failed connect. Launch doesn't flash "Mac offline".
+     5. `RootView`: no transition animation between root screens. `SignInView` only when there's no saved session; `ChooseMacView` only when there's no saved paired Mac.
+   - **Acceptance:**
+     - tests: saved session plus saved Mac means the first state is home; an invalid session means sign-in after the check; a network error stays home; an unpaired Mac means Choose Mac;
+     - on the iPhone: kill the app and relaunch 5 times, and home shows on the first frame every time (screen recording or XCTest snapshot at launch), with no "Mac offline" flash while connecting.
 5. **Messages wait while the Mac is offline (operator, 2026-10-30: "wait in queue… nothing complex").** This builds on `PendingSendStore`, which already persists a send per slot (`thread:<id>`, `new-thread`) with its message id, and `resolvePendingSend`, which already tells admitted from lost by message id.
    - **Which actions wait:** only sending a message and starting a new thread. Everything that acts on the Mac's live state (Stop, answering a question, steering, editing or cancelling Mac-side queued messages, saving a prompt) keeps the Q69 banner, because doing it late would be wrong.
    - **Sending while offline** (the `requireMac` gate says offline or not connected):
