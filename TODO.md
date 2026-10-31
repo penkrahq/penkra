@@ -3300,7 +3300,25 @@ The operator's iPhone 13 recording (2026-10-31 11:19) shows seven faults. Each c
      - The submenu lists only the locked provider's models on a started thread. On a new thread it lists models grouped by provider, as on the desktop.
      - Use `menuOrder(.fixed)` so iOS doesn't reverse the order.
 
-**Order:** 3 → 4 → 1 → 2 → 5 → 7 → 6 (check). Items 3–4 come first because they remove the blank and offline screens on every open.
+8. **Raw error text shows as a fake push notification.**
+   - **Cause:** `Store.report` (~747) puts every error's `localizedDescription` into `banner`, which `RootView` draws like an iOS notification at the top. That includes background work and cancellations, like the "Swift.CancellationError error 1" in the screenshot: a thread open or a stream superseded by the next one.
+   - **Convention (decided):**
+     - Background work never interrupts. Streams, refreshes, presence, push token, images and paging go to `NSLog` only, and show as state where it matters: the offline line, "Not delivered" on a message.
+     - Cancellation is never a failure.
+     - Only an action the person just took and that failed says so, in plain words, in an `ActionToast` above the composer, with Retry when the action can just run again. The notification-style `banner` is used only for real notices (sign-in, design preview), never for errors.
+
+**Design (planner, done in code, penkra-app `57649a1`):** `ChatMarkdown.swift`, `LiveMotion.swift` (`Spinner`, `.liveShimmer()`), `ComposerModelMenu.swift`, `ActionToast.swift` (`FailurePresentation`). They're new files, and the app type-checks with them.
+
+**Implementer wiring:**
+- `Markdown(text:)` → `ChatMarkdown(text:)` for assistant text and work-step text. User bubbles use `ChatMarkdown(text:, keepsLineBreaks: true)`.
+- `WorkStatus .running` → `Spinner()`. `.modifier(Shimmer())` → `.liveShimmer()`. Delete `Shimmer`.
+- `ModelEffortMenu` → `ComposerModelMenu(lockedProvider:)`, passing the thread's provider once it has any item (nil on `NewThreadView`). Delete `ModelEffortMenu`.
+- `report(_:)` logs only. Add `fail(_ action: String, _ error: Error, retry: (() -> Void)?)` that sets `@Published var toast` from `FailurePresentation.message`. Call it only at user-action sites: send, stop, answer, sign in, pair, add photo, edit or delete a waiting message, and review. `ChatView` and `NewThreadView` show `ActionToast` above the composer. Never put an error in `banner`.
+- After xcodegen, the four files are in the target.
+
+**Item 1 (the un-flipped timeline) is planner design work:** I do it in `ChatView` myself once the implementer's current `App.swift` edits are committed. Until then the implementer doesn't touch the timeline's scroll structure.
+
+**Order:** commit the current uncommitted phone work first. Then 3 → 4 → 8 → wiring of 2/5/7 → planner item 1 → 6 (check). Items 3–4 come first because they remove the blank and offline screens on every open.
 
 **Acceptance (phone, real Mac, not the preview):**
 - lock the phone for 1 min, then unlock: no offline banner, and the thread updates within 3 s;
