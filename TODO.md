@@ -3245,6 +3245,76 @@ That's an extra step, an extra error and an extra rule for every agent, and the 
 
 **Release:** a Mac app change, in the next release.
 
+### P50. Phone thread screen: real text, live motion, honest presence, instant open, desktop formatting and menu (operator, 2026-10-31; phone, next; before P46 item 6)
+
+The operator's iPhone 13 recording (2026-10-31 11:19) shows seven faults. Each cause below was found in the code.
+
+1. **Long-press turns the text upside down and the copy menu misbehaves.**
+   - **Cause:** `ChatView` (`App.swift` ~575) flips the `ScrollView` with `scaleEffect(y:-1)` and flips each row back (P41). The context-menu preview snapshots the row without the outer flip, so it shows mirrored text. On top of that, `.textSelection(.enabled)` and `.contextMenu` on the same `Text` fight over the long-press.
+   - **Fix:**
+     - Drop the flip. Use a normal chronological `ScrollView` + `LazyVStack` with `.defaultScrollAnchor(.bottom)`. Keep the `ScrollPosition` for "jump to newest". When older pages are prepended, keep the reader's place by scrolling back to the previously first visible row ID (`scrollPosition(id:)`, anchor `.top`), not by estimated heights.
+     - Text gets the desktop behaviour: long-press selects text with the system selection handles (`textSelection(.enabled)`). Remove the custom `.contextMenu` "Copy" on assistant and user text. The system Copy in the selection menu replaces it, so a whole-message copy is select-all → Copy, as on the desktop.
+     - P41's three goals still hold: open at newest, no jump when older pages land, the "N new" pill. Check all three on the phone.
+2. **The spinner and the "Thinking" shimmer don't move.**
+   - **Cause:** `WorkStatus` and `Shimmer` start a `repeatForever` animation from `onAppear`. A row that appears during the navigation push, or that `AnyView` rebuilds on every `Store` publish, loses that animation, which is transaction-bound.
+   - **Fix:** drive both from time, not state. Use `TimelineView(.animation)` and compute the angle or the shimmer offset from `context.date`. Then nothing outside can stop them.
+   - Respect Reduce Motion: show a static icon and plain "Thinking".
+3. **"Mac offline" while the Mac is working.**
+   - **Cause:**
+     - `rpc.onDisconnect` sets `macOnline = false` on every socket drop, including the normal disconnect when the phone locks or backgrounds (`RelayLifecycle.setForeground(false)`).
+     - On return, `macOnline` stays false until `subscribeConfig` **and** a full `loadNavigation()` finish (`Store.swift` ~850). That is the 11–17 s "connecting" seen in P45.
+     - Any error in that chain marks the Mac offline, including the `Swift.CancellationError` that showed as a push-style banner in the operator's screenshot.
+   - **Fix:**
+     - Offline means the Mac is away, not that our socket is reconnecting. Keep a separate `connection: .connecting | .connected | .macAway` state.
+     - Set `.connected` as soon as the paired channel answers its first call. Load navigation after that, in the background.
+     - Show "Mac offline · updated N min ago" only for `.macAway`: the relay reports the Mac absent, or reconnect has failed for 10 s **after** the app is foreground. During `.connecting`, show nothing, or a quiet thin progress line under the title only after 2 s.
+     - A background or lock disconnect never changes presence.
+   - `CancellationError` and `URLError.cancelled` are never reported to the user (`Store.report` drops them). Recorded as a mechanical bug.
+4. **Opening a thread starts blank.**
+   - **Cause:** `openThread` shows the local copy only if this thread was saved before. If it wasn't, or while `macOnline` is false (see 3), it returns, and nothing draws until the Mac reconnects and `readItems` finishes.
+   - **Fix:**
+     - With item 3 fixed, an open while `.connecting` waits for the connection instead of returning.
+     - Every thread row shown in the sidebar saves its newest page (50 items, `THREAD_ITEMS_PAGE_SIZE`) to the local copy when the sidebar is loaded and the thread changed since it was last saved. Do this in the background, at most 3 at a time, newest-updated first, top 20 threads. So opening is instant, then refreshed live.
+     - While truly nothing is cached and the Mac is connecting, show the "Loading earlier messages" row style at the bottom, not an empty screen.
+5. **Formatting doesn't match the desktop.**
+   - **Cause:** `Markdown` (`App.swift` ~860) parses `.inlineOnlyPreservingWhitespace`, so block syntax (`> quote`, fenced code, headings, numbered lists, tables, rules) shows as raw characters. The desktop renders GFM through `react-markdown` + `remark-gfm` (`apps/web/src/components/ChatMarkdown.tsx`).
+   - **Fix:** a block renderer built on `AttributedString(markdown:, options: .full)` presentation intents, or swift-markdown (Apple, `swiftlang/swift-markdown`), mapped to the desktop's look from `ChatMarkdown.tsx`:
+     - paragraphs;
+     - headings at desktop sizes;
+     - block quotes with a 2 pt `T.border` left bar and `T.secondary` text;
+     - fenced code in a rounded `T.userBubble` box, monospaced `.footnote`, horizontal scroll, no wrapping;
+     - inline code;
+     - bullet and numbered lists with hanging indent;
+     - links tappable;
+     - tables as a horizontally scrolling grid;
+     - horizontal rules.
+     
+     Every block keeps `textSelection(.enabled)`.
+6. **Paging.** It already follows the desktop: the newest page of 50 opens, and the boundary row loads 50 older when it scrolls into view (`loadOlder`, P4/P41). Item 1 must keep it.
+   - **Check:** scroll up through a 300+ item thread with no jumps or duplicates, and the boundary row disappears at the first item.
+   - Item 4 makes the first page come from the local copy instantly.
+7. **The model menu lists every provider's models, then effort.**
+   - **Cause:** `ModelEffortMenu` (`App.swift` 490) puts Effort first, then a section per provider with all `visibleModels`. iOS opens the menu upward, so the order flips and the models show on top. The desktop (`ComposerModelEffortPicker.tsx`) shows Effort as the main list, then **one** row with the provider icon and current model name that opens a submenu. Once a thread has started, that submenu is locked to the thread's provider (`ChatView.tsx` `lockedProvider`).
+   - **Fix:** match the desktop.
+     - Main menu: the Effort picker (inline), a divider, then a `Menu` row "‹icon› Opus 5.5" that opens the model submenu.
+     - The submenu lists only the locked provider's models on a started thread. On a new thread it lists models grouped by provider, as on the desktop.
+     - Use `menuOrder(.fixed)` so iOS doesn't reverse the order.
+
+**Order:** 3 → 4 → 1 → 2 → 5 → 7 → 6 (check). Items 3–4 come first because they remove the blank and offline screens on every open.
+
+**Acceptance (phone, real Mac, not the preview):**
+- lock the phone for 1 min, then unlock: no offline banner, and the thread updates within 3 s;
+- open 5 different threads: each shows content immediately;
+- long-press assistant text: the selection handles appear the right way up, and Copy works;
+- the spinner and the shimmer move during a running turn;
+- a reply with `> quote`, a code block, a numbered list and a link renders like the desktop (compare screenshots side by side);
+- in a started Claude thread, the model menu shows Effort and one model row, and the submenu has only Claude models;
+- quit Penkra on the Mac: "Mac offline" appears within 10 s.
+
+**Tests:** P36 applies. A kept test only for the `.connecting` / `.macAway` presence rule, which nobody would notice failing. Everything else is checked once on the phone and recorded in the commit message.
+
+**Release:** a phone app change only (TestFlight build after acceptance). No server change.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
