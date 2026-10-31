@@ -3126,6 +3126,43 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
 
 **Order:** items 1–3 (done); then items 4 and 5 (designs landed in `d99c6a9`); then item 7. Item 6 adds items as it goes. Commit per item (`Phone: …`). Acceptance on the iPhone 13 with a Release build, recorded in `docs/qa/physical-iphone-20261030.md`.
 
+### P47. Phone work steps read like the desktop (operator, 2026-10-31; after P46 items 4–5)
+
+**Seen by the operator:** the same running turn on the phone and on the desktop.
+- **Phone:** every step is expanded and wraps to two lines, shows the raw tool name (`mcp__penkra__penkra_exec_command: penkra threads read …`), and uses a terminal glyph.
+- **Desktop:**
+  - settled steps fold into one row, "Ran 5 commands ›";
+  - each step is one line with a readable label (`penkra tabs evaluate --input …`), the step's own icon (the Penkra mark for Penkra tools) and a `›`;
+  - in smaller, muted text.
+
+**Cause:** the phone draws `item.text` / `data.summary` as-is. The desktop derives labels and groups in the web layer:
+- `apps/web/src/lib/toolCallLabel.ts`, about 1,300 lines (`deriveReadableToolTitle`, `derivePenkraMcpToolTitle`, `deriveReadableCommandDisplay`);
+- `components/chat/toolCallGroup.logic.ts` (`summarizeToolCallGroup`, categories, `MIN_COLLAPSIBLE_TOOL_GROUP_SIZE = 2`);
+- fed by `threadItemMappers.ts`.
+
+**Decision (planner): one source of truth, not a Swift port.**
+1. **Move the pure labelling and grouping functions** (`toolCallLabel.ts`, `toolCallGroup.logic.ts`, and the parts of `threadItemMappers` / `session-logic` they need) to `packages/shared`. The web imports them from there, with no behavior change; the existing web tests prove it.
+2. **The Mac server adds a `display` object** to each `tool` item's `data` JSON, as it serves `listThreadItemsPage` and `listTurnItems`. It's computed with those same shared functions:
+   - `label`: the desktop's one-line text;
+   - `category`: `command` | `edit` | `read` | `search` | `agent` | `tool` | `other`;
+   - `icon`: one of a small set of names the phone has glyphs for (`terminal`, `edit`, `read`, `search`, `agent`, `penkra`, `web`, `tool`), plus the URL host for web fetches;
+   - `summarizable`: as `isSummarizableToolCallEntry`.
+   This is additive: `data` is already a JSON string, so there's no contract change, and the desktop ignores it.
+3. **The phone (design in code by the planner):**
+   - a step is one line, `.footnote`, `T.secondary`, truncated at the tail, with a 14 pt leading icon from `display.icon` and no wrap;
+   - a run of 2+ settled, summarizable consecutive steps folds into one row with the desktop's summary text (`Ran 5 commands, Edited 2 files`), the first step's icon and a chevron, and tapping it expands the steps in place;
+   - running steps never fold;
+   - an item without `display` (an older Mac) falls back to today's text, minus an `mcp__<server>__<tool>: ` prefix.
+   The summary wording comes from the shared `summaryPartLabel` rules. The phone ports only that small function (pluralization and order) and the fold rule, with a test that compares its output to fixed strings taken from the web tests.
+
+**Acceptance:**
+- The web chat tests pass unchanged after the move.
+- A server test shows `display` on tool items for a command, an edit, a read, a Penkra MCP exec and a web fetch.
+- A phone test covers the fold rule (running never folds, 1 doesn't fold, 2+ settled folds) and the summary strings.
+- On the iPhone, the operator's screenshot case (5 Penkra commands, then 2 `tabs evaluate`) reads like the desktop.
+
+**Release:** steps 1–2 change the Mac app, so they reach Production with the next Mac release through the normal updater. The phone's fallback covers the gap.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
