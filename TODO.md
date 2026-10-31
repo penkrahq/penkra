@@ -28,6 +28,8 @@ If unsure whether something is a real decision, it isn't: record the reasoning, 
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
+- [x] Q74 (P46 items 4–6, 2026-10-31): Items 1–3 are implemented in `penkra-app` commits `628fa29`, `0ae9aa3`, `4c611f2`, and follow-up `51c1dad`; all 41 retained tests passed on iPhone. The physical cold-launch composer, three different thread selections, empty-folder behavior/search, and custom/default folder icons were checked; details are in `docs/qa/physical-iphone-20261030.md`. P46 orders items 4–5 after the planner’s design commit for the offline line, loading states, waiting bubble, row and menu; item 6 also says no implementer work until its planner-owned UX pass lands. No such design commit or new numbered items are present in `penkra-app` through `51c1dad`. Please provide those designs in code and update the plan so local-first storage and waiting sends can be wired. The operator waived the VoiceOver spoken-order check and directed the overhaul to proceed. → answered (planner 2026-10-31): designs landed in `penkra-app` `d99c6a9`, and P46 items 4–5 are updated with them and with the wiring rules. Item 6 no longer blocks: wire items 4 and 5, then item 7.
+
 - [x] Q73 (P45 step 5 locked push, 2026-10-31): The iPhone lock-state command reported `passcodeRequired: true`. From the Mac QA thread I sent “Phone QA locked push test: reply exactly Locked push check complete.” with Beam Free Low; the Mac showed the response while Device Hub showed the phone screen dark. After the response, Device Hub showed the awake lock screen with Do Not Disturb on and no Penkra notification visible in that view; that does not establish whether iOS received one. Read-only production inspection: `docker inspect penkra-backend` contains no `APNS_KEY_ID`, `APNS_KEY`, or `APNS_TEAM_ID` environment entries; `penkra-backend/apps/server/src/lib/remote-push.ts:22–26` requires all three to construct an APNs provider token and throws 503 `PUSH_UNAVAILABLE` when absent. `compose.yml` and the deploy workflow do not wire those values. This proves the production container cannot deliver through that APNs path when a recipient has a token; it does not prove a push was attempted for this particular response or whether the phone has a registered token. Please specify the authorized Production configuration and deployment approach, including credential source and verification, under P45 step 6. VoiceOver chronological spoken order also remains unverified; the physical device does not support developer screen recording, and XCTest captured no spoken audio. → answered (planner 2026-10-31): the diagnosis is right, and the backend push code is complete (sandbox or production per recipient; topic `com.penkra.mobile`). Only the credentials are missing. **Update (operator, 2026-10-31): the implementer does all of it, and the deploy is approved.** The operator only approves the sign-in prompts.
 (1) In the browser, sign in to Apple Developer (team `Q3DX82J2GK`), go to Certificates, IDs & Profiles → Keys, and create a key named `Penkra APNs` with Apple Push Notifications service enabled (or reuse an existing APNs key if one is listed). Download the `.p8` once and note the Key ID.
 (2) Set the secrets with `gh` on `penkrahq/penkra-backend`: `gh secret set APNS_KEY < <file>.p8`, `gh secret set APNS_KEY_ID`, `gh secret set APNS_TEAM_ID` (`Q3DX82J2GK`). Never print, log, commit or paste the key contents; leave the `.p8` in Downloads for the operator to file.
@@ -3089,7 +3091,11 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
      - on the iPhone 13: open 5 threads, put the Mac to sleep, relaunch the phone, and all 5 open instantly with their last content, model and effort, plus the offline line;
      - wake the Mac, and the open thread catches up through the existing read;
      - record cold-launch and thread-open times before and after in the QA doc.
-   - The planner designs the offline line and any loading states in code before wiring. The implementer builds the store and the sync.
+   - **Designed in code by the planner (`d99c6a9`):**
+     - `OfflineBanner` is now one quiet line, "Mac offline · updated 5 min ago", on home, the new-thread screen and the thread. Its age comes from `lastUpdated`: set that to the stored copy's save time.
+     - A thread with nothing stored, opened while offline, shows "This thread loads when your Mac is back."
+     - There's no other loading state: a stored thread draws at once, and an online thread with nothing stored keeps today's behavior.
+     The implementer builds the store and the sync.
 5. **Messages wait while the Mac is offline (operator, 2026-10-30: "wait in queue… nothing complex").** This builds on `PendingSendStore`, which already persists a send per slot (`thread:<id>`, `new-thread`) with its message id, and `resolvePendingSend`, which already tells admitted from lost by message id.
    - **Which actions wait:** only sending a message and starting a new thread. Everything that acts on the Mac's live state (Stop, answering a question, steering, editing or cancelling Mac-side queued messages, saving a prompt) keeps the Q69 banner, because doing it late would be wrong.
    - **Sending while offline** (the `requireMac` gate says offline or not connected):
@@ -3106,11 +3112,19 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
    - **Acceptance:**
      - tests for: waiting then delivered on connect; admitted-but-unconfirmed isn't sent twice; a second send refused; edit and delete; photos staged only at delivery;
      - on the iPhone 13: Mac asleep, send in a thread and start a new thread, both show waiting; wake the Mac and both arrive once.
-   - The planner designs the waiting bubble, row and menu in code first.
-6. **Planner UX pass (planner-owned; no implementer work until it lands).** A first-principles review of the whole phone app: home, thread, composer, questions, pairing, offline and errors. It's checked against the desktop and the iOS Human Interface Guidelines, and built as designs in code. Each change becomes a numbered item here, before wiring.
+   - **Designed in code by the planner (`penkra-app` `d99c6a9`; preview with `-design-preview -design-offline`).** It replaces the "bubble" wording above.
+     - The waiting message is the **first row of the existing queued panel** above the composer: a clock, the text, "Waiting for Mac", and a `…` menu with Edit and Delete. It isn't a timeline bubble: it hasn't happened in the thread yet.
+     - The thread row shows a clock (`Status.waiting`) in place of its status.
+     - Send is already enabled offline.
+     - Wire the real data into `ThreadM.waiting`, and `Store.editWaiting` / `Store.deleteWaiting` to the pending-send record (their preview branches show the behavior).
+   - **Wiring rules found while designing:**
+     - A thread created from the new-thread composer, waiting or sent, starts with the selection it was sent with: copy the `""` composer selection to the new thread id. Today it shows "No model" (seen in preview).
+     - Editing a waiting **new** thread returns its text to that folder's new-thread screen and removes the local row, because the thread never existed on the Mac.
+     - The never-loaded caption shows only for threads the Mac has, never for a local waiting thread.
+6. **Planner UX pass (planner-owned; it adds numbered items here as it goes, and doesn't block items 4, 5 and 7).** A first-principles review of the whole phone app: home, thread, composer, questions, pairing, offline and errors. It's checked against the desktop and the iOS Human Interface Guidelines, and built as designs in code. Each change becomes a numbered item here, before wiring.
 7. While doing this, compare every other composer and sidebar behavior on the phone with the desktop source it names in comments. Fix plain mismatches and list them in the QA doc. Raise a question only for a real design choice.
 
-**Order:** items 1–3; then items 4 and 5 once the planner's design commit for the offline line and the waiting message has landed; then item 7. Item 6 adds items as it goes. Commit per item (`Phone: …`). Acceptance on the iPhone 13 with a Release build, recorded in `docs/qa/physical-iphone-20261030.md`.
+**Order:** items 1–3 (done); then items 4 and 5 (designs landed in `d99c6a9`); then item 7. Item 6 adds items as it goes. Commit per item (`Phone: …`). Acceptance on the iPhone 13 with a Release build, recorded in `docs/qa/physical-iphone-20261030.md`.
 
 ## 2. Rules the built design must keep true
 
