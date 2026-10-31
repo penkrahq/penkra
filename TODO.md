@@ -3209,6 +3209,30 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
 
 **Release:** a Mac app change. It reaches Production with the next release through the normal updater.
 
+### P49. No separate "activate" for App tabs: operations that need a presented tab activate it themselves (operator, 2026-10-31; desktop)
+
+**Today:**
+- before pointer, keyboard, upload or dialog interaction, or a geometry or screenshot capture, an agent must run `penkra tabs activate --tab-id`, take a fresh snapshot, and then act;
+- otherwise the operation fails with `TAB_NOT_ACTIVE` (`appTabObserver.ts` `#requireActive`, `main.ts` activation; `SERVER.md` "Seeing what the user sees"; `appRuntimeCli.ts` `activate`).
+That's an extra step, an extra error and an extra rule for every agent, and the step is always the same.
+
+**Decision (operator; planner details):**
+1. **`#requireActive` becomes "ensure presented".** When the tab isn't presented, the operation first runs the existing activation routine (it selects the tab in its folder and doesn't take Mac application focus), then continues. When activation can't happen, it returns exactly what `activate` returns today (`FOLDER_NOT_OPEN`, `TAB_GONE`, `TAB_NOT_ACTIVE` "lost presentation during activation", …), with `dispatched: false`.
+2. **Which operations:** only those that need presentation, which are `tabs act` (every step kind), geometry snapshots (boxes) and screenshots. Text snapshots and other reads never activate, so reading a background tab never changes what the user sees.
+3. **When the user switches away during an operation,** it still stops as today (`dispatched` / `outcome` reported). It doesn't re-activate in the middle of a sequence: the user taking over wins.
+4. **Element references stay valid** across activation (same loader). There's no "take a fresh snapshot after activating" rule. A `STALE_REFERENCE` still means re-snapshot.
+5. **Remove `penkra tabs activate`:**
+   - from the CLI catalog and help;
+   - the activation paragraph and `TAB_NOT_ACTIVE` pre-check wording in `SERVER.md`, `appRuntimeCli.ts` and the tabs help text (keep one sentence: "Interaction selects the tab in its folder when needed.");
+   - the tests for the old two-step flow (rewrite them as auto-activation tests).
+   There's no alias: an agent that still calls it gets the normal unknown-command help.
+
+**Acceptance:**
+- desktop tests: `act` on a background tab selects it and dispatches; `act` with the folder not open returns `FOLDER_NOT_OPEN` without dispatching; a text snapshot of a background tab doesn't change the selected tab; the user switching tabs mid-sequence stops it with the right `dispatched` value;
+- a real Penkra thread clicks a button in a background App tab with one `tabs act` call.
+
+**Release:** a Mac app change, in the next release.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
