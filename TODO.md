@@ -3373,6 +3373,17 @@ Checked in the simulator. **Implementer:** check this on the iPhone with a Relea
 
 **Release:** a phone app change only (TestFlight build after acceptance). No server change.
 
+### P51. Switching an OpenCode thread to another account never fails the send; provider limits are shown (operator, 2026-11-01; desktop server, next, before P46 item 6)
+
+Production (Chore thread, 2026-11-01): the old OpenCode Go account hit its monthly limit at 2026-10-31T19:23Z. Every turn after that ended "interrupted"; the limit reached only `server.log` (`providerStreamConsumer.ts:310` logs `runtime.warning` and drops it). The operator added a second account and picked it. Every send since then fails with "Could not transfer the exact native conversation.": the export succeeds (71 MB, 4,845 messages), the import fails, and `ProviderThreadSwitchCoordinator.ts:249` drops the cause. Claude and Codex switch by copying the folder (`materializer.clone`). OpenCode goes through export and import over a live server, and §4.1's rule ("the exact conversation is unavailable" must not reach the user) was applied only to the case with nothing to copy.
+
+1. **The send never fails on a switch.** If an OpenCode copy fails for any reason (export, import, verify, `project.current`), start a fresh provider session on the target account with the reconstructed continuation (`buildReconstructedTurnInput`). In one write, set `connection_id` and a new `native_state_id`, then deliver the message. Visible history is unchanged. The source native state stays untouched, so switching back still resumes the exact conversation. Apply the same rule to the Claude/Codex `clone` failure branch. Keep the shared-peers refusal: it is a safety stop, not a transfer failure.
+2. **The cause is kept.** Log the failed copy step with its full cause (step, bytes, message counts, the error and its chain) as `provider.storage.copy-failed`. Then reproduce the Chore import failure on a rehearsal copy (`mode=ro` `VACUUM INTO` plus a copy of the OpenCode store, never Production). Fix the real cause; a 71 MB conversation must transfer exactly.
+3. **Provider limits are shown.** A `runtime.warning` that ends or blocks a turn (usage limit, quota, credits) is saved on the turn and shown on desktop and phone as the reason for the interruption, with its reset time. It is not a generic "interrupted".
+4. **No doomed retries.** A queued message behind a failed send is not sent automatically. It stays queued and shows Send and Edit.
+
+Done when: on a rehearsal copy of Chore, picking ••••jG9s and sending "Hey" delivers it on the new account, either exactly transferred or reconstructed, with no red toast. Picking ••••-7Yq again resumes the original conversation. A usage-limited turn shows the limit and reset time on both apps. Then ask the operator for approval to update Production.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
