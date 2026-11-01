@@ -4328,8 +4328,6 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
             ? "bypassPermissions"
             : "dontAsk");
         const settings = {
-          // Native 1M models otherwise compact near their full model limit. Keep
-          // Penkra's safer 200k budget explicit unless the thread opts into 1M.
           autoCompactEnabled: true,
           ...(requestedAutoCompactWindowTokens !== undefined
             ? { autoCompactWindow: requestedAutoCompactWindowTokens }
@@ -4754,14 +4752,45 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
           yield* updateResumeCursor(context);
         }
 
-        if (modelSelection?.model) {
-          const apiModelId = resolveApiModelId(modelSelection);
-          if (apiModelId !== context.currentApiModelId) {
-            yield* Effect.tryPromise({
-              try: () => context.query.setModel(apiModelId),
-              catch: (cause) => toRequestError("turn/setModel", cause),
+        {
+          const defaultModelId = modelSelection
+            ? resolveApiModelId(modelSelection)
+            : (context.session.model ?? getDefaultModel("claudeAgent"));
+          const modelChoice = yield* Effect.tryPromise({
+            try: async () => {
+              let chosen = defaultModelId;
+              let fallbackReason: string | undefined;
+              try {
+                const models = await context.query.supportedModels();
+                const extended = models.find((row) =>
+                  row.resolvedModel?.trim() === defaultModelId && /\[1m\]$/iu.test(row.value.trim()),
+                );
+                if (extended) chosen = extended.value.trim();
+              } catch (cause) {
+                fallbackReason = toMessage(cause, "Claude model discovery failed");
+              }
+              if (chosen !== context.currentApiModelId) {
+                try {
+                  await context.query.setModel(chosen);
+                } catch (cause) {
+                  if (chosen === defaultModelId) throw cause;
+                  fallbackReason = toMessage(cause, "Claude rejected its extended context model");
+                  chosen = defaultModelId;
+                  if (chosen !== context.currentApiModelId) await context.query.setModel(chosen);
+                }
+              }
+              return { apiModelId: chosen, fallbackReason };
+            },
+            catch: (cause) => toRequestError("turn/setModel", cause),
+          });
+          if (modelChoice.fallbackReason) {
+            yield* Effect.logWarning("provider.context-window.fallback", {
+              threadId: input.threadId,
+              model: defaultModelId,
+              reason: modelChoice.fallbackReason,
             });
           }
+          const apiModelId = modelChoice.apiModelId;
           context.currentApiModelId = apiModelId;
           context.rerouteOriginalApiModelId = undefined;
           context.lastKnownContextWindow =
