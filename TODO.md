@@ -3344,6 +3344,14 @@ The operator's iPhone 13 recording (2026-10-31 11:19) shows seven faults. Each c
 
 Checked in the simulator preview. **Implementer:** install a Release build and repeat the five-thread open check, the running-thread open check and the send-from-history check on the iPhone.
 
+**Operator correction (2026-10-31 21:00), planner, penkra-app `c3aef28`:**
+- **No "N new" pill and no held-back rows.** Every row shows as it arrives, so sending or receiving never needs a tap.
+- **At the newest row** the view follows new rows.
+- **Scrolled up by the reader's own drag,** it holds the row being read, and a small round ↓ button returns to the newest row.
+- **Each thread reopens where it was left** (in memory, per session): at the newest row if it was left there, otherwise on the same top row.
+
+Checked in the simulator. **Implementer:** check this on the iPhone with a Release build along with the other P50 checks.
+
 **Item 1 (the un-flipped timeline) is planner design work:** I do it in `ChatView` myself once the implementer's current `App.swift` edits are committed. Until then the implementer doesn't touch the timeline's scroll structure.
 
 **Item 1 phone finding (implementer, 2026-10-31):** In the current working-tree design, a running thread opened above its newest items with a “33 new” pill; in the QA thread, sending from the newest position left the just-sent message behind a “2 new” pill. The screenshots and steps are recorded in `docs/qa/physical-iphone-20261030.md`. The planner-owned timeline still needs the open-at-newest and follow-newest behavior corrected and rechecked.
