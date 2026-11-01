@@ -28,7 +28,7 @@ If unsure whether something is a real decision, it isn't: record the reasoning, 
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q93 (P46/P47/P48/P50 physical acceptance, 2026-11-01 14:47): The connected iPhone 13 shows its locked screen in Device Hub after the 0.14.7 Production update. Please unlock it and leave it awake so the remaining paired-device acceptance checks can run; the signed phone Release and App Store export are ready.
+- [ ] Q93 (P46/P47/P48/P50 physical acceptance, 2026-11-01 14:47): The connected iPhone 13 showed its locked screen in Device Hub after the 0.14.7 Production update; Device Hub later reported that the Mac is locked and cannot be unlocked automatically. Please unlock the Mac and iPhone and leave them awake so the remaining paired-device acceptance checks can run; the signed phone Release and App Store export are ready.
 
 - [ ] Q92 (public history purge, 2026-11-01): The authorized rewrite updated all public branch and tag refs, but GitHub retains 65 read-only pull-request head refs. All 56 that are locally verifiable contain commit `e163aa75e1ad8b79d7455696d4cd404f2b0fbb18`, including a historical development authentication file and signing-key file. The old development signing key differs from the current Production key; the auth file's validity is unknown. A support request is prepared in `docs/qa/github-history-purge-request-20261101.md`. The operator's explicit instruction is needed before sending it to GitHub Support; forks and caches remain outside GitHub's purge.
 
