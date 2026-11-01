@@ -3474,6 +3474,21 @@ Production (Chore thread, 2026-11-01): the old OpenCode Go account hit its month
 
 Done when: on a rehearsal copy of Chore, picking ••••jG9s and sending "Hey" delivers it on the new account, either exactly transferred or reconstructed, with no red toast. Picking ••••-7Yq again also delivers. A usage-limited turn shows the limit and reset time on both apps. Then ask the operator for approval to update Production.
 
+### P52. Every thread uses its model's largest context window (operator, 2026-11-01; desktop server, next)
+
+The operator wants each model to run at its maximum context, for example 1M where a model offers it. Today:
+- **Claude:** Penkra sends no context-window choice. `mapSupportedModels` (`ClaudeAdapter.ts:508`) collapses rows by `resolvedModel` and drops any `[1m]` variant, and `contextWindowOptions` is empty, so Claude Code's default applies (usually 200K). The `[1m]` handling in `composerDraftModels.ts:158` and `claudeTokenUsage.ts:13` covers only old drafts and the meter.
+- **Codex:** it runs at the model's own window, as the catalog reports it.
+- **OpenCode:** it runs at the model's context limit; `OpenCodeDiscovery.ts:343` offers one option.
+
+1. **Claude:** from the installed SDK's `supportedModels()`, find each model's largest window. That is the `[1m]` value (or the SDK's equivalent setting) when one exists for that model. Launch every Claude thread at its largest window: new threads, and existing threads at their next turn. Record the exact mechanism (model value suffix, beta flag or setting) with the SDK file and line in the commit. No picker: the largest is the only choice, so `TraitsPicker` shows no window label.
+2. **Codex:** confirm that the window each model reports is its maximum and that Penkra sets no lower `model_context_window`. If Penkra lowers it anywhere, remove that. Otherwise no change.
+3. **OpenCode:** no change. Confirm that no Penkra config caps `limit.context`.
+4. **The meter** shows the real maximum for each thread: 1,000,000 on a 1M Claude thread.
+5. **Account limits:** a model or account that refuses the 1M window (plan or entitlement) falls back to that model's default window for that thread, logged as `provider.context-window.fallback` with the reason. It never fails the send.
+
+Done when a new and an existing Claude thread on a 1M-capable model show a 1M maximum in the meter after a turn, and Codex and OpenCode threads show their models' full limits. P36: no kept test, because a wrong window is visible in the meter.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
