@@ -1,0 +1,3 @@
+# Message origin QA — 2026-10-31
+
+P48 route investigation: the Production server log contains two records for the named thread around 10:23 UTC: `provider.delivery.prepared` and `provider.delivery.wire_input` for the same message ID. Neither record contains a route, client, origin, or sender field. The matching desktop log entry records a window viewing the thread at 10:23:40, not the sending route. The available logs therefore do not establish which client supplied that message; no route has been inferred from the text. The planned credential classification must cover both WebSocket and App composition sends, and the gateway must retain agent attribution.
