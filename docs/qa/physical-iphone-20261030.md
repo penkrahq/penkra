@@ -130,3 +130,5 @@ On 2026-11-01, the signed Release build containing the P51 phone changes was ins
 P51 limit rendering was also exercised on this iPhone in a separately installed disposable fixture using the current timeline code. The displayed synthetic running-turn warning included the observed limit text, reset duration, and reported time; XCTest passed. The fixture was removed and normal Penkra relaunched. See `docs/qa/p51-provider-switch-20261101.md` for the distinction from the live desktop provider event.
 
 The previously inconclusive mention-insertion check passed on the same physical iPhone Release build (`/tmp/penkra-p51-phone-mention.log`). XCTest typed `@Strategy` in the existing QA thread, chose the Strategy suggestion, confirmed the inserted draft, and cleared it. Device Hub confirmed the composer was empty; no message was sent.
+
+The exact current `penkra-app` commit `4d268a1` passed all 63 retained tests on the physical iPhone 13 in Release configuration (`/tmp/penkra-p51-phone-exact-release.log`). The normal signed Release app was then reinstalled and launched (`/tmp/penkra-p51-phone-restore.log`).
