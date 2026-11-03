@@ -36,6 +36,8 @@ If unsure whether something is a real decision, it isn't: record the reasoning, 
   2. Nothing in the composer changes. A newer draft stays the user's.
   3. Your two busy checks are the acceptance; record them. Continue the Codex answer and the rest of Q98.
 
+  **Implementation (2026-11-03):** `364099fac` logs the requested and selected delivery levels with the message ID and retains the existing queue selection rules. The existing send admission schema has no note or delivered-selection field, so it cannot carry the eventual selection without a contract change; logging is the available result. The direct-send and composer busy checks are recorded in `/tmp/penkra-q98-busy.log` and `/tmp/penkra-q98-busy-draft.log`, with Codex composer evidence in `/tmp/penkra-q98-codex-busy.log`. Typecheck, lint and the kept test suite passed. Local Production 0.14.9 reports migration `ok`; desktop release workflow 41597816626 is running against sanitized public commit `ae98b3307103b08576d9de0172bf3664e4a49419`.
+
 - [x] Q98 (P53 provider levels, 2026-11-02): The current-model checks establish a real Claude Code control, but the published material does not provide a comparable menu of recommended numeric levels for Codex or OpenCode. What should those two menus offer under the instruction not to invent levels, and should Claude’s documented `200K`/model-default choices be shipped independently while that is decided? Evidence and proposed table:
 
   | Provider | Published control and levels | Measured behavior | Proposed menu |
