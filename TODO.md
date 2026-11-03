@@ -3570,6 +3570,8 @@ Done when a new and an existing Claude thread on a 1M-capable model show a 1M ma
 
 ### P53. Account and usage in the model picker; choose the context window (operator, 2026-11-02; desktop, next)
 
+**Context window choice is replaced by P54; the account and usage work here stands.**
+
 **Design done (planner, `956963acd`):** the composer's person icon is gone. The model picker, including the split picker on a new thread, ends with Connection: the account switcher and the Session and Weekly bars. Context Window sits under Effort: radio choices when a model has more than one option, a read-only row when it has one, nothing when unknown. Story: `Composer/Model Picker`. Wire it; don't restyle it. The implementer checks it live, including a thread on an API key and an anonymous route.
 
 **What is native (checked in source, not yet on a live thread):**
@@ -3591,6 +3593,31 @@ Done when a new and an existing Claude thread on a 1M-capable model show a 1M ma
 6. The context meter stays on the composer. P36: no kept test; a wrong window is visible.
 
 Done when: the research is recorded and answered; a Claude thread can switch between the decided sizes and the meter's maximum follows after a turn; a new and a started thread both show the account and usage in the picker; Codex and OpenCode show their row without a choice.
+
+### P54. Context window slider: Penkra decides when to compact (operator, 2026-11-03; desktop, next; replaces the radio choices and the 872K/1M defaults from `364099fac`)
+
+Why: 1M costs too much and 200K compacts too early, on every provider. The operator wants a position in between. This relaxes "no invented levels" from Q96 and Q98: the stops are ours, and the top stop is the model's real maximum.
+
+**Design done (planner):** `apps/web/src/components/chat/ContextWindowSlider.tsx`, used by `TraitsPicker.tsx` when a model has more than one option. Story: `Composer/Model Picker`, `With Context Choice`. Wire it; don't restyle it. The story's selection is fixed, so its thumb returns to 400K on release. Dragging was checked there; the implementer confirms on a live thread that the value holds, by mouse and by arrow keys.
+
+**How it works:** the slider sets a compaction threshold. It does not change what the model can hold or use a provider's window setting. After a turn reports token usage, Penkra compares it with the thread's value. If the thread is past it, Penkra compacts before delivering the next message, then delivers it.
+
+1. **Stops (server, per model):** 200K, 400K, 600K, 800K, then the model's real maximum, leaving out any stop above it: Claude 1M, Codex 872K, OpenCode the catalog's `limit.context`. A model whose maximum is at or below 200K gets no slider and keeps the read-only row. Labels are sizes only. Codex's top stop stays the published 872K; usable capacity is lower, so past about 828K Codex's own compaction may get there first.
+2. **Default:** new threads start at 400K, or the model's top stop if lower. Existing threads with no stored value get the same on their next message. A stored value from `364099fac` maps to the nearest stop at or below it. Choice stickiness and queue rules stay as in Q99.
+3. **Remove the old mechanism:** Claude's `CLAUDE_CODE_DISABLE_1M_CONTEXT` choice and its restart and resume, and Codex's `max_context_window` override as a user choice. Models run at their largest window, so changing the slider never restarts anything.
+4. **Compact, using each provider's native command:**
+   - Codex: `thread/compact/start` (`generated/codex/ClientRequest.ts`).
+   - OpenCode: session `summarize` (`opencode/src/server/routes/instance/httpapi/{groups,handlers}/session.ts`).
+   - Claude: `/compact` sent as a prompt is the planner's memory, not verified; the adapter only observes compaction today (`ClaudeAdapter.ts:3446`, `:3487`). Confirm it in the installed SDK and on a live session.
+   Use the existing compaction activity in the timeline. The check sits in one place on the delivery path, not in each adapter.
+5. **Failure:** if compaction fails, say so in the thread and still send the message; the provider's own compaction guards the hard limit. Don't retry in a loop. Check once per message, so a thread that stays past the value after compacting isn't compacted again before that message.
+6. **Busy threads:** nothing interrupts a running turn. A queued message passes through the same check when it's delivered. Sending while compaction runs follows the existing compaction state; walk this case and report it if it can lose or reorder a message.
+
+**Known limits, stated in the release note and not worked around:** it acts only between messages, so one huge turn or a long autonomous tool run can pass the value. Cost is estimated from tokens, not promised.
+
+**Live checks, one each on Claude, Codex and OpenCode, on Dev 2 with a disposable thread:** set a value below the thread's size and send. Record that compaction ran, the size before and after, that the message continued with its context, and that no restart happened. On Claude, also compare the tokens and usage of the same work at 400K and at 1M. P36: no kept test unless a check finds a silent failure; a wrong size is visible on the meter.
+
+Done when: the three checks are recorded in `docs/qa/`; the slider holds its value and applies from the next message on all three providers; the old radio options and restart path are gone. A provider whose command fails its check is a question in section Q before release.
 
 ## 2. Rules the built design must keep true
 
