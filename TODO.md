@@ -3516,6 +3516,24 @@ The operator wants each model to run at its maximum context, for example 1M wher
 
 Done when a new and an existing Claude thread on a 1M-capable model show a 1M maximum in the meter after a turn, and Codex and OpenCode threads show their models' full limits. P36: no kept test, because a wrong window is visible in the meter.
 
+### P53. Account and usage in the model picker; choose the context window (operator, 2026-11-02; desktop, next)
+
+**Design done (planner, `956963acd`):** the composer's person icon is gone. The model picker, including the split picker on a new thread, ends with Connection: the account switcher and the Session and Weekly bars. Context Window sits under Effort: radio choices when a model has more than one option, a read-only row when it has one, nothing when unknown. Story: `Composer/Model Picker`. Wire it; don't restyle it. The implementer checks it live, including a thread on an API key and an anonymous route.
+
+**What is native (checked in source, not yet on a live thread):**
+- **Claude:** a real choice. `supportedModels()` lists a `[1m]` value beside the base model, and `setModel` switches between turns.
+- **Codex:** `thread/start` and `thread/resume` accept `config` overrides (`ThreadStartParams.ts:43`, `ThreadResumeParams.ts:67`), and `Config` has `model_context_window`. It applies per thread at start or resume, not per turn. Whether it changes anything beyond compaction timing is unproven.
+- **OpenCode:** no per-session setting. `limit.context` comes from the model and drives overflow (`session/overflow.ts`); a config override applies to the whole profile.
+
+1. **Claude server:** in `mapSupportedModels`, a model with a `[1m]` row gets `contextWindowOptions` Standard (`200k`) and 1M (`1m`), default `1m`. Honour `options.contextWindow` when choosing the model at `ClaudeAdapter.ts:4786`: `200k` uses the base model, otherwise today's largest-available rule and Q91's refusal handling stay. A model with one size gets one option, so the row shows it.
+2. **Choice:** sticks per thread like Effort and applies from the next message. P52's "no picker" is replaced by this; the largest stays the default.
+3. **Test before shipping:** dropping from 1M to Standard on a thread holding more than 200K. Record what Claude does. If the turn fails rather than compacts, report it in section Q before release.
+4. **Codex:** test `model_context_window` lower than the model's window on a disposable thread and report in section Q whether the provider enforces it. Add no choice until answered. Show the read-only row where the size is known. The window from Codex usage events is known only after a turn, so before that the row is absent.
+5. **OpenCode:** read-only row from the existing single option. No choice.
+6. The context meter stays on the composer. P36: no kept test; a wrong window is visible.
+
+Done when: a Claude thread on a 1M model can switch both ways and the meter's maximum follows after a turn; a new and a started thread both show the account and usage in the picker; Codex and OpenCode show their row without a choice.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
