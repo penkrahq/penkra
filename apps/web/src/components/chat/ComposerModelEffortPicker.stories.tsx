@@ -15,7 +15,7 @@ const connectionId = ProviderConnectionId.make("story-connection");
 const connection = {
   id: connectionId,
   harness: "claudeAgent",
-  label: "penkra.emmanuel@gmail.com",
+  label: "alex@example.com",
   lifecycle: "active",
   authenticationTargetId: "claude",
   authenticationMethodId: "subscription",
