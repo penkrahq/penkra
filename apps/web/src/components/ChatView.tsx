@@ -5165,6 +5165,7 @@ function ChatViewContent({
           runtimeModel={selectedRuntimeModel}
           runtimeModels={runtimeModelsByProvider[selectedProvider]}
           runtimeAgents={dynamicAgents}
+          reportedContextWindowTokens={activeContextWindow?.maxTokens}
           modelOptions={selectedProviderModelOptions}
           prompt={prompt}
           onPromptChange={setPromptFromTraits}
@@ -5197,6 +5198,7 @@ function ChatViewContent({
       runtimeModel={selectedRuntimeModel}
       runtimeModels={runtimeModelsByProvider[selectedProvider]}
       runtimeAgents={dynamicAgents}
+      reportedContextWindowTokens={activeContextWindow?.maxTokens}
       modelOptions={selectedProviderModelOptions}
       prompt={prompt}
       onPromptChange={setPromptFromTraits}

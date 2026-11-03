@@ -71,6 +71,7 @@ type ComposerModelEffortPickerProps = {
   modelOptions: ProviderModelOptions[ProviderKind] | undefined;
   prompt: string;
   onPromptChange: (prompt: string) => void;
+  reportedContextWindowTokens?: number | null | undefined;
 
   // Shared menu control.
   open?: boolean;
@@ -123,7 +124,10 @@ export function ComposerModelEffortPicker(props: ComposerModelEffortPickerProps)
   } = traitSelection;
 
   const supportsFastModeControl = fastModeDescriptor !== null || caps.supportsFastMode;
-  const hasTraitsTopSection = hasVisibleComposerTraitControls(traitSelection);
+  const hasTraitsTopSection =
+    hasVisibleComposerTraitControls(traitSelection) ||
+    traitSelection.contextWindowOptions.length === 1 ||
+    (props.reportedContextWindowTokens != null && props.reportedContextWindowTokens > 0);
 
   const effortLabel = effort
     ? (effortLevels.find((level) => level.value === effort)?.label ?? effort)
@@ -245,6 +249,7 @@ export function ComposerModelEffortPicker(props: ComposerModelEffortPickerProps)
             prompt={props.prompt}
             onPromptChange={props.onPromptChange}
             onSelectionComplete={handleAfterTraitsSelection}
+            reportedContextWindowTokens={props.reportedContextWindowTokens}
           />
         ) : null}
 
