@@ -28,7 +28,8 @@ If unsure whether something is a real decision, it isn't: record the reasoning, 
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q93 (physical iPhone acceptance, 2026-11-02): The iPhone 13 is now unavailable to CoreDevice; Device Hub says it must be nearby or connected, and installation of the signed Show More Release timed out (`/tmp/penkra-show-more-phone-install.log`). Reconnect the phone to this Mac to install and verify it. The earlier locked-device reconnect and other P46/P47/P48/P50 checks remain outstanding; completed captures are in `docs/qa/physical-iphone-20261030.md`.
+- [ ] Q93 (physical iPhone acceptance, 2026-11-02): The iPhone 13 reconnected and the signed Release with the long-message control was installed; all 63 retained Release tests passed (`/tmp/penkra-show-more-device-tests.log`, `/tmp/penkra-show-more-phone-final-install.log`). The P46/P47/P48/P50 physical acceptance still includes the real locked-phone reconnect, offline Mac sleep and wake, 300-item paging, live paired attribution and work-row comparison. Five thread-open captures and a history-reopen check are recorded in `docs/qa/physical-iphone-20261030.md`.
+
 
 
 
