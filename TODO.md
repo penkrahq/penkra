@@ -3525,14 +3525,20 @@ Done when a new and an existing Claude thread on a 1M-capable model show a 1M ma
 - **Codex:** `thread/start` and `thread/resume` accept `config` overrides (`ThreadStartParams.ts:43`, `ThreadResumeParams.ts:67`), and `Config` has `model_context_window`. It applies per thread at start or resume, not per turn. Whether it changes anything beyond compaction timing is unproven.
 - **OpenCode:** no per-session setting. `limit.context` comes from the model and drives overflow (`session/overflow.ts`); a config override applies to the whole profile.
 
-1. **Claude server:** in `mapSupportedModels`, a model with a `[1m]` row gets `contextWindowOptions` Standard (`200k`) and 1M (`1m`), default `1m`. Honour `options.contextWindow` when choosing the model at `ClaudeAdapter.ts:4786`: `200k` uses the base model, otherwise today's largest-available rule and Q91's refusal handling stay. A model with one size gets one option, so the row shows it.
+0. **Research first; the menu follows the findings.** No size or label is decided yet. "Standard" and 200K were planner guesses; the current story shows sample data only. For each provider, from its docs, installed SDK or source, and a disposable live thread, record in `docs/qa/` with citations:
+   - each available model's real window sizes, including the base size of Claude models without `[1m]`;
+   - each native control, whether it applies per thread or per turn, and whether it changes what the model can hold or only when it compacts. For Claude that includes `[1m]` and `autoCompactWindow` (100K to 1M or `auto`, SDK settings types); for Codex `model_context_window`; for OpenCode `limit.context`;
+   - what happens when a thread already larger than a newly chosen size continues;
+   - account or plan limits on any size.
+   Then post the findings and a proposed menu per provider as a question in section Q. The planner and operator decide the options from them. Build items 1 to 5 only after that answer, and treat their sizes and labels as provisional until then.
+1. **Claude server:** in `mapSupportedModels`, give each model the `contextWindowOptions` the research settles on, labelled by size, with the largest as default. Honour `options.contextWindow` when choosing the model at `ClaudeAdapter.ts:4786`; today's largest-available rule and Q91's refusal handling stay as the default path.
 2. **Choice:** sticks per thread like Effort and applies from the next message. P52's "no picker" is replaced by this; the largest stays the default.
 3. **Test before shipping:** dropping from 1M to Standard on a thread holding more than 200K. Record what Claude does. If the turn fails rather than compacts, report it in section Q before release.
-4. **Codex:** test `model_context_window` lower than the model's window on a disposable thread and report in section Q whether the provider enforces it. Add no choice until answered. Show the read-only row where the size is known. The window from Codex usage events is known only after a turn, so before that the row is absent.
+4. **Codex:** no choice until the research is answered. Show the read-only row where the size is known. The window from Codex usage events is known only after a turn, so before that the row is absent.
 5. **OpenCode:** read-only row from the existing single option. No choice.
 6. The context meter stays on the composer. P36: no kept test; a wrong window is visible.
 
-Done when: a Claude thread on a 1M model can switch both ways and the meter's maximum follows after a turn; a new and a started thread both show the account and usage in the picker; Codex and OpenCode show their row without a choice.
+Done when: the research is recorded and answered; a Claude thread can switch between the decided sizes and the meter's maximum follows after a turn; a new and a started thread both show the account and usage in the picker; Codex and OpenCode show their row without a choice.
 
 ## 2. Rules the built design must keep true
 
