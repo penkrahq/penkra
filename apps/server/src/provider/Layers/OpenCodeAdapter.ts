@@ -1531,10 +1531,18 @@ export function makeOpenCodeAdapterLive(options?: OpenCodeAdapterLiveOptions) {
           ),
         );
         if (Exit.isFailure(result)) {
-          yield* Effect.logWarning(
-            "OpenCode idle reconciliation failed",
-            Cause.squash(result.cause),
-          );
+          const detail = openCodeRuntimeErrorDetail(Cause.squash(result.cause));
+          yield* Effect.logWarning("OpenCode idle reconciliation failed", detail);
+          // This event pump terminates on disconnect; it has no healthy-reconnection
+          // signal on which to retry. Settle the turn visibly instead of waiting for
+          // another idle event that may never arrive.
+          if (context.activeTurnId === turnId && context.activePromptMessageId === promptId) {
+            yield* completeOpenCodeTurn(context, {
+              turnId,
+              raw,
+              errorMessage: `Could not verify OpenCode's completed turn: ${detail}`,
+            });
+          }
           return;
         }
         if (
