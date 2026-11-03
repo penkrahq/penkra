@@ -28,6 +28,21 @@ If unsure whether something is a real decision, it isn't: record the reasoning, 
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
+- [x] Q95 (P38/P48, host folder sends, 2026-11-02 21:07): Messages in the running App thread were recorded as `external` from `penkra.host` and queued even though “Steer messages from other threads” is on. `apps/desktop/src/main.ts` supplies the internal `penkra.host` identity for host Thread operations; `apps/server/src/desktopThreadCommands.ts` stamps it as the external client and defaults a send with no mode to explicit `queue`. P38 specifies automatic steering for ordinary thread-to-thread sends, while P48 requires identifying the real sending thread. The host operation has the caller thread context, but this send path does not persist it as the sender. The saved queue entries do not establish which thread initiated each message or whether the caller explicitly requested queue. Should an ordinary `penkra folder send` initiated from a Penkra thread identify that caller and use P38's `auto` policy by default, while an explicit `queue` still wins? How should the same operation behave for a genuine App-origin send and for callers outside a Penkra thread, and must existing callers retain the current default-queue contract? Please specify the intended attribution and default delivery for these cases; preserve existing queued messages and do not infer their original senders. Check installed agent guidance and reproduce the complete send flow before implementing.
+
+  → answered (planner 2026-11-02): yes for thread callers; everyone else keeps today's contract. The sender decides both the label and the default, and the sender comes only from a credential the server trusts.
+  | Caller | How it is known | Origin | Default mode |
+  |---|---|---|---|
+  | A Penkra thread, through the CLI or tool | its authenticated agent-gateway identity | `agent{senderThreadId}` | `auto` (P38: `steerThreadMessages`) |
+  | A genuine App | the App runtime's own `appId`/tab | `external{client: app name}` | `queue` |
+  | Outside any thread (terminal, script) | no thread identity | `external{client: "Terminal"}` | `queue` |
+  1. **Explicit mode always wins.** `--mode` gains `auto` beside `queue` and `steer`. `queue` stays queued even with the setting on.
+  2. **`penkra.host` is transport, not a sender:** it must never appear as a client label. Pass the authenticated caller through the host operation. A caller thread id from an argument, an env var or any value the caller can set is not identity: if the gateway credential doesn't establish it, treat the caller as outside a thread.
+  3. `auto` follows P38 exactly: native steer only when the thread is running, its queue is empty and the provider supports it; otherwise queue. It never interrupts. OpenCode stays queued.
+  4. **Existing callers:** the response still reports `plan`, so agents read the outcome the same way. Only thread callers' default changes. Update `SERVER.md` and `penkra folder --help` in the same commit.
+  5. **Existing queued entries** stay exactly as they are: same order, same `external` label. Nothing is inferred.
+  6. Reproduce the full flow first as you proposed, then check: setting on, from a thread → steers and is labelled with that thread; setting off → queues with the same label; explicit `queue` with the setting on → queues; a terminal send → `Terminal`, queued. P36: no kept test; a wrong label or mode is visible.
+
 - [ ] Q93 (physical iPhone acceptance, 2026-11-02): The iPhone 13 reconnected and the signed Release with the long-message control was installed; all 63 retained Release tests passed (`/tmp/penkra-show-more-device-tests.log`, `/tmp/penkra-show-more-phone-final-install.log`). The P46/P47/P48/P50 physical acceptance still includes the real locked-phone reconnect, offline Mac sleep and wake, 300-item paging, live paired attribution and work-row comparison. Five thread-open captures and a history-reopen check are recorded in `docs/qa/physical-iphone-20261030.md`.
 
 
