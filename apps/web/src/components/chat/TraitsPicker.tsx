@@ -309,13 +309,13 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
   const defaultAgent = defaultAgentForProvider(provider);
   const selectedAgent = getSelectedAgentValue(provider, modelOptions);
   const hasAgentControls = agentOptions.length > 0 && defaultAgent !== null;
-  const hasPriorContextWindowSection = thinkingEnabled !== null;
+  const hasPriorContextWindowSection = thinkingEnabled !== null || effortLevels.length > 0;
   // Both descriptor ids are resolved up here rather than inline. React Compiler cannot lower a `??`
   // in an object-key position, and it cannot match an optional-chained expression in a dependency
   // list to its own inferred scope — either one makes it skip this component entirely.
   const contextWindowTraitId = contextWindowDescriptor?.id ?? "contextWindow";
   const primarySelectDescriptorId = primarySelectDescriptor?.id;
-  const hasPriorEffortSection = thinkingEnabled !== null || contextWindowOptions.length > 1;
+  const hasPriorEffortSection = thinkingEnabled !== null;
   const hasPriorFastModeSection =
     thinkingEnabled !== null || effortLevels.length > 0 || contextWindowOptions.length > 1;
 
@@ -383,22 +383,6 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
           onSelectionComplete={onSelectionComplete}
         />
       ) : null}
-      {contextWindowOptions.length > 1 ? (
-        <>
-          {hasPriorContextWindowSection ? <MenuDivider /> : null}
-          <TraitRadioSection
-            label={contextWindowDescriptor?.label ?? "Context"}
-            value={contextWindow ?? defaultContextWindow ?? ""}
-            options={contextWindowOptions.map((option) => ({
-              value: option.value,
-              label: option.label,
-              isDefault: option.value === defaultContextWindow,
-            }))}
-            onValueChange={(value) => commitTrait({ [contextWindowTraitId]: value })}
-            onSelectionComplete={onSelectionComplete}
-          />
-        </>
-      ) : null}
       {effortLevels.length > 0 ? (
         <>
           {hasPriorEffortSection ? <MenuDivider /> : null}
@@ -432,6 +416,31 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
             onValueChange={handleEffortChange}
             onSelectionComplete={onSelectionComplete}
           />
+        </>
+      ) : null}
+      {contextWindowOptions.length > 1 ? (
+        <>
+          {hasPriorContextWindowSection ? <MenuDivider /> : null}
+          <TraitRadioSection
+            label={contextWindowDescriptor?.label ?? "Context"}
+            value={contextWindow ?? defaultContextWindow ?? ""}
+            options={contextWindowOptions.map((option) => ({
+              value: option.value,
+              label: option.label,
+              isDefault: option.value === defaultContextWindow,
+            }))}
+            onValueChange={(value) => commitTrait({ [contextWindowTraitId]: value })}
+            onSelectionComplete={onSelectionComplete}
+          />
+        </>
+      ) : null}
+      {contextWindowOptions.length === 1 ? (
+        <>
+          {hasPriorContextWindowSection ? <MenuDivider /> : null}
+          <div className="flex items-center justify-between px-2 py-1 text-[length:var(--app-font-size-ui,12px)] text-muted-foreground">
+            <span>{contextWindowDescriptor?.label ?? "Context Window"}</span>
+            <span>{contextWindowOptions[0]?.label}</span>
+          </div>
         </>
       ) : null}
       {includeFastMode && supportsFastModeControl && !showsFastModeEffortToggle ? (
