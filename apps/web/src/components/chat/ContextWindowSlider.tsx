@@ -25,7 +25,22 @@ export function ContextWindowSlider(props: {
     <div
       className="px-2 pb-2 pt-1"
       // The menu's typeahead and arrow navigation must not take the slider's keys.
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (
+          [
+            "ArrowLeft",
+            "ArrowRight",
+            "ArrowUp",
+            "ArrowDown",
+            "Home",
+            "End",
+            "PageUp",
+            "PageDown",
+          ].includes(event.key)
+        ) {
+          event.stopPropagation();
+        }
+      }}
     >
       <div className="flex items-baseline justify-between text-[length:var(--app-font-size-ui-sm,11px)]">
         <span className="text-muted-foreground/60">{props.label}</span>
