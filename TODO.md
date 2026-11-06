@@ -3633,6 +3633,8 @@ Why: 1M costs too much and 200K compacts too early, on every provider. The opera
 
 Done when: the three checks are recorded in `docs/qa/`; the slider holds its value and applies from the next message on all three providers; the old radio options and restart path are gone. A provider whose command fails its check is a question in section Q before release.
 
+**Production follow-up (2026-11-06):** The local 0.14.10 update exposed an unrelated `paper` MCP startup warning being mistaken for a compaction failure, after which the send was rejected while Codex was still compacting. Commit `e38684dd3` fixes the wait and a controlled reproduction passes; it has not been installed in Production. The 0.14.10 public release workflow was cancelled. Production changes and publication need the operator’s sign-off.
+
 ### P55. The model picker shows every model the provider offers, and recovers when discovery fails (operator, 2026-11-06; desktop server, next; investigate first)
 
 **What the operator saw:** OpenCode offers models such as Crouton Alpha Free that the picker doesn't list. After a restart under load, the picker showed "Models unavailable" until the next restart.
@@ -3656,6 +3658,8 @@ Done when:
 - a note in `docs/qa/` names the cause for Crouton Alpha Free, with the evidence;
 - Crouton Alpha Free can be picked and sends one message on Dev 2;
 - a forced discovery failure shows the last good list and recovers with Retry, without a restart.
+
+**Local implementation (2026-11-06):** `a3da366d5` passes typecheck, lint and 258 retained tests. Dev 2 discovered and sent with Crouton Alpha Free; a controlled failure retained the last list and Retry recovered it in the picker. Details and the unforced Claude cleanup edge are in `docs/qa/model-discovery-20261106.md`. The implementation has not been installed or published.
 
 ## 2. Rules the built design must keep true
 
