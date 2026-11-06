@@ -3633,6 +3633,30 @@ Why: 1M costs too much and 200K compacts too early, on every provider. The opera
 
 Done when: the three checks are recorded in `docs/qa/`; the slider holds its value and applies from the next message on all three providers; the old radio options and restart path are gone. A provider whose command fails its check is a question in section Q before release.
 
+### P55. The model picker shows every model the provider offers, and recovers when discovery fails (operator, 2026-11-06; desktop server, next; investigate first)
+
+**What the operator saw:** OpenCode offers models such as Crouton Alpha Free that the picker doesn't list. After a restart under load, the picker showed "Models unavailable" until the next restart.
+
+**How discovery works today:** there is no fixed list in Penkra. At startup it asks each provider for its models; OpenCode answers via `provider.list` (`opencodeRuntime.ts:1136`), and `OpenCodeDiscovery.ts` keeps only connected providers and, for a free-only provider, only free models. `ProviderCatalog.ts` asks once per kind and never retries a failure, so only `reload()` or a restart refreshes the list.
+
+**Likely causes, to be confirmed before any fix:**
+1. OpenCode drops models marked `alpha` unless `OPENCODE_ENABLE_EXPERIMENTAL_MODELS` is set, and Penkra doesn't set it. Check this against the installed OpenCode source and a `provider.list` response.
+2. OpenCode's own copy of its model list may be out of date. Find how it refreshes and whether Penkra's spawn blocks the refresh.
+3. A model that `isAuthoritativelyFreeOpenCodeModel` rejects because its price data is missing or not quite zero.
+
+**Fixes:**
+- **Hidden alpha models:** show them with an "Alpha" tag. Use the flag only if no other way works.
+- **Discovery that fails:**
+  - accept the result when the root process has exited but the process-tree check timed out, which was the 2026-11-04 failure;
+  - keep the last good list for each connection and show it until a new list arrives;
+  - try again when the picker opens, and add a Retry button to "Models unavailable".
+- **Lists that go stale:** refresh in the background on a fixed interval or when the window gets focus, whichever is cheaper.
+
+Done when:
+- a note in `docs/qa/` names the cause for Crouton Alpha Free, with the evidence;
+- Crouton Alpha Free can be picked and sends one message on Dev 2;
+- a forced discovery failure shows the last good list and recovers with Retry, without a restart.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
