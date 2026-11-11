@@ -105,6 +105,7 @@ If unsure whether something is a real decision, it isn't: record the reasoning, 
   5. Check: `penkra folder send` is gone from `--help`; an agent's `threads send` to a running thread with the setting on steers and is labelled "Sent by agent"; with it off it queues with the same label.
 
 - [ ] Q93 (physical iPhone acceptance, 2026-11-02): The iPhone 13 reconnected and the signed Release with the long-message control was installed; all 63 retained Release tests passed (`/tmp/penkra-show-more-device-tests.log`, `/tmp/penkra-show-more-phone-final-install.log`). The P46/P47/P48/P50 physical acceptance still includes the real locked-phone reconnect, offline Mac sleep and wake, 300-item paging, live paired attribution and work-row comparison. Five thread-open captures and a history-reopen check are recorded in `docs/qa/physical-iphone-20261030.md`.
+  **2026-11-11 check:** Device Hub and iPhone Mirroring can reach the physical iPhone 13, but the Penkra app opens at its sign-in screen. The paired-chat acceptance cannot be performed until the app is signed in and paired again. The iPhone 18 Pro Max is connected, but was displaying a separate WorkApp QA session, so it was left undisturbed. The P56 Dev 2 checks and packaged takeover fixture were completed independently.
 
 
 
