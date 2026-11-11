@@ -258,6 +258,7 @@ import { RemoteLinkRegistrationOwner, RemoteRegistrationError } from "./remoteLi
 import { RemoteLifecycleHost } from "./remoteLifecycleHost";
 import { RemoteAccountCoordinator } from "./remoteAccountCoordinator";
 import { watchRemoteNetworkPath } from "./remoteNetworkPath";
+import { findStuckBackend, stopStuckBackend } from "./backendOwnerTakeover";
 import { RemoteAccessController } from "./remoteAccessController";
 import { registerRemoteAccessIpc } from "./remoteAccessIpc";
 import { AppTabObserver } from "./appTabObserver";
@@ -4783,6 +4784,17 @@ function handleBackendStartupBlock(block: BackendStartupBlock): void {
       return;
     }
 
+    const helperName = "penkra-network-path-monitor";
+    const helper = [
+      Path.join(__dirname, "../resources/native", helperName),
+      Path.join(__dirname, "../prod-resources/native", helperName),
+      Path.join(process.resourcesPath, "native", helperName),
+    ].find((candidate) => FS.existsSync(candidate));
+    const takeoverOptions =
+      isPackagedRuntime && process.platform === "darwin" && helper && block.ownerPid !== null
+        ? { stateDir: STATE_DIR, executable: process.execPath, helper, ownerPid: block.ownerPid }
+        : null;
+    const stuckOwner = takeoverOptions ? await findStuckBackend(takeoverOptions) : null;
     const processDetail =
       block.ownerPid === null
         ? "Another Penkra server is already using this database."
@@ -4791,13 +4803,26 @@ function handleBackendStartupBlock(block: BackendStartupBlock): void {
       type: "warning",
       title: "Penkra is already running elsewhere",
       message: "Your local Penkra data is in use by another process.",
-      detail: `${processDetail}\n\nStop the other Penkra app or development server, then try again. Your data has not been changed.`,
-      buttons: ["Try again", "Quit"],
+      detail: stuckOwner
+        ? `${processDetail}\n\nIt is not responding. You can stop it and continue. Your data has not been changed.`
+        : `${processDetail}\n\nStop the other Penkra app or development server, then try again. Your data has not been changed.`,
+      buttons: stuckOwner ? ["Stop it and continue", "Try again", "Quit"] : ["Try again", "Quit"],
       defaultId: 0,
-      cancelId: 1,
+      cancelId: stuckOwner ? 2 : 1,
       noLink: true,
     });
-    if (result.response === 0) {
+    if (stuckOwner && takeoverOptions && result.response === 0) {
+      const stopped = await stopStuckBackend(takeoverOptions, stuckOwner);
+      if (!stopped) {
+        await dialog.showMessageBox({
+          type: "warning",
+          message: "Penkra could not safely stop the other server.",
+          buttons: ["OK"],
+        });
+      }
+      backendLifecycleDialogInFlight = null;
+      await restartBackendAfterCrash("database lifecycle lock takeover", "lifecycle");
+    } else if (result.response === (stuckOwner ? 1 : 0)) {
       // Let a fast failed retry present the block again instead of racing this
       // dialog task's finalizer and leaving the window inert.
       backendLifecycleDialogInFlight = null;
@@ -4879,7 +4904,7 @@ function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
     },
     // Keep output piped in every environment so startup blockers and readiness
     // are observable even when packaged log setup is unavailable.
-    stdio: ["ignore", "pipe", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "pipe", "ipc"],
   });
   const credentialPipe = child.stdio[3];
   if (credentialPipe && "end" in credentialPipe) {

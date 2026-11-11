@@ -543,7 +543,16 @@ const makeWsRpcHandlersLayer = () =>
                   return;
                 }
               }
-            }),
+            }).pipe(
+              Effect.tapCause((cause) =>
+                input.update.action === "resume"
+                  ? Effect.logError("thread continue failed", {
+                      threadId: input.update.threadId,
+                      cause,
+                    })
+                  : Effect.void,
+              ),
+            ),
             "Failed to update the thread",
           ),
         [WS_METHODS.cleanCoreListThreadItemsPage]: (input) =>
