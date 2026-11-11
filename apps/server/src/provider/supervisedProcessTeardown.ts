@@ -209,6 +209,27 @@ export async function teardownProviderProcessTree(
             onError: (error) => console.warn("Provider descendant cleanup failed", error),
           });
         }
+        let attempts = 0;
+        const retry = () => {
+          const timer = setTimeout(() => {
+            void (async () => {
+              const inspection = await deps.processTreeKiller.inspect?.(captured);
+              if (inspection?.verified && inspection.survivors.length === 0) return;
+              if (inspection?.verified) {
+                await deps.processTreeKiller.signal({
+                  rootPid: input.rootPid,
+                  signal: "SIGKILL",
+                  tree: captured,
+                  includeRootTree: false,
+                  onError: (error) => console.warn("Provider descendant cleanup failed", error),
+                });
+              }
+              if (++attempts < 60) retry();
+            })().catch((error) => console.warn("Provider descendant cleanup failed", error));
+          }, 1_000);
+          timer.unref();
+        };
+        retry();
       })
       .catch((error) => console.warn("Provider descendant capture failed", error));
     await Promise.resolve();
