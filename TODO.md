@@ -3663,6 +3663,33 @@ Done when:
 
 **Local implementation (2026-11-06):** `a3da366d5` passes typecheck, lint and 258 retained tests. Dev 2 discovered and sent with Crouton Alpha Free; a controlled failure retained the last list and Retry recovered it in the picker. Details and the unforced Claude cleanup edge are in `docs/qa/model-discovery-20261106.md`. The implementation has not been installed or published.
 
+### P57. Computer Use for every provider, owned by Penkra (operator, 2026-11-11; desktop, next; evaluate first)
+
+**Why:** only Codex can use the computer today, through OpenAI's bundled plugin.
+- Claude's built-in `computer-use` server needs an interactive terminal session. It is "not available in non-interactive mode" ([Claude Code docs](https://code.claude.com/docs/en/computer-use)), and Penkra runs Claude through the Agent SDK. Its per-app prompt also exists only in the terminal.
+- Penkra's `enableClaudeComputerUse` (`ClaudeAdapter.ts:1419`, called at `:4786`) fails silently on every thread start.
+- OpenCode and the other providers have nothing.
+
+Synara (MIT) gives every provider the same `computer_*` tools from a driver its own app hosts, a patched Cua.
+
+**Decisions (operator, 2026-11-11):**
+1. **One Penkra service.** The Penkra desktop app hosts the driver and holds the macOS Accessibility and Screen Recording permissions, granted once to Penkra and not per provider or per account home. The server offers the tools to every provider as one tool server named `penkra-computer`, because `computer-use` is reserved by Claude Code.
+2. **Codex moves to it too.** OpenAI's plugin stays as a fallback until the Dev 2 checks pass on ours, then it's removed.
+3. **No approval prompts for now.** No per-click, per-app or per-thread approval, and no extra approval for tasks started from the phone. One setting turns Computer Use on or off for all threads, on by default. Stop in the thread ends the action at once. Every action is still shown in the thread as a tool call, so it's visible afterwards.
+4. **macOS first, portable later.** Native control differs per OS: macOS uses the Accessibility tree and CGEvent input, Windows uses UI Automation, and Linux depends on X11 or Wayland. The tool names, arguments and results don't depend on the OS, and the driver sits behind one interface, so a Windows or Linux driver can be added without changing providers. Only the macOS driver is built now.
+5. **Adapt before building.** Start from an existing open-source driver.
+
+**Steps:**
+1. **Remove the silent Claude switch-on.** Remove `enableClaudeComputerUse` and its thread-start call. Until step 4 lands, the thread shows nothing about Computer Use on Claude rather than a false "available".
+2. **Driver evaluation, one day at most.** Try Cua (Synara's base), open-computer-use and mcp-server-macos-use. For each, record in `docs/qa/` the licence, how it's signed and packaged inside an Electron app, whether it reads the accessibility tree without screenshots, background input (no focus steal), multiple displays, and speed for one click-and-read round trip. Pick one, or report in section Q if none fits.
+3. **Tools:** `computer_get_state` (accessibility tree plus an optional screenshot), `click`, `type_text`, `press_key`, `scroll`, `set_value`, `launch_app`, `read_clipboard` and `paste`. Results say what changed; a sent action is not proof, so the model is told to check with `get_state`. One thread uses the computer at a time, and a second gets a clear "in use by thread X" error.
+4. **Providers:** inject `penkra-computer` into Claude, Codex and OpenCode sessions, then any others with tool server support. The existing `computerUseCapability.ts` health snapshot reports the new route, and the thread shows "Computer Use unavailable: <reason>" when it isn't ready.
+5. **Permissions:** Settings shows whether Penkra has Accessibility and Screen Recording, with buttons that open the right System Settings pane. It checks the real grant, not just that an entry exists.
+
+**Live checks on Dev 2:** using Claude Sonnet, OpenCode with one free model, and Codex, each opens TextEdit, types a line and reads it back. Record it in `docs/qa/`. Also check Stop mid-action, a second thread that's refused while one is using the computer, and the setting turned off, which removes the tools from new turns.
+
+Done when the three providers pass and OpenAI's plugin is no longer needed for Codex.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
