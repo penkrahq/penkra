@@ -28,7 +28,6 @@ If unsure whether something is a real decision, it isn't: record the reasoning, 
 - **Pruning:** answered questions are removed in the next prune; the commit history keeps them.
 - **While waiting:** continue with work that doesn't depend on the question (rule 7).
 
-- [ ] Q101 (P56 takeover acceptance, 2026-11-11): P56 says takeover must never be offered for a development server, but its live check asks to pause a server and launch a second one on Dev 2. A normal Dev 2 server is a development server, so the stated check would require precisely the action the same step forbids. Please specify the disposable installed-app fixture or whether the Dev 2 check is intended only to prove takeover is not offered. The asynchronous scan, parent lifecycle, shutdown and error logging work continue independently.
 
 - [x] Q100 (P54 OpenCode native compaction, 2026-11-03): A Dev 2 anonymous Beam Free thread `0566eb93-1283-42d9-938b-d538770202c0` remembered FIR, then reached 205,616 reported tokens. With the 200K threshold, `session.summarize` ran before the next message and the provider session generation stayed `54a5b82b-3da4-4981-b632-ca220600038a`; after the user asked for the remembered word, the settled final answer was `none`, not FIR. The compaction summary itself stated “Important Details: (none)” and was briefly visible as the streamed final, while the eventual final is recorded in `/tmp/penkra-p54-opencode-state.log`. Usage after the follow-up was 196,517. Evidence: `/tmp/penkra-p54-opencode-auto.log` and Dev 2 server log 12:35:51–12:35:58 UTC. P54 requires the message to continue with its context and says a failed provider check goes here before release. I am investigating whether the summary was incomplete, whether the command returned too early, and whether another native mechanism retains the fact; please decide the release disposition if the loss persists. Claude and Codex checks and independent work continue.
   - Native session messages confirm the first submitted user text contained FIR, the completed native compaction summary omitted FIR, and the subsequent user message and `none` answer followed that summary in native order (`/tmp/penkra-p54-opencode-native.json`). Thus the missing detail is established in the provider-generated summary; it is not evidence that the message was sent before native summarization completed.
@@ -3662,34 +3661,6 @@ Done when:
 - a forced discovery failure shows the last good list and recovers with Retry, without a restart.
 
 **Local implementation (2026-11-06):** `a3da366d5` passes typecheck, lint and 258 retained tests. Dev 2 discovered and sent with Crouton Alpha Free; a controlled failure retained the last list and Retry recovered it in the picker. Details and the unforced Claude cleanup edge are in `docs/qa/model-discovery-20261106.md`. The implementation has not been installed or published.
-
-### P56. Penkra keeps working when the Mac is slow to list processes, and its server never outlives the app (operator, 2026-11-11; desktop server, now)
-
-**What the operator saw (2026-11-11):**
-- Conversations stalled with timeouts, and the operator force-quit the app.
-- The server (PID 73781, parent 1, up 4 days 16 hours) survived the force-quit, so the next launch said the data was "in use by another process".
-- The server ignored SIGTERM for a minute at 0% CPU and had to be stopped with SIGKILL.
-- After the relaunch, sends failed with "Couldn't continue this turn" and conversations stuck on "Loading conversation".
-- At the same time the load average was 763 with 66% of memory free, and `ps` and `top` hung for minutes while other apps stayed responsive. Those are threads stuck waiting in the kernel, not CPU use.
-
-**Why it hits Penkra and not other apps:** `processTreeKiller.ts:118` and `:134` run `ps` with `spawnSync`. That blocks the server's whole event loop for up to `PROCESS_TREE_SCAN_TIMEOUT_MS` (1s) on every call, and Penkra scans process trees whenever a provider starts or stops. When `ps` hangs, each scan freezes the server, conversation loading and turns for a second and then fails with "did not prove exit". The 2026-11-04 catalog failure was the same thing.
-
-**Fixes:**
-1. **No synchronous process scans on the server.** Make every `ps` call async (`processTreeKiller.ts`, `providerProcessDiagnostics.ts`), or read the process table natively. Run one scan at a time and cache its result briefly.
-2. **A failed scan doesn't fail the work.** If the root process has exited but the scan timed out, treat the process as stopped, log it, and finish cleanup in the background. Never block a turn, a conversation load or the model list on a scan.
-3. **The server dies with the app.** The server watches for its parent's death (parent becomes PID 1, or the IPC pipe closes) and exits within 5 seconds after any app exit, crash or force-quit.
-4. **A stuck owner can be taken over.** When another Penkra server holds the database and doesn't answer a health check within a few seconds, the dialog offers "Stop it and continue". Only offer this for the same installed Penkra, never for a development server.
-5. **SIGTERM always works.** Shutdown finishes within 10 seconds even if provider teardown hangs.
-6. **The real error is logged.** When a send fails with "Couldn't continue this turn", the cause is written to `server.log`. Today nothing is written.
-
-**Implementation progress (2026-11-11):** local commits `929b5d1a2`, `c19e4bfa2`, and `44b93a923` implement the scan, teardown, shutdown, takeover, and logging changes. Dev 2 passed the 30-second stalled-scan conversation, Luna turn, and catalog check; its backend exited in 0.12 seconds on desktop force-quit and 9.04 seconds on SIGTERM with a hung finalizer. Its lock dialog did not offer takeover for a paused development server. An isolated installed-backend fixture passed the takeover functions; the positive packaged-app dialog remains to be exercised. Evidence: `docs/qa/p56-process-lifecycle-20261111.md`.
-
-**Live checks on Dev 2:**
-- Make `ps` hang for 30 seconds: put a `ps` wrapper that sleeps first on the server's `PATH`. Conversations still load, turns send and the model list loads.
-- Force-quit the app. The server exits within 5 seconds.
-- Pause a running server with `kill -STOP`, then launch a second one. The takeover dialog works.
-
-Done when: the three checks are recorded in `docs/qa/` and no `spawnSync` is left on a server request path.
 
 ## 2. Rules the built design must keep true
 
