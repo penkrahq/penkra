@@ -3682,6 +3682,8 @@ Done when:
 5. **SIGTERM always works.** Shutdown finishes within 10 seconds even if provider teardown hangs.
 6. **The real error is logged.** When a send fails with "Couldn't continue this turn", the cause is written to `server.log`. Today nothing is written.
 
+**Implementation progress (2026-11-11):** local commit `929b5d1a2` removes synchronous process scans, adds the parent and SIGTERM watchdogs, guarded installed-owner takeover, and resume-error logging. An isolated installed-backend fixture passed healthy-owner refusal and paused-owner takeover; Dev 2 force-quit stopped its backend in 0.12 seconds. The 30-second Dev 2 conversation/send/catalog check and the takeover dialog acceptance remain open (see `docs/qa/p56-process-lifecycle-20261111.md`). The initial descendant capture can still wait up to one second while the root remains live; confirm that same-thread teardown and replacement also do not wait on a stalled scan before calling P56 complete.
+
 **Live checks on Dev 2:**
 - Make `ps` hang for 30 seconds: put a `ps` wrapper that sleeps first on the server's `PATH`. Conversations still load, turns send and the model list loads.
 - Force-quit the app. The server exits within 5 seconds.
