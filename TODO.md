@@ -3699,7 +3699,9 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 - Claude Code has 27 versions on disk, 2.1.246 to 2.1.308, so it updates almost daily.
 - Each binary is signed by its vendor: Anthropic `Q6L2SF6YDW`, OpenAI `2DC432GLL2`, OpenCode `5NZ4Q7NXJ4`, not by Penkra `Q3DX82J2GK`.
 
-**Leading cause, to be confirmed:** macOS records a command-line tool's grant against its path. If a grant attaches to the provider binary rather than to Penkra.app, every update gives the binary a new path, and the prompt appears again.
+**Prompt seen (operator, 2026-11-11):** Screen Recording, "\"Penkra\" would like to record this computer's screen and audio", with Open System Settings and Deny. It names Penkra, so macOS already treats Penkra.app as responsible for its providers, and the path cause below doesn't explain this prompt. It still applies to any prompt that names a provider binary. The installed `com.penkra.app` keeps a team-based designated requirement (`Q3DX82J2GK`), so a reinstall alone shouldn't drop the grant. Penkra Dev, Dev 2 and Dev 3 are separate identities (`com.penkra.app.dev*.launcher`, team `YYQGFQJT8R`) and need their own grants. macOS is 27.0.1. Next suspects: the grant is held by a stale entry (reset with `tccutil reset ScreenCapture com.penkra.app`, re-grant, relaunch, then re-test), or macOS 27 re-asks when a child process such as `screencapture` captures. Find which with the TCC log in step 1.
+
+**Earlier suspect, for prompts that name a provider binary:** macOS records a command-line tool's grant against its path. If a grant attaches to the provider binary rather than to Penkra.app, every update gives the binary a new path, and the prompt appears again.
 
 **Steps:**
 1. **Reproduce first.** Use a fresh thread on each provider and a task that reads `~/Desktop`. Record the exact prompt text, which app it names, and whether it returns after a provider update. Use `log stream --predicate 'subsystem == "com.apple.TCC"'` to see which process macOS treats as responsible.
