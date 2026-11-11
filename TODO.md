@@ -3690,6 +3690,25 @@ Synara (MIT) gives every provider the same `computer_*` tools from a driver its 
 
 Done when the three providers pass and OpenAI's plugin is no longer needed for Codex.
 
+### P58. A macOS permission granted once stays granted (operator, 2026-11-11; desktop, now; investigate first)
+
+**What the operator saw:** macOS permission prompts keep coming back in any thread whose work needs a protected resource, even though they were already approved.
+
+**Evidence (2026-11-11):**
+- Providers run from versioned paths that Penkra downloads, such as `userdata/provider-runtimes/claudeAgent/versions/2.1.307/claude`, `codex/versions/0.163.0/bin/codex` and `opencode/versions/1.19.3/opencode`.
+- Claude Code has 27 versions on disk, 2.1.246 to 2.1.308, so it updates almost daily.
+- Each binary is signed by its vendor: Anthropic `Q6L2SF6YDW`, OpenAI `2DC432GLL2`, OpenCode `5NZ4Q7NXJ4`, not by Penkra `Q3DX82J2GK`.
+
+**Leading cause, to be confirmed:** macOS records a command-line tool's grant against its path. If a grant attaches to the provider binary rather than to Penkra.app, every update gives the binary a new path, and the prompt appears again.
+
+**Steps:**
+1. **Reproduce first.** Use a fresh thread on each provider and a task that reads `~/Desktop`. Record the exact prompt text, which app it names, and whether it returns after a provider update. Use `log stream --predicate 'subsystem == "com.apple.TCC"'` to see which process macOS treats as responsible.
+2. **Keep the grant on Penkra.** Providers are spawned so that Penkra.app stays the responsible process (don't disclaim responsibility, and don't launch through `open` or launchd). Grants then belong to Penkra.app, once.
+3. **If a grant must attach to the binary,** run each provider from one stable real path per provider, such as `provider-runtimes/claudeAgent/current/claude`, updated in place rather than through a symlink. Remove old versions on disk, keeping the last two for rollback.
+4. **Settings** lists what Penkra has been granted (Files & Folders, Full Disk Access, Accessibility, Screen Recording), with buttons that open the right System Settings pane.
+
+**Live check on Dev 2:** grant once, update a provider, open a new thread, and repeat the task. No prompt appears. Record it in `docs/qa/`.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
