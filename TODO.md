@@ -3706,7 +3706,8 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 **Fix:**
 1. Every build installed as `/Applications/Penkra.app` (local candidates, updater installs, releases) is signed with the same Developer ID Application certificate. The development certificate is used only for the Dev apps, which have their own bundle IDs.
 2. The candidate and updater scripts refuse to install a `com.penkra.app` whose designated requirement differs from the installed one.
-3. One-time recovery, done by the operator: `tccutil reset ScreenCapture com.penkra.app` (and `Accessibility` if it's affected), then re-grant and relaunch.
+3. Penkra asks for Accessibility properly. Clicks and key presses from providers are denied silently ("kTCCServicePostEvent does not allow prompting; returning denied", 08:53), and without a request Penkra never appears in the Accessibility list. Before input is needed, Penkra calls `AXIsProcessTrustedWithOptions` with the prompt option, or `CGRequestPostEventAccess`. Settings shows the state and offers a button that opens the pane.
+4. One-time recovery, done by the operator: `tccutil reset ScreenCapture com.penkra.app` (and `Accessibility` if it's affected), then re-grant and relaunch.
 
 **Earlier suspect, for prompts that name a provider binary:** macOS records a command-line tool's grant against its path. If a grant attaches to the provider binary rather than to Penkra.app, every update gives the binary a new path, and the prompt appears again.
 
