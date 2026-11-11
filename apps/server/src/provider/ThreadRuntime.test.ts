@@ -83,6 +83,59 @@ it("settles promptly when the root exits during a stalled initial scan", async (
   await expect(teardown).resolves.toEqual({ escalated: false, signalErrors: [] });
 });
 
+it("sends TERM while the initial process scan is stalled", async () => {
+  let exitRoot!: () => void;
+  const rootExited = new Promise<void>((resolve) => {
+    exitRoot = resolve;
+  });
+  let termSent = false;
+  const teardown = teardownProviderProcessTree(
+    { rootPid: 701, rootExited },
+    {
+      processTreeKiller: {
+        capture: () => new Promise(() => undefined),
+        signal: ({ signal }) => {
+          if (signal === "SIGTERM") {
+            termSent = true;
+            exitRoot();
+          }
+        },
+      },
+    },
+  );
+  await expect(teardown).resolves.toEqual({ escalated: false, signalErrors: [] });
+  expect(termSent).toBe(true);
+});
+
+it("cleans up descendants discovered after the root has exited", async () => {
+  let exitRoot!: () => void;
+  let finishCapture!: (tree: CapturedProcessTree) => void;
+  const rootExited = new Promise<void>((resolve) => {
+    exitRoot = resolve;
+  });
+  const captured = new Promise<CapturedProcessTree>((resolve) => {
+    finishCapture = resolve;
+  });
+  const signals: Array<{ signal: TerminalKillSignal; includeRootTree?: boolean }> = [];
+  const teardown = teardownProviderProcessTree(
+    { rootPid: 701, rootExited },
+    {
+      processTreeKiller: {
+        capture: () => captured,
+        signal: ({ signal, includeRootTree }) => {
+          signals.push({ signal, ...(includeRootTree === undefined ? {} : { includeRootTree }) });
+          if (includeRootTree) exitRoot();
+        },
+      },
+    },
+  );
+  await teardown;
+  finishCapture({ descendants: [{ pid: 702, command: "worker" }], captureComplete: true });
+  await vi.waitFor(() =>
+    expect(signals).toContainEqual({ signal: "SIGKILL", includeRootTree: false }),
+  );
+});
+
 const thread = ThreadId.make("runtime-owner");
 const peer = ThreadId.make("runtime-peer");
 const makeThreadRuntime = (

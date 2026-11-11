@@ -180,10 +180,54 @@ export async function teardownProviderProcessTree(
         () => new Promise<CapturedProcessTree>(() => undefined),
       ),
     ]);
-  let tree = await captureUntilRootExit();
+  const initialCapture = deps.processTreeKiller.capture(input.rootPid);
+  let rootTermSent = false;
+  let tree: CapturedProcessTree;
+  if (initialCapture instanceof Promise) {
+    // Do not hold up the root's termination on a process-table scan. Retain any
+    // descendants the in-flight scan does find and finish their cleanup apart
+    // from the thread's replacement path.
+    tree = { descendants: [], captureComplete: false };
+    void initialCapture
+      .then(async (captured) => {
+        if (captured.descendants.length === 0) return;
+        const descendantSignal = rootExited ? "SIGKILL" : "SIGTERM";
+        await deps.processTreeKiller.signal({
+          rootPid: input.rootPid,
+          signal: descendantSignal,
+          tree: captured,
+          includeRootTree: false,
+          onError: (error) => console.warn("Provider descendant cleanup failed", error),
+        });
+        if (descendantSignal === "SIGTERM") {
+          await input.rootExited;
+          await deps.processTreeKiller.signal({
+            rootPid: input.rootPid,
+            signal: "SIGKILL",
+            tree: captured,
+            includeRootTree: false,
+            onError: (error) => console.warn("Provider descendant cleanup failed", error),
+          });
+        }
+      })
+      .catch((error) => console.warn("Provider descendant capture failed", error));
+    await Promise.resolve();
+    if (!rootExited) {
+      await deps.processTreeKiller.signal({
+        rootPid: input.rootPid,
+        signal: "SIGTERM",
+        tree,
+        includeRootTree: true,
+        onError: (error) => signalErrors.push(error),
+      });
+    }
+    rootTermSent = true;
+  } else {
+    tree = initialCapture;
+  }
   for (
     let attempt = 1;
-    tree.captureComplete === false && attempt < DEFAULT_CAPTURE_RETRY_ATTEMPTS;
+    !rootTermSent && tree.captureComplete === false && attempt < DEFAULT_CAPTURE_RETRY_ATTEMPTS;
     attempt += 1
   ) {
     await Promise.resolve();
@@ -282,7 +326,7 @@ export async function teardownProviderProcessTree(
     return { proven: false as const, remainingDescendants };
   };
 
-  await signal("SIGTERM", !rootExited);
+  if (!rootTermSent) await signal("SIGTERM", !rootExited);
   const graceful = await waitForExitProof(
     positiveDuration(input.termGraceMs, DEFAULT_TERM_GRACE_MS),
   );
