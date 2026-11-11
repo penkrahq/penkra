@@ -3701,6 +3701,13 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 
 **Prompt seen (operator, 2026-11-11):** Screen Recording, "\"Penkra\" would like to record this computer's screen and audio", with Open System Settings and Deny. It names Penkra, so macOS already treats Penkra.app as responsible for its providers, and the path cause below doesn't explain this prompt. It still applies to any prompt that names a provider binary. The installed `com.penkra.app` keeps a team-based designated requirement (`Q3DX82J2GK`), so a reinstall alone shouldn't drop the grant. Penkra Dev, Dev 2 and Dev 3 are separate identities (`com.penkra.app.dev*.launcher`, team `YYQGFQJT8R`) and need their own grants. macOS is 27.0.1. Next suspects: the grant is held by a stale entry (reset with `tccutil reset ScreenCapture com.penkra.app`, re-grant, relaunch, then re-test), or macOS 27 re-asks when a child process such as `screencapture` captures. Find which with the TCC log in step 1.
 
+**Cause, confirmed from the TCC log (2026-11-11 08:48):** `tccd` logged "Failed to match existing code requirement for subject com.penkra.app and service kTCCServiceScreenCapture", with responsible path `/Applications/Penkra.app`, PID 698. The stored grant was made to a Penkra signed with **"Apple Development: Emmanuel Gyekye Atta-Penkra (W4HHC8PG2J)"**. The installed Penkra is signed with the **Developer ID** chain (team `Q3DX82J2GK`). The two designated requirements differ, so macOS treats Penkra as not granted, while System Settings still shows the old entry switched on. Some local candidates have been signed with the development certificate and others with Developer ID, so each switch between them drops every grant: Screen Recording, Accessibility, Files & Folders and the rest.
+
+**Fix:**
+1. Every build installed as `/Applications/Penkra.app` (local candidates, updater installs, releases) is signed with the same Developer ID Application certificate. The development certificate is used only for the Dev apps, which have their own bundle IDs.
+2. The candidate and updater scripts refuse to install a `com.penkra.app` whose designated requirement differs from the installed one.
+3. One-time recovery, done by the operator: `tccutil reset ScreenCapture com.penkra.app` (and `Accessibility` if it's affected), then re-grant and relaunch.
+
 **Earlier suspect, for prompts that name a provider binary:** macOS records a command-line tool's grant against its path. If a grant attaches to the provider binary rather than to Penkra.app, every update gives the binary a new path, and the prompt appears again.
 
 **Steps:**
