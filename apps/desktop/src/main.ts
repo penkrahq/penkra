@@ -19,6 +19,7 @@ import {
   BrowserWindow,
   clipboard,
   ClipboardItem,
+  desktopCapturer,
   dialog,
   ipcMain,
   Menu,
@@ -63,7 +64,7 @@ import {
 } from "electron-updater";
 
 import { FolderId } from "@penkra/contracts";
-import type { ContextMenuItem } from "@penkra/contracts";
+import type { ContextMenuItem, DesktopSystemPermissions } from "@penkra/contracts";
 import { isKeyboardShortcutsHelpChord } from "@penkra/shared/browserShortcuts";
 import { getMacTrafficLightPosition } from "@penkra/shared/desktopChrome";
 import {
@@ -7456,6 +7457,42 @@ function registerIpcHandlers(): void {
     );
     return allowed;
   });
+  // Computer Use permissions (P57 step 5): read the real grants, never just a list entry.
+  ipcMain.removeHandler(IPC.systemPermissionsGet);
+  ipcMain.handle(IPC.systemPermissionsGet, (event) => {
+    if (event.sender.isDestroyed() || !shellWindowRegistry.hasWebContents(event.sender)) {
+      throw new Error("Untrusted sender.");
+    }
+    return readSystemPermissions();
+  });
+  ipcMain.removeHandler(IPC.systemPermissionsOpen);
+  ipcMain.handle(IPC.systemPermissionsOpen, async (event, permission: unknown) => {
+    if (event.sender.isDestroyed() || !shellWindowRegistry.hasWebContents(event.sender)) {
+      throw new Error("Untrusted sender.");
+    }
+    if (process.platform !== "darwin") return;
+    if (permission === "accessibility") {
+      // Asking once is what adds Penkra to the pane's list; without it Penkra never appears.
+      systemPreferences.isTrustedAccessibilityClient(true);
+      await shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+      );
+      return;
+    }
+    if (permission === "screen-recording") {
+      // A capture request is what adds Penkra to the Screen Recording list.
+      if (systemPreferences.getMediaAccessStatus("screen") !== "granted") {
+        await desktopCapturer
+          .getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } })
+          .catch(() => undefined);
+      }
+      await shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+      );
+      return;
+    }
+    throw new Error("Unknown system permission.");
+  });
   ipcMain.removeHandler(IPC.powerSetVoiceActive);
   ipcMain.handle(IPC.powerSetVoiceActive, (event, input: unknown) => {
     if (event.sender.isDestroyed() || !shellWindowRegistry.hasWebContents(event.sender)) {
@@ -7969,6 +8006,28 @@ function configureMediaPermissions(): void {
       callback(true);
     });
   }
+}
+
+function readSystemPermissions(): DesktopSystemPermissions {
+  if (process.platform !== "darwin") {
+    return {
+      accessibility: "unsupported",
+      screenRecording: "unsupported",
+      accessibilityPaneName: "Accessibility",
+    };
+  }
+  const screenStatus = systemPreferences.getMediaAccessStatus("screen");
+  const major = Number.parseInt(process.getSystemVersion().split(".")[0] ?? "0", 10);
+  return {
+    accessibility: systemPreferences.isTrustedAccessibilityClient(false) ? "granted" : "denied",
+    screenRecording:
+      screenStatus === "granted"
+        ? "granted"
+        : screenStatus === "not-determined"
+          ? "not-determined"
+          : "denied",
+    accessibilityPaneName: major >= 27 ? "Device Control and Data Access" : "Accessibility",
+  };
 }
 
 // Override Electron's userData path before the `ready` event so that

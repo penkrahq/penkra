@@ -725,6 +725,15 @@ export interface DesktopComposerDraftsBridge {
   deleteVoice: (id: string) => Promise<void>;
 }
 
+export type DesktopSystemPermissionKind = "accessibility" | "screen-recording";
+export type DesktopSystemPermissionStatus = "granted" | "denied" | "not-determined" | "unsupported";
+export interface DesktopSystemPermissions {
+  readonly accessibility: DesktopSystemPermissionStatus;
+  readonly screenRecording: DesktopSystemPermissionStatus;
+  /** What this macOS calls the Accessibility pane (macOS 27: "Device Control and Data Access"). */
+  readonly accessibilityPaneName: string;
+}
+
 export interface DesktopBridge {
   getWsUrl: () => string | null;
   /**
@@ -789,6 +798,12 @@ export interface DesktopBridge {
   media?: {
     /** Resolve the native OS grant before Chromium opens the audio device. */
     requestMicrophoneAccess: () => Promise<boolean>;
+  };
+  systemPermissions?: {
+    /** The real macOS grants Computer Use needs, read from the OS each call. */
+    get: () => Promise<DesktopSystemPermissions>;
+    /** Register Penkra in the pane's list if needed, then open that System Settings pane. */
+    open: (permission: DesktopSystemPermissionKind) => Promise<void>;
   };
   power?: {
     /** Report only this renderer's voice activity; server state owns thread work. */
