@@ -409,8 +409,247 @@ Commit `Phone: reconnect to the Mac after a relay reconnect` (or the Mac equival
 
 ## 1. Open work, in order
 
-### Closed and pruned (planner, 2026-11-11)
-Removed from this file after checking code and records. Their full text is in git history before this commit. P9, P16 and P20: their `git grep` checks are empty. P11, P12, P17 and P21–P24: the code they describe is present, and installed since 0.14.6. P31: `92e8ce1e8`, installed in 0.14.6. P35: accepted under Q55. P42: `68430fd06`, kept as built (option a). P43: `16e898001`. P54: `6e123c255`, three-provider evidence `a391ec460`, follow-up `e38684dd3`. P55: `a3da366d5`, installed in 0.14.11.
+### Closed and pruned (planner, 2026-11-11; grounded against the installed 0.14.11 source `c559e7531`, its logs and `docs/qa/`)
+Removed after checking. Full text is in git history before `6e56ee2c1`.
+- **P11:** the live header counts up ("Working for"), and the working header has no bar (`MessagesTimeline.tsx:1246-1258`).
+- **P12:** `provider-stopped` separator, written by `providerStreamConsumer.ts:221-227`, migration `211_ProviderStoppedSeparators`, rendered in `TimelineWorkEntryRow.tsx:496`.
+- **P16:** the `git grep` check is empty, and `desktop.log` has no "request capacity exceeded".
+- **P23:** `appTabIdleRetention.ts` is in place, and the hourly `[app-tab-idle-sweep]` runs in Production (2026-11-11/12).
+- **P24:** the preview file is gone, `moveIntoDraft` is shared by queue and saved restore, and the only diff from `55019316e` is the later `nativeAppOverlay={false}` fix.
+- **P31:** `92e8ce1e8`. **P35:** accepted under Q55. **P42:** `68430fd06`, `docs/qa/find-streaming-20261029.md`, option (a). **P43:** `16e898001`.
+- **P54:** `6e123c255`; three-provider evidence `a391ec460`; follow-up `e38684dd3`.
+- **P55:** `a3da366d5` with Dev 2 evidence, in 0.14.11.
+
+Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below).
+
+### P9. Stop storing provider reasoning: parity across providers (operator, 2026-10-18)
+
+**Symptom:** in Codex threads, reasoning headings ("**Tapping Chats**", "**Inspecting screenshot**") render as finished ✓ tool steps with literal asterisks.
+
+**Evidence (Production DB, installed build, Codex 0.163.0 protocol from `codex app-server generate-ts`, 2026-10-18):**
+- 3,091 Codex reasoning rows are stored as `kind='notice'` with `data` NULL (`source_id` `rs_…`, since 2026-10-14 01:00Z), plus 3 left as `unknown` from incomplete items. 82 older rows are `kind='reasoning'`.
+- Only Codex stores reasoning at all: Claude and OpenCode reasoning is not stored (D3).
+- **Codex has no `item/updated` notification.** Reasoning arrives as `item/reasoning/summaryPartAdded` (`{threadId, turnId, itemId, summaryIndex}`, no type), `summaryTextDelta` and `textDelta`.
+- **Mechanism:**
+  1. The adapter maps `summaryPartAdded` to a typeless `item.updated` (`CodexAdapter.ts:1183-1188`), and `unknown` updates are let through (`:826`).
+  2. The bridge maps `unknown` to `notice` (`providerEventBridge.ts:19-37`) and creates the row.
+  3. The completing reasoning item cannot change `kind` on conflict, and nulls `data`.
+- **Regression from `1a7231f8d`** (Step P0 (5), 2026-10-13), which stopped creating the reasoning row on `item/started`.
+
+**Decision (operator, 2026-10-18, rule 0.8): no provider's reasoning is stored or shown.** This supersedes D3's Codex part. The live "Thinking" placeholder (`MessagesTimeline.tsx:1220`, the `working` row) is unrelated and unchanged.
+
+**Fix:**
+- **Codex adapter:**
+  - `item/reasoning/summaryPartAdded`, `summaryTextDelta` and `textDelta` produce no runtime event, and reasoning `item/started`/`item/completed` produce none either.
+  - Delete the `unknown`-`item.updated` pass-through (`:826`): an unrecognized event produces nothing.
+  - Audit `item/commandExecution/terminalInteraction` (`:1184`), which uses the same typeless mapping.
+- **Bridge:** `itemKind` has no `reasoning` result. `reasoning` and `plan` items produce no rows. The `content.delta` reasoning stream kinds are ignored.
+- **Delete:**
+  - `providerReasoningSummary.ts` and `prepareReasoning`'s wiring in `ProviderService` (`makeManagedProviderServiceLive`)
+  - `readableReasoningDetail`
+  - `reasoning` from `ThreadItemKind`/contracts (`cleanCore.ts:62`), `appendThreadItemText`'s kind union, and the web's reasoning branches (`threadItemMappers.ts:67, 78-85, 98`; `agentActivity.logic.ts:41`)
+  - their tests
+- **Writer guard:** `kind` is fixed at creation. A conflicting `kind` on update is a logged defect and writes nothing (rule 2.1).
+- **Migration:**
+  - delete `kind='reasoning'` rows (expect 82)
+  - delete Codex `kind='notice'` rows with `source_id LIKE 'rs\_%' ESCAPE '\'` (expect about 3,094)
+  - log both counts
+- **New Codex item types** (`functionCallOutput`, `hookPrompt`, `sleep`, `subAgentActivity`) classify as `unknown` and are dropped. Report what each carries (generated schema) and whether any should display; do not map them blindly.
+- **Scenario walkthrough:**
+  - Codex turn: steps, narration and the final answer only; no reasoning rows ✅
+  - Claude/OpenCode: unchanged ✅
+  - live turn with no output yet: the "Thinking" placeholder is unchanged ✅
+  - existing Codex threads after migration: no ✓ heading rows ✅
+  - an unrecognized future Codex item: no row ✅
+- **Done when:**
+  - No `reasoning` rows and no Codex `rs_` notice rows exist after migration, and none after a new Codex turn.
+  - `git grep -nE "providerReasoningSummary|readableReasoningDetail|\"reasoning\"" -- apps/server/src/cleanCore apps/web/src ':!**/*.test.*'` is empty.
+
+**Grounding (planner, 2026-11-11):** the `git grep` check is empty in the installed 0.14.11 source (`c559e7531`). Still unproven: no `reasoning` rows remain after migration. That needs a database check, and the database isn't opened while an owner may run.
+
+### P17. Steered messages show where they joined the work, labelled as steers (operator, 2026-10-19)
+
+**Symptoms (operator screenshots, Strategy, 2026-10-19):**
+- Several messages delivered while a turn ran ("Sent by Service", "Sent by App", "Sent by App") all **stack together**, followed by one "Worked for" block and the answer(s).
+- A user question followed by an agent's steered message shows both inputs stacked, then both answers stacked, instead of question, answer, steer, answer.
+- A steered agent message reads "Sent by <thread>", the same as a normal agent message.
+
+**Evidence and cause:**
+1. **The stacking is a display rule (every provider).**
+   - P4 collapses a settled turn into one "Worked for" block rendered at its final answer.
+   - User rows (initial and steered) render at their own `seq`, which is earlier than the final answer, so every steer lands above the block, ahead of work that happened before it.
+   - The live turn interleaves correctly today (one row per step, by `seq`). Only the settled view loses the order.
+2. **Where a steer joins differs by provider:**
+   - **Codex:** `turn/steer` requires `expectedTurnId` (the request fails unless that turn is active) and returns that `turnId` (Codex 0.163.0 `TurnSteerParams`/`TurnSteerResponse`). It joins the running turn immediately. It also accepts `clientUserMessageId`, which Penkra sets to the message's `source_id`.
+   - **Claude:** `steerTurn` (`ClaudeAdapter.ts:5073-5102`) offers the message into the SDK's streaming `promptQueue`. The SDK consumes queued input only between model calls.
+     - Strategy, 2026-10-19: A's tools ran at 07:37:23 and 07:37:36, then compaction at 07:37:40. The steer arrived at 07:38:22, during A's last model call (an answer with no tool use). The SDK finished A and answered the steer as turn B (`49f70d1d`, 07:39:17).
+     - Penkra had recorded the steer under A, so B shows as a bare second answer with its own timestamp.
+   - **OpenCode:** no native steer. Penkra interrupts and delivers (2.4), so the steer starts a new turn.
+3. **Labels:** the row already stores `steered: true` (P0.1 `UserItemData`). The chip (`userTurnMarker.ts`) shows the agent origin or the steer, not both.
+
+**Design (simplified 2026-10-19: arrival order, plus one Claude correction):**
+1. **Display: a settled turn renders as segments split at its steered user rows, by `seq` (arrival order).** No new fields: a steer shows where it arrived, and work continued after it.
+
+   ```
+   You: question
+   ▸ Worked for 1m 10s        ← steps before the first steer
+   Steered by Service: …      ← at its seq
+   ▸ Worked for 44s           ← steps after it
+   Final answer
+   ```
+
+   - Each segment is its own fold, with its own duration (first to last step time) and its own `hasSteps`. A segment without steps shows no fold. The final answer follows the last segment.
+   - The live turn already interleaves by row and is unchanged.
+   - **Paging (extends P4):**
+     - The outline page carries, per turn, per-segment `{fromSeq, toSeq, hasSteps, startedAt, endedAt}`, computed with `idx_thread_items_turn_seq` range reads between the turn's steered rows, which are already outline rows.
+     - Expanding a segment reads `listTurnItems` with that segment's `seq` range.
+     - Anchoring (P4.4) applies per segment.
+   - Arrival order is exact for Codex (`turn/steer` joins the active turn immediately: `expectedTurnId`, response `turnId`; Codex 0.163.0) and for OpenCode (interrupt, then a new turn). For Claude, a same-turn steer is read at its next model call, seconds later; arrival order is acceptable.
+2. **Claude correction: a steer answered as a new turn moves to that turn.**
+   - Claude's `steerTurn` (`ClaudeAdapter.ts:5073-5102`) offers into the SDK `promptQueue`. When the steer arrives during the final model call, the SDK answers it as the next turn (Strategy, 2026-10-19: steer at 07:38:22, A's answer at 07:39:11, turn B's answer at 07:39:17).
+   - When Claude's user-message echo for a steered row arrives in a **different** turn than the row's `turn_id`, set the row's `turn_id` to that turn.
+   - Add the P13 anchor `data.anchor = {turnRowSourceId:'turn:<new turn>'}` (P13's anchor becomes `{messageId} | {turnRowSourceId}`; both name a row by `source_id`). The row then renders above that turn's first segment and answer.
+   - Same-turn echoes change nothing.
+   - **Research (light, before building):** confirm Claude's echo carries an id Penkra can set when offering to `promptQueue` (the Agent SDK user-message `uuid`/replay). If it does not, stop and report; do not match on text.
+3. **Labels:**
+   - A steered agent message reads **"Steered by <thread>"**; a non-steered one keeps "Sent by <thread>".
+   - The user's own steer keeps its existing chip.
+   - `userTurnMarker.ts` combines origin and `steered` instead of picking one.
+
+**Scenario walkthrough:**
+- Codex steer mid-turn: segments split at its arrival, rendered "Steered by …" ✅
+- Claude steer during a tool call: same turn; segment split at its arrival ✅
+- Claude steer during the final answer: becomes turn B; shows after A's answer, above B's answer; no bare second answer ✅
+- OpenCode steer: interrupt, then a new turn; shows above that turn ✅
+- three agent steers in one turn: three boundaries, four segments, each steer at its point ✅
+- a user question, then an agent steer: question, segment, answer to the question, steer, segment, its answer ✅
+- normal (queued, non-steered) agent message: "Sent by …", its own turn ✅
+
+**Done when:** in the operator's Strategy pattern, each steer appears between the work before and after it with "Steered by …", and no turn renders a bare second final answer.
+
+**Grounding (planner, 2026-11-11):** "Steered by agent" and "Steered from Terminal" labels are in 0.14.11. A fold-ordering defect was found and fixed (`docs/qa/local-production-20261022.md`). The operator's Strategy-pattern check is not recorded yet.
+
+### P20. Cmd+W no longer closes right-panel tabs: clicking an App no longer takes keyboard focus (operator, 2026-10-20; regression)
+
+**How it works (code):**
+- `panelFocusState` decides whether Cmd+W closes the panel tab.
+  - A mousedown inside an App's native view sets it focused (`app-mouse`, `main.ts:7757-7761`).
+  - Every trusted mousedown/keydown in the shell page reports whether it was inside `[data-right-dock-root]` (`shell-input`, `preload.ts:33-52`).
+- Cmd+W routes `close-panel-tab` only when focused: from the App view via its `before-input-event` (`main.ts:7762-7784`), or from the shell when the key target is inside the dock (`preload.ts:41-50`, `main.ts:5049-5066`, `if (command === "close" && !insidePanel) return;`).
+
+**Evidence (`desktop.log`/`desktop.log.1`):**
+- `command=close panelFocused=true` was routed three times, on 2026-10-19 between 11:00 and 12:59Z. None since.
+- Since then, every App click logs `focused=true source=app-mouse`, followed 0.15–0.4 s later by `focused=false source=shell-input` (for example 19:41:43.922 → 19:41:44.071, 19:50:37.964 → 19:50:38.253, 2026-10-20).
+- The key presses after an App click land in the **shell** page, outside the dock, so the App never receives keyboard focus and Cmd+W is ignored.
+- **Regression window:** good build = the bundle replaced by update `20261019-073843` (installed 2026-10-19 02:38 local by `20261019-023855`); bad build = the one installed by `20261019-073843` (07:38 local). Each update directory keeps the previous `Penkra.app`.
+
+**Work (investigation, then fix):**
+1. **Bisect between the two retained bundles.** Click inside an App tab, press Cmd+W, and log `webContents.isFocused()` for the App view and the shell after the click.
+   - Candidates: anything that calls `focus()` on the shell `webContents` or a shell DOM element after a click (composer autofocus, window focus handlers), and P3's attached-views change (`3a8cde01c`) if its focus handoff differs from the old detach and re-present.
+   - Report the exact cause.
+2. **Fix rule:** a mousedown in an App view gives that view keyboard focus (`webContents.focus()` on the App view in the same `before-mouse-event`, where `app-mouse` is recorded). Nothing in the shell takes focus back without a shell interaction.
+   - **After Cmd+W closes a panel tab** that held keyboard focus, the newly active tab's App view receives focus and panel focus stays true, so repeated Cmd+W closes tabs one after another (operator, 2026-10-20: earlier, only the first close worked).
+   - The focus detection stays: it now serves only Cmd+W, since the busy-panel agent denial was removed (`2f88242db`).
+3. **Delete the leftover "don't switch while the user works in the panel" rule (operator, 2026-10-21: agents opening a tab just activate it).**
+   - `2f88242db` removed the refusal but kept a quieter form of it: an agent-opened tab is added without being shown when the operator is focused in that window's panel.
+   - Its parts: `preserveUserSelection` (`appTabOpenedRouting.ts:57-66`, `main.ts:525-533`, `routeAppTab(descriptor, true)` at `main.ts:731, 740`), `backgroundWindowId` (`appTabOpenedRouting.ts:58, 77`; `main.ts:747`), and the `else` branch at `main.ts:764-766`.
+   - **Delete:**
+     - `preserveUserSelection` and `backgroundWindowId`.
+     - `PanelFocusState.shouldPreserveAgentOpen` and `agentSwitchedPanel` (`panelFocus.ts:13-19`; the latter is already called only by tests).
+     - Their tests, named in the commit.
+   - **After:** an agent's `selection: "activate"` open shows the tab in the window chosen by the home-window rule among windows showing the folder, whatever the operator is doing.
+   - `PanelFocusState` keeps only `get`, `recordInteraction` and `delete`: the Cmd+W input.
+   - **Unchanged:**
+     - Listing existing tabs on window load (`main.ts:6731`, `selection: "preserve"`), which restores rather than opens.
+     - An explicit `tabId` navigation that keeps the current selection (`appTabViewHost.ts:1852`).
+   - **Done when:** `git grep -nE "preserveUserSelection|backgroundWindowId|shouldPreserveAgentOpen|agentSwitchedPanel" -- apps/desktop/src` is empty, and an agent opening a tab while the operator is clicked into the panel switches the panel to it.
+4. **Done when:**
+   - Click an App, press Cmd+W: the tab closes, and `desktop.log` shows `command=close panelFocused=true`.
+   - Click the composer, press Cmd+W: no panel close.
+
+**Grounding (planner, 2026-11-11):** the `git grep` check is empty in 0.14.11. No `command=close panelFocused=true` line appears in the current desktop logs, so the live Cmd+W check is not recorded.
+
+### P21. After closing a panel tab, the next tab's close button does not appear until the pointer leaves and re-enters (operator, 2026-10-20)
+
+**Cause:**
+- `PanelTabShared` (`apps/web/src/components/right-panel/panel-tab-shared/PanelTabShared.tsx:17-32`) keeps `hovered` in React state from `onPointerEnter`/`onPointerLeave`.
+- When the closed tab disappears and the next tab moves under a stationary pointer, no `pointerenter` fires, so `showClose` stays false.
+
+**Fix:**
+- Derive hover from CSS `:hover`. Chromium re-evaluates hover when layout under the pointer changes.
+- The close button's visibility uses Tailwind `group`/`group-hover:` (plus the existing `closePressed`/`closeFocused` for keyboard and press).
+- Delete the `hovered` state and the pointer enter/leave handlers.
+
+**Scenario walkthrough:**
+- close a tab with the pointer still: the next tab under it shows its X ✅
+- move away: the X hides ✅
+- keyboard focus on the close button: X shown (`closeFocused`) ✅
+
+**Done when:** closing tabs repeatedly without moving the pointer shows the X on each tab that slides under it.
+
+**Grounding (planner, 2026-11-11): not done.** `PanelTabShared.tsx` in 0.14.11 still keeps `hovered` state from `onPointerEnter`/`onPointerLeave` (lines 17, 31-32). The CSS `:hover`/`group-hover` fix was never made.
+
+### P22. App tabs reopen blank after a restart, and agents can't see what an unloaded tab held (operator, 2026-10-20)
+
+**Symptoms:**
+- After quitting and reopening Penkra, a Browser tab opens blank (its link is gone) and an Explorer tab opens with no folder.
+- Agents cannot tell which tab held a given link.
+
+**The contract already exists (App SDK, `packages/sdk/src/runtime.ts:620-650`):**
+- `tab.setRoute({route, state})`: "Record the App's current route so the host can restore it after reloads and updates." `state` is arbitrary JSON the App owns.
+- `tab.onNavigate(({route, state}) => …)`: the App receives it back on restore (`appTabRestore.logic.ts:19-32` sends `route` + `state`).
+- `tab.setPresentation(…)`: the tab's title and icon.
+- **No new API is needed.** The host must keep what the App records.
+
+**Evidence (code + Production DB, 2026-10-20):**
+- **The desktop saves only the route and drops `state`.** `onTabRouteChanged` (`apps/desktop/src/main.ts:8026-8035`) writes `{action:"navigate", paneId, appRoute}`.
+  - The shared record (`projection_folders.app_tabs` panes) holds `id, kind, appId, appSpaceId, appSlug, appName, appRoute` only.
+  - The web reads `appState` from that record when restoring (`createAppTabRestoreRequest`), but it is never there after a restart.
+- **Production records:**
+  - `com.penkra.explorer`: 231 at `/open` (Explorer calls `setRoute("/open", location)`, `penkra-apps/explorer/app.js:482, 500, 1186`), so the location is lost.
+  - `com.penkra.browser`: 132 at `/`. **Browser never calls `setRoute`.** It handles `onNavigate` `state.url` on restore (`penkra-apps/browser/app.js:148-151`), but nothing records the URL.
+- **Agents read live state only.** `tabs list` (`appCommandPipeServer.ts:470-473`) returns `title: presentationTitle ?? name`, and a `url` only for a live page.
+
+**Fix:**
+1. **Record fields** (contracts, the folder App tabs pane):
+   - `appState?: JsonValue`: the last `state` the App passed to `setRoute`.
+   - `title?: string`: the last presentation title.
+   - `lastVisibleAt?: IsoDateTime` (P23).
+2. **Writes** (`updateDesktopFolderAppTabs`, one write and broadcast per change, rule 2.12):
+   - `onTabRouteChanged` sends `{action:"navigate", paneId, appRoute, appState}`, with `appState` present or explicitly cleared.
+   - A presentation-title change sends `{action:"present", paneId, title}`, only when the title differs from the record.
+   - **Size:** `setRoute` rejects with `"Tab state is larger than 10 KB."` when `JSON.stringify(state)` exceeds `INLINE_TOOL_RESULT_BYTES` (10,000 bytes, `packages/shared/src/toolResults.ts:8`), and nothing is written. The App gets the error; nothing is truncated.
+3. **Restore:** unchanged code path. `createAppTabRestoreRequest` already passes `pane.appState` as `state`; it now has a value.
+4. **Agents:** `tabs list` (the only read; no new command) returns, for a tab with no live page, `title` from the record and `url` from `appState.url` when it is a string. For a live tab they use live values, as today.
+   - `url` is a convention, documented in `docs/app-development.md` under `setRoute`: an App that shows a web page puts its URL in `state.url`.
+5. **Apps (`penkra-apps`):**
+   - **Browser:** in `runtime.browser.onState`, when the active page's committed URL differs from the last recorded one, call `runtime.tab.setRoute({route:"/", state:{url}})`. Its existing `onNavigate` already reopens `state.url`.
+   - **Explorer:** no change; it already records its location.
+6. **Migration:** none. Existing tabs have no state until they are next used.
+7. **Rollout: two independent changes, either order.**
+   - **Host** (`penkra`, this repo): steps 1–4.
+   - **Apps** (`penkra-apps`): step 5, released as a Browser App update.
+   - New host with old Browser: Explorer restores; Browser stays blank until its update.
+   - New Browser with old host: `setRoute` already exists, so nothing breaks.
+8. **Why this is the whole strategy:**
+   - One rule for every App: what an App passes to `setRoute` is what it gets back on restore.
+   - The host stores it, never interprets it (except reading `state.url` for agent summaries), and never special-cases Browser.
+   - No new API, no host-side scraping of page URLs, no second persistence path.
+
+**Scenario walkthrough:**
+
+| Scenario | Result |
+|---|---|
+| Open a link in Browser, quit, reopen | The tab opens that URL ✅ |
+| Explorer in a folder, restart | Same folder ✅ |
+| An agent asks which tab has a URL | `tabs list` answers for live and unloaded tabs ✅ |
+| A tab shown in two windows | One record; both see the same state ✅ |
+| An App sends 50 KB of state | `setRoute` fails with the size error; the previous state stays ✅ |
+| Browser navigates via redirects | One write per committed URL change, not per redirect hop ✅ |
+
+**Done when:** in Penkra Dev, a Browser tab on a page and an Explorer tab in a folder both reopen in place after quit and relaunch, and `penkra tabs list` shows both URLs/titles before either tab is clicked.
+
+**Grounding (planner, 2026-11-11):** `appState` is persisted and read back in 0.14.11 (`main.ts:737`, `appCommandPipeServer.ts:571`). The Dev quit-and-relaunch check and the `penkra tabs list` check are not recorded.
 
 
 ### P10. `penkra threads list` fails: "Expected string, got null at latestTurn.requestedAt" (operator, 2026-10-18)
