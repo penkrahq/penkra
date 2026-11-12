@@ -430,51 +430,6 @@ Commit `Phone: reconnect to the Mac after a relay reconnect` (or the Mac equival
 
 **Fixed in source (planner, 2026-11-11, `71657f61d`):** each tab re-checks what's under the last pointer position after a close, because CSS `:hover` wasn't re-evaluated in the test browser either. The Storybook `CloseInPlace` story passes: Two, then Three, show their X under a still pointer, and it hides on leaving. Ships with the next release. Previously, `PanelTabShared.tsx` in 0.14.11 still keeps `hovered` state from `onPointerEnter`/`onPointerLeave` (lines 17, 31-32). The CSS `:hover`/`group-hover` fix was never made.
 
-### P15. Opening a ChatGPT thread kills the shared Codex process: an 18 MB plugin catalog reply is treated as a broken transport (operator, 2026-10-18; cause found 2026-10-21)
-
-**Cause (implementer reproduction 2026-10-21, checked against the code by the planner):**
-1. **Every thread you open asks Codex for the whole online plugin marketplace.**
-   - `ChatView.tsx:2358-2367` runs `providerPluginsQueryOptions` as soon as the composer mounts. It is enabled whenever the provider supports plugins, not only when a menu opens.
-   - Its key includes `threadId` (`providerDiscoveryReactQuery.ts:401-419`), so each newly opened thread, each window and each reload is a new request.
-   - The server sends `plugin/list` with no `marketplaceKinds` (`codexAppServerManager.ts:2240-2257`), so Codex returns every marketplace: about 18 MB and 7,691 entries.
-   - The same request goes to the thread's shared account process (`resolveProcessForDiscovery`).
-2. **Any reply over 16 MB ends the process.**
-   - `CodexJsonlFramer` caps one stdout line at `CODEX_APP_SERVER_MAX_FRAME_BYTES = 16 MiB` (`codexAppServerTransport.ts:3`).
-   - Over the cap, only a few file-change notifications are compacted (`oversizedNotificationEligibility`). Anything else, including a **response to one request**, throws `CodexAppServerTransportError`.
-   - `attachProcessListeners` → `handleTransportFailure` (`codexAppServerManager.ts:2860-2873`) then terminates the account process. Every thread on that Connection gets `session/exited` → "ChatGPT stopped before finishing".
-3. This matches the evidence above: 21 of 32 cut-offs came 0.5–2.6 s after a thread view, all Codex, and they hit the opened thread or another one on the same Connection.
-
-**Why the 16 MiB cap exists, and stays:**
-- Codex speaks newline-delimited JSON on stdout, and the server buffers and parses each line on its single JS thread.
-- Without a cap, one runaway line (a huge diff, leaked binary output) could exhaust memory or block every window's RPC while it parses.
-- The cap is right. **Killing every thread because one reply was too big is not.**
-
-**Fix: two parts, both required.**
-1. **Superseded by P25 (provider catalog).**
-   - Until P25 lands, the minimal hotfix is to send the composer's request as Codex `plugin/installed` (`{cwds:[cwd]}`), the request Codex provides for mention surfaces, instead of `plugin/list`.
-   - Keep the client query unchanged.
-   - Ship it only if P25 is not ready first; it is deleted by P25.
-2. **An oversized reply fails one request, not the process.**
-   - When the framer's envelope scanner has a `requestId` (the scanner already records it, `codexAppServerTransport.ts:54, 372-381`) and the frame is a response, the framer discards the rest of that line (as it already does for eligible notifications, up to `CODEX_APP_SERVER_MAX_DISCARDED_FRAME_BYTES`).
-   - It yields an `oversized-response {requestId, observedBytes}` frame.
-   - The manager rejects only that pending request with `CodexResponseTooLargeError("Codex's reply to <method> was larger than 16 MiB.")`. The caller gets a normal RPC error; the process and every thread keep running.
-   - The transport still fails, as today, for invalid UTF-8, an unreadable envelope, an oversized frame with no request id that is not an eligible notification, or discarded bytes over the 512 MiB ceiling.
-   - Log one warning per oversized response with method, `requestId` and `observedBytes`.
-
-**Not doing:** raising the cap, retries, restarts, or caching the full marketplace.
-
-**Tests:**
-- Framer: an oversized response with an id yields `oversized-response`, and the next line parses normally; an oversized frame without an id still fails the transport.
-- Manager: an oversized `plugin/list` response rejects that call, the process stays alive, and a running turn on another thread keeps streaming.
-- Web: opening five threads in one folder sends zero `provider.listPlugins` requests until the mention menu opens, then exactly one.
-
-**Done when:**
-1. In Penkra Dev, with a long ChatGPT turn running in thread A, clicking through 10 other ChatGPT threads produces no cut-off and no new `codex app-server` process (`ps`).
-2. A day of Production use after the update shows no `provider-stopped` within 3 s of a `[thread-home] view` except at backend restarts (re-run the join from 2026-10-20). The `provider.process.lifecycle` lines (P15 step 1, `8b63ab99b`) show no exit with `reason: "frame-too-large"`.
-3. Any remaining Codex exits are reported with their lifecycle line before any further fix.
-
-**Grounding (planner, 2026-11-11):** no record of the Dev 10-thread click-through or the one-day Production join. `docs/qa/provider-runtime-inventory.md` covers inventory only. Re-run the join on current logs. **Checked 2026-11-12:** both fixes are in the code (`plugin/installed` for the composer; oversized responses reject one request via `CodexResponseTooLargeError`, with tests). The join can't run: the running Production server (`app.asar/apps/server/dist/index.mjs`) writes its log to stdout only, and `~/.penkra/userdata/logs/server.log` was last written 2026-09-10. **Dev click-through passed (2026-11-12):** with a 2000-word ChatGPT turn streaming in Dev 2, ten thread and tab switches left the same `codex app-server` (pid 22278) running and the turn kept streaming. Left: a Production log file to join against. Seen in passing: Dev 2's renderer console repeats `Uncaught TypeError: Cannot read properties of undefined (reading 'startTime')` from an injected anonymous script (`et.reportAll`, `n.timeout`); `reportAll` is not in Penkra's source.
-
 ### P18. The display still sleeps: the keep-awake stream dies after 5 minutes of quiet and never reconnects (operator, 2026-10-19)
 
 **Evidence:**
