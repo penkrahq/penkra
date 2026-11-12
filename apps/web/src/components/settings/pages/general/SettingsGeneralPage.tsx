@@ -56,6 +56,25 @@ export function SettingsGeneralPage() {
     });
   };
   const computerUse = useComputerUsePermissions();
+  const setComputerUseEnabled = (enabled: boolean) => {
+    const current = queryClient.getQueryData<ServerSettings>(serverQueryKeys.settings());
+    if (!current) return;
+    queryClient.setQueryData(serverQueryKeys.settings(), {
+      ...current,
+      computerUse: { ...current.computerUse, enabled },
+    });
+    const revision = ++writeRevision.current;
+    writes.current = writes.current.then(async () => {
+      try {
+        const settings = await ensureNativeApi().server.updateSettings({ computerUse: { enabled } });
+        if (revision === writeRevision.current)
+          queryClient.setQueryData(serverQueryKeys.settings(), settings);
+      } catch {
+        if (revision === writeRevision.current)
+          await queryClient.invalidateQueries({ queryKey: serverQueryKeys.settings() });
+      }
+    });
+  };
   const installations = useAppInstallationSnapshot();
   const activeSpaceId = useSpacesUiStore((state) => state.activeSpaceId);
   const isEnabled = (appId: string) =>
@@ -117,6 +136,12 @@ export function SettingsGeneralPage() {
       {computerUse.available ? (
         <ComputerUsePermissionsShared
           onOpen={computerUse.open}
+          {...(settingsQuery.data
+            ? {
+                enabled: settingsQuery.data.computerUse.enabled,
+                onEnabledChange: setComputerUseEnabled,
+              }
+            : {})}
           permissions={computerUse.permissions}
         />
       ) : null}

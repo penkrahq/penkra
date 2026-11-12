@@ -15,11 +15,17 @@ export interface PenkraComputerMcpServer {
   readonly env: Readonly<Record<string, string>>;
 }
 
+// Mirrors Settings → General → Computer Use; the settings layer sets it on load and on every change.
+let computerUseEnabled = true;
+export function setPenkraComputerUseEnabled(enabled: boolean): void {
+  computerUseEnabled = enabled;
+}
+
 export function resolvePenkraComputerMcpServer(
   env: NodeJS.ProcessEnv = process.env,
 ): PenkraComputerMcpServer | null {
   if (process.platform !== "darwin") return null;
-  if (env.PENKRA_COMPUTER_USE === "0") return null;
+  if (!computerUseEnabled || env.PENKRA_COMPUTER_USE === "0") return null;
   const command = env.PENKRA_COMPUTER_HELPER?.trim();
   if (!command || !existsSync(command)) return null;
   return {
