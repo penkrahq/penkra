@@ -6,7 +6,7 @@
 // Every provider launches the driver through a small stdio guard that lets one thread at a time act.
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
 import path from "node:path";
 
@@ -131,6 +131,17 @@ function ensureGuard(): string {
 
 export function penkraComputerLockPath(): string {
   return path.join(tmpdir(), "penkra-computer", "in-use.json");
+}
+
+/** A thread's turn ended: hand the computer back now rather than when its idle lease runs out. */
+export function releasePenkraComputerLease(threadId: string): void {
+  const lockPath = penkraComputerLockPath();
+  try {
+    const held = JSON.parse(readFileSync(lockPath, "utf8")) as { owner?: string };
+    if (held.owner === threadId) unlinkSync(lockPath);
+  } catch {
+    // No lease, or another thread's: nothing to release.
+  }
 }
 
 /** Why the shared server is left out of new turns, or null when it is offered. */
