@@ -473,7 +473,7 @@ Commit `Phone: reconnect to the Mac after a relay reconnect` (or the Mac equival
 2. A day of Production use after the update shows no `provider-stopped` within 3 s of a `[thread-home] view` except at backend restarts (re-run the join from 2026-10-20). The `provider.process.lifecycle` lines (P15 step 1, `8b63ab99b`) show no exit with `reason: "frame-too-large"`.
 3. Any remaining Codex exits are reported with their lifecycle line before any further fix.
 
-**Grounding (planner, 2026-11-11):** no record of the Dev 10-thread click-through or the one-day Production join. `docs/qa/provider-runtime-inventory.md` covers inventory only. Re-run the join on current logs.
+**Grounding (planner, 2026-11-11):** no record of the Dev 10-thread click-through or the one-day Production join. `docs/qa/provider-runtime-inventory.md` covers inventory only. Re-run the join on current logs. **Checked 2026-11-12:** both fixes are in the code (`plugin/installed` for the composer; oversized responses reject one request via `CodexResponseTooLargeError`, with tests). The join can't run: the running Production server (`app.asar/apps/server/dist/index.mjs`) writes its log to stdout only, and `~/.penkra/userdata/logs/server.log` was last written 2026-09-10. Left: the Dev 10-thread click-through, and a Production log file to join against.
 
 ### P18. The display still sleeps: the keep-awake stream dies after 5 minutes of quiet and never reconnects (operator, 2026-10-19)
 
