@@ -7,7 +7,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { release, tmpdir } from "node:os";
 import path from "node:path";
 
 /** `computer-use` is reserved by Claude Code, so Penkra's server has its own name. */
@@ -36,7 +36,7 @@ export function isPenkraComputerUseEnabled(): boolean {
  * thread holds it the call is answered here with "in use by thread X" and never reaches the driver.
  */
 export const PENKRA_COMPUTER_GUARD_SOURCE = `
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { openSync, closeSync, readFileSync, writeFileSync, unlinkSync, renameSync } from "node:fs";
 const [helper, ...helperArgs] = process.argv.slice(2);
 const lockPath = process.env.PENKRA_COMPUTER_LOCK;
@@ -65,6 +65,18 @@ function release() {
   const held = read();
   if (held && held.owner === owner && held.pid === process.pid) { try { unlinkSync(lockPath); } catch {} }
 }
+const PANES = { accessibility: process.env.PENKRA_ACCESSIBILITY_PANE || "Accessibility", screenRecording: "Screen Recording" };
+let grantedAt = 0;
+function missingGrants() {
+  if (Date.now() - grantedAt < 10000) return null;
+  const result = spawnSync(helper, ["doctor", "--json"], { env: process.env, encoding: "utf8", timeout: 5000 });
+  let snapshot = null;
+  try { snapshot = JSON.parse(result.stdout); } catch {}
+  if (!snapshot) return null;
+  if (snapshot.allGranted) { grantedAt = Date.now(); return null; }
+  return (snapshot.missingPermissions || []).map((kind) => PANES[kind] || kind);
+}
+const reply = (id, text) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text }] } }) + "\\n");
 const child = spawn(helper, helperArgs, { stdio: ["pipe", "inherit", "inherit"], env: process.env });
 child.on("exit", (code, signal) => { release(); process.exit(code ?? (signal ? 1 : 0)); });
 for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => { release(); child.kill(sig); });
@@ -80,9 +92,14 @@ process.stdin.on("data", (chunk) => {
     let message = null;
     try { message = JSON.parse(line); } catch {}
     if (message && message.method === "tools/call" && message.id !== undefined) {
+      const missing = missingGrants();
+      if (missing && missing.length > 0) {
+        reply(message.id, "Computer Use unavailable: Penkra isn't allowed " + missing.join(" or ") + ". Allow it in Penkra Settings → General → Computer Use, then try again.");
+        continue;
+      }
       const holder = take();
       if (holder) {
-        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { isError: true, content: [{ type: "text", text: "Computer Use is in use by " + holder + ". Try again when it finishes." }] } }) + "\\n");
+        reply(message.id, "Computer Use is in use by " + holder + ". Try again when it finishes.");
         continue;
       }
     }
@@ -91,6 +108,14 @@ process.stdin.on("data", (chunk) => {
 });
 process.stdin.on("end", () => { if (buffer) child.stdin.write(buffer); child.stdin.end(); });
 `;
+
+// macOS 27 (Darwin 26) renamed the Accessibility pane.
+function accessibilityPaneName(): string {
+  if (process.platform !== "darwin") return "Accessibility";
+  const darwinMajor = Number(release().split(".")[0]);
+  // Darwin 26 is macOS 27.
+  return darwinMajor >= 26 ? "Device Control and Data Access" : "Accessibility";
+}
 
 let guardPath: string | null = null;
 function ensureGuard(): string {
@@ -134,6 +159,7 @@ export function resolvePenkraComputerMcpServer(
       ELECTRON_RUN_AS_NODE: "1",
       PENKRA_COMPUTER_LOCK: penkraComputerLockPath(),
       PENKRA_COMPUTER_LEASE_MS: String(PENKRA_COMPUTER_LEASE_MS),
+      PENKRA_ACCESSIBILITY_PANE: accessibilityPaneName(),
       ...(options.threadId ? { PENKRA_THREAD_ID: options.threadId } : {}),
       ...(options.threadLabel ? { PENKRA_THREAD_LABEL: options.threadLabel } : {}),
     },
