@@ -9132,25 +9132,24 @@ function resolveComputerHelperPath(): string | null {
   return candidates.find((candidate) => FS.existsSync(candidate)) ?? null;
 }
 
-// Reading the user's TCC database succeeds only with Full Disk Access, and never prompts.
+// Listing these folders needs Full Disk Access and never prompts. The user's TCC database is
+// not a usable probe: on macOS 27 it reads as missing without the grant.
+const FULL_DISK_ACCESS_PROBES = [
+  ["Library", "Safari"],
+  ["Library", "Mail"],
+  ["Library", "Messages"],
+  ["Library", "Containers", "com.apple.Safari"],
+] as const;
+
 function hasFullDiskAccess(): boolean {
-  try {
-    FS.closeSync(
-      FS.openSync(
-        Path.join(
-          OS.homedir(),
-          "Library",
-          "Application Support",
-          "com.apple.TCC",
-          "TCC.db",
-        ),
-        "r",
-      ),
-    );
-    return true;
-  } catch {
-    return false;
-  }
+  return FULL_DISK_ACCESS_PROBES.some((segments) => {
+    try {
+      FS.readdirSync(Path.join(OS.homedir(), ...segments));
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function readSystemPermissions(): DesktopSystemPermissions {
