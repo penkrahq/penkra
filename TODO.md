@@ -413,6 +413,7 @@ Commit `Phone: reconnect to the Mac after a relay reconnect` (or the Mac equival
 Removed after checking. Full text is in git history before `6e56ee2c1`.
 - **P11:** the live header counts up ("Working for"), and the working header has no bar (`MessagesTimeline.tsx:1246-1258`).
 - **P12:** `provider-stopped` separator, written by `providerStreamConsumer.ts:221-227`, migration `211_ProviderStoppedSeparators`, rendered in `TimelineWorkEntryRow.tsx:496`.
+- **P13:** `connection-changed` and `model-changed` lines are written by `threadTurnSelection.ts:48-56` with the specified summaries, going forward only, as decided.
 - **P16:** the `git grep` check is empty, and `desktop.log` has no "request capacity exceeded".
 - **P23:** `appTabIdleRetention.ts` is in place, and the hourly `[app-tab-idle-sweep]` runs in Production (2026-11-11/12).
 - **P24:** the preview file is gone, `moveIntoDraft` is shared by queue and saved restore, and the only diff from `55019316e` is the later `nativeAppOverlay={false}` fix.
@@ -420,7 +421,7 @@ Removed after checking. Full text is in git history before `6e56ee2c1`.
 - **P54:** `6e123c255`; three-provider evidence `a391ec460`; follow-up `e38684dd3`.
 - **P55:** `a3da366d5` with Dev 2 evidence, in 0.14.11.
 
-Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below).
+Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also checked and kept open: P18, because `desktop.log` has "Running-work stream failed" on 2026-11-11 15:53 with no reopen line; P10, because the `penkra` CLI isn't on the planner's PATH, so `threads list` wasn't run; and P14 and P19, which need live checks.
 
 ### P9. Stop storing provider reasoning: parity across providers (operator, 2026-10-18)
 
@@ -678,43 +679,6 @@ Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below).
   - new turns: `startedAt` set by whichever event creates the marker; an item before `turn.started` keeps the earliest time ✅
   - a turn whose `turn.started` never arrives: still has `startedAt` ✅
 - **Done when:** `penkra threads list` succeeds on Production data, and decoding every thread's shell on a Production copy reports 0 failures.
-
-### P13. Restore the "Connection changed / Model changed" transcript lines (operator, 2026-10-18; regression)
-
-**Evidence:** `docs/thread-selection-line-investigation.md` (2026-10-13).
-- The writer lived in the old `decider.ts` and was deleted with it in `1dc506c87` (Step 12 en).
-- The renderer still works.
-- Migration 176 skipped these kinds, and `projection_thread_activities` was dropped. **Past lines cannot be recovered; going forward only (operator, 2026-10-18).**
-
-**Fix:**
-- At turn admission, `commitThreadTurnSelection` (`cleanCore/threadTurnSelection.ts:24-32`, called from `ProviderThreadSwitchCoordinator.ts:230-244`) compares the new selection with the thread's current one.
-- In the same transaction it writes one `notice` per change, immediately before the turn's user row is delivered:
-  - `data.kind='connection-changed'`, summary `Connection changed to <account label>`
-  - `data.kind='model-changed'`, summary `Model changed to <model label>`
-  - Use the same labels the 0.14.3 decider used (`v0.14.3` `decider.ts:1633, 1667`).
-- No line for the first turn of a thread, or when nothing changed.
-- **Transcript events: one shared row class, stored in true order, anchored for display (operator, 2026-10-19).**
-  - **Rows:**
-    - A transcript event is a **turnless** `notice` (`turn_id` NULL, so it is always an outline row under P4 and never folded into "Worked for").
-    - Shape: `data = {tone:'info', kind:<event kind>, summary, payload:{}, anchor?: {messageId}}`. The anchor names the message the event belongs above (implementer correction, 2026-10-19: the provider's turn id does not exist yet when the switch commits; the delivered message's id does).
-    - Kinds today: `connection-changed`, `model-changed` (P13), `provider-stopped` (P12). Future turn-context changes (effort, traits, runtime mode) add a kind, nothing else.
-  - **Written when the change really commits:** P13 lines in `commitThreadTurnSelection`'s transaction, with `anchor.messageId` = the delivery's `deliveryMessageId` (the message that triggered this delivery). A failed switch writes no line, so nothing needs correcting.
-    - normal send: your message
-    - queued delivery: that message
-    - failed messages re-sent with a new one: the new one
-    - Play: its hidden recovery message, so the line shows directly above "Working"
-    - agent send: the agent's message
-  - **Display rule (`MessagesTimeline.logic.ts`, next to the settled-turn rule):**
-    - Rows render in `seq` order, except an event with `anchor`, which renders immediately before the row whose `source_id = anchor.messageId`. A hidden row's position still counts.
-    - If that row is not loaded, the event renders at its own `seq`. In practice they are adjacent, so they share a page.
-  - **No `seq` ever moves.** Renumbering live rows is rejected: `seq` is the identity for pages, cursors, merges and scroll anchors, and P4's one-off renumbering ran only as an offline migration.
-  - **Result:** `── Model changed to Opus ──`, then `You: …`, then `Working`. Stored message-then-line, which is truthful; shown line-then-message, which is how it reads (operator preference).
-- **Scenario walkthrough:**
-  - switch account, then send: one connection line, shown above your message ✅
-  - switch model: one model line ✅
-  - switch both: two lines ✅
-  - a pick without a send: no line (draft only, 2.4) ✅
-  - old threads: no historical lines ✅
 
 ### P14. Composer usage is fetched per window (operator, 2026-10-18)
 
