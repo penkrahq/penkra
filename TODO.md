@@ -691,6 +691,8 @@ Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also ch
   - a turn whose `turn.started` never arrives: still has `startedAt` ✅
 - **Done when:** `penkra threads list` succeeds on Production data, and decoding every thread's shell on a Production copy reports 0 failures.
 
+**Grounding (planner, 2026-11-11):** not run. The `penkra` CLI isn't on the planner's PATH, and the decode check needs a Production copy.
+
 ### P14. Composer usage is fetched per window (operator, 2026-10-18)
 
 **Evidence:**
@@ -708,6 +710,8 @@ Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also ch
   - two windows open the picker: identical numbers, no loading in either once known ✅
   - a turn updates rate limits: both windows update ✅
   - a new account: "Loading usage…" until its first snapshot, in all windows equally ✅
+
+**Grounding (planner, 2026-11-11):** no record of the two-window check. Needs a live check.
 
 ### P15. Opening a ChatGPT thread kills the shared Codex process: an 18 MB plugin catalog reply is treated as a broken transport (operator, 2026-10-18; cause found 2026-10-21)
 
@@ -751,6 +755,8 @@ Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also ch
 1. In Penkra Dev, with a long ChatGPT turn running in thread A, clicking through 10 other ChatGPT threads produces no cut-off and no new `codex app-server` process (`ps`).
 2. A day of Production use after the update shows no `provider-stopped` within 3 s of a `[thread-home] view` except at backend restarts (re-run the join from 2026-10-20). The `provider.process.lifecycle` lines (P15 step 1, `8b63ab99b`) show no exit with `reason: "frame-too-large"`.
 3. Any remaining Codex exits are reported with their lifecycle line before any further fix.
+
+**Grounding (planner, 2026-11-11):** no record of the Dev 10-thread click-through or the one-day Production join. `docs/qa/provider-runtime-inventory.md` covers inventory only. Re-run the join on current logs.
 
 ### P18. The display still sleeps: the keep-awake stream dies after 5 minutes of quiet and never reconnects (operator, 2026-10-19)
 
@@ -804,6 +810,8 @@ Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also ch
   - a navigation change after startup: `refreshNavigation` as today ✅
   - backend reconnect: the bootstrap re-read applies both together ✅
 - **Done when:** 20 cold launches never show the message for a Space that has folders.
+
+**Grounding (planner, 2026-11-11):** no record of the 20-cold-launch check.
 
 ### P25. One provider catalog: models, commands, skills, plugins and agents are loaded once per scope, refreshed by events, and can never stop a provider (operator, 2026-10-21)
 
@@ -1191,6 +1199,8 @@ Claude uses its managed SDK usage control request. OpenCode remains unsupported.
    - Empty states: "No usage reported yet. It appears after this account's next turn." and "Couldn't read usage right now. It updates the next time this account runs."
    - The "reset window … no usage percentage" sentence is deleted.
 
+**Grounding (planner, 2026-11-11):** `docs/qa/usage-reconnect-review-20261029.md` explains the old "Reconnect" cause, but the copy and empty-state checks listed here aren't recorded as passing.
+
 ### Remaining validation from P0–P8
 
 Standing contracts and completion references are retained in
@@ -1438,6 +1448,8 @@ replaced, and installed-app validation remains open. Update only under rule 3.
 6. **If a step fails:**
    - **failed before changing production** (no migration applied, no container rebuilt or recreated, no DNS or data change), **and** the cause and fix are mechanical and checked on the runner before retrying (a wrong file name, a wrong argument format): fix it, record it in the step's QA doc, and retry that step **once** without asking;
    - **anything else**, including a second failure of the same step or any failure after production changed: stop at that step and report in section Q. Don't roll back the migrations: they're additive and harmless unused. **Phone-app bugs found during step 5 aren't step failures (planner, 2026-10-30, after Q68–Q72):** diagnose them read-only, fix them in `penkra-app` with a test, install the signed Release in place, record them in the QA doc, and continue. Stop only for a change to Production itself (backend, relay, database or the Mac app), data deletion, or a real design decision. To take the relay down, stop just the `relay` service with compose `stop relay`.
+
+**Grounding (planner, 2026-11-11):** backend live and the iPhone paired on 2026-10-30 to 11-02 (`docs/qa/physical-iphone-20261030.md`). The final physical acceptance is blocked under Q93: the app is at its sign-in screen on 2026-11-11 and must be signed in and paired again by the operator.
 
 ### P40. "Cannot route thread … because no persisted provider binding exists" is back (operator, 2026-10-29)
 
@@ -2769,6 +2781,8 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
 
 **Order:** items 1–3 (done); then items 4 and 5 (designs landed in `d99c6a9`); then item 7. Item 6 adds items as it goes. Commit per item (`Phone: …`). Acceptance on the iPhone 13 with a Release build, recorded in `docs/qa/physical-iphone-20261030.md`.
 
+**Grounding (planner, 2026-11-11):** built and checked on the physical iPhone through 2026-11-02 (`docs/qa/physical-iphone-20261030.md`). The locked-phone, sleep/wake and long-thread acceptance is pending under Q93.
+
 ### P47. Phone work steps read like the desktop (operator, 2026-10-31; after P46 items 4–5)
 
 **Seen by the operator:** the same running turn on the phone and on the desktop.
@@ -2805,6 +2819,8 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
 - On the iPhone, the operator's screenshot case (5 Penkra commands, then 2 `tabs evaluate`) reads like the desktop.
 
 **Release:** steps 1–2 change the Mac app, so they reach Production with the next Mac release through the normal updater. The phone's fallback covers the gap.
+
+**Grounding (planner, 2026-11-11):** shipped in Mac candidates from `cc2acb859` (`docs/qa/mac-candidate-20261031.md`). The iPhone screenshot-case acceptance is pending under Q93.
 
 ### P50. Phone thread screen: real text, live motion, honest presence, instant open, desktop formatting and menu (operator, 2026-10-31; phone, next; before P46 item 6)
 
@@ -2927,6 +2943,8 @@ Checked in the simulator. **Implementer:** check this on the iPhone with a Relea
 **Tests:** P36 applies. A kept test only for the `.connecting` / `.macAway` presence rule, which nobody would notice failing. Everything else is checked once on the phone and recorded in the commit message.
 
 **Release:** a phone app change only (TestFlight build after acceptance). No server change.
+
+**Grounding (planner, 2026-11-11):** the history-reopen driver passed on the iPhone 13, including with the Mac locked, and five threads opened in 1.84–2.18 s (2026-11-02). The "Mac offline within 10 s" check and the rest are pending under Q93.
 
 ### P57. Computer Use for every provider, owned by Penkra (operator, 2026-11-11; desktop, next; evaluate first)
 
