@@ -1,3 +1,4 @@
+import { PENKRA_COMPUTER_MCP_NAME, resolvePenkraComputerMcpServer } from "./provider/penkraComputerMcp.ts";
 import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -830,7 +831,22 @@ export function buildCodexThreadMcpConfig(connection: {
       url: connection.url,
       http_headers: { Authorization: `Bearer ${connection.bearerToken}` },
     },
+    ...buildCodexComputerMcpConfig(),
   };
+}
+
+/** P57: Penkra's shared Computer Use server, offered to every Codex thread. */
+export function buildCodexComputerMcpConfig() {
+  const computer = resolvePenkraComputerMcpServer();
+  return computer
+    ? {
+        [`mcp_servers.${PENKRA_COMPUTER_MCP_NAME}`]: {
+          command: computer.command,
+          args: [...computer.args],
+          env: { ...computer.env },
+        },
+      }
+    : {};
 }
 
 export function resumeCodexThreadWithoutHistoryReplay(input: {
@@ -1188,12 +1204,12 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
         : undefined;
       const selectedWindow = windows?.maximum;
       const sessionOverrides = {
-        ...(gatewaySessionLease || selectedWindow !== undefined
+        ...(gatewaySessionLease || selectedWindow !== undefined || resolvePenkraComputerMcpServer()
           ? {
               config: {
                 ...(gatewaySessionLease
                   ? buildCodexThreadMcpConfig(gatewaySessionLease.connection)
-                  : {}),
+                  : buildCodexComputerMcpConfig()),
                 ...(selectedWindow !== undefined ? { model_context_window: selectedWindow } : {}),
               },
             }

@@ -4588,6 +4588,7 @@ function backendEnv(): NodeJS.ProcessEnv {
       PENKRA_APP_TEST_ELECTRON: process.execPath,
       PENKRA_APP_TEST_HOST: Path.join(__dirname, "entry.js"),
       PENKRA_APP_TEST_PACKAGED: app.isPackaged ? "1" : "0",
+      ...(resolveComputerHelperPath() ? { PENKRA_COMPUTER_HELPER: resolveComputerHelperPath()! } : {}),
     },
     process.pid,
   );
@@ -8006,6 +8007,17 @@ function configureMediaPermissions(): void {
       callback(true);
     });
   }
+}
+
+/** P57: Penkra's Computer Use driver, shipped inside Penkra.app so macOS grants stay Penkra's. */
+function resolveComputerHelperPath(): string | null {
+  if (process.platform !== "darwin") return null;
+  const candidates = [
+    Path.join(__dirname, "../resources/native", "penkra-computer"),
+    Path.join(__dirname, "../prod-resources/native", "penkra-computer"),
+    Path.join(process.resourcesPath, "native", "penkra-computer"),
+  ];
+  return candidates.find((candidate) => FS.existsSync(candidate)) ?? null;
 }
 
 function readSystemPermissions(): DesktopSystemPermissions {

@@ -129,6 +129,7 @@ import { buildFileAttachmentsPromptBlock } from "../attachmentProjection.ts";
 import { loadClaudeAgentSdk } from "../claudeAgentSdk.ts";
 import { buildClaudeProcessEnv } from "../claudeProcessEnv.ts";
 import { synchronizeClaudeSharedMcpConfig } from "../claudeSharedMcpConfig.ts";
+import { PENKRA_COMPUTER_MCP_NAME, resolvePenkraComputerMcpServer } from "../penkraComputerMcp.ts";
 import {
   classifyComputerUseCapability,
   type ComputerUseCapabilityHealth,
@@ -4455,6 +4456,7 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
             }),
           );
         }
+        const penkraComputer = resolvePenkraComputerMcpServer();
         const penkraMcpServers = yield* Effect.tryPromise({
           try: async () => {
             const surface = agentGatewayToolBridge.requireSurface();
@@ -4541,7 +4543,23 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
           env: claudeSdkEnv,
           spawnClaudeCodeProcess: bindClaudeProcessOwner(processOwner),
           ...(input.cwd ? { additionalDirectories: [input.cwd] } : {}),
-          ...(penkraMcpServers ? { mcpServers: penkraMcpServers } : {}),
+          ...(penkraMcpServers || penkraComputer
+            ? {
+                mcpServers: {
+                  ...penkraMcpServers,
+                  ...(penkraComputer
+                    ? {
+                        [PENKRA_COMPUTER_MCP_NAME]: {
+                          type: "stdio" as const,
+                          command: penkraComputer.command,
+                          args: [...penkraComputer.args],
+                          env: { ...penkraComputer.env },
+                        },
+                      }
+                    : {}),
+                },
+              }
+            : {}),
         };
 
         const queryRuntime = yield* Effect.tryPromise({
