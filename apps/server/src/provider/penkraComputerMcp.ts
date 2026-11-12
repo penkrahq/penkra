@@ -22,15 +22,6 @@ export interface PenkraComputerMcpServer {
   readonly env: Readonly<Record<string, string>>;
 }
 
-// Mirrors Settings → General → Computer Use; the settings layer sets it on load and on every change.
-let computerUseEnabled = true;
-export function setPenkraComputerUseEnabled(enabled: boolean): void {
-  computerUseEnabled = enabled;
-}
-export function isPenkraComputerUseEnabled(): boolean {
-  return computerUseEnabled;
-}
-
 /**
  * Proxies MCP stdio to the driver. A `tools/call` takes the shared lease file; while another live
  * thread holds it the call is answered here with "in use by thread X" and never reaches the driver.
@@ -147,8 +138,7 @@ export function releasePenkraComputerLease(threadId: string): void {
 /** Why the shared server is left out of new turns, or null when it is offered. */
 export function penkraComputerUnavailableReason(env: NodeJS.ProcessEnv = process.env): string | null {
   if (process.platform !== "darwin") return "Computer Use needs macOS.";
-  if (!computerUseEnabled || env.PENKRA_COMPUTER_USE === "0")
-    return "Computer Use is turned off in Settings → General.";
+  if (env.PENKRA_COMPUTER_USE === "0") return "Computer Use is turned off for this server.";
   const command = env.PENKRA_COMPUTER_HELPER?.trim();
   if (!command || !existsSync(command)) return "Penkra's Computer Use helper isn't installed.";
   return null;

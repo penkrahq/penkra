@@ -46,10 +46,6 @@ export const ConversationServerSettings = Schema.Struct({
   steerThreadMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.sync(() => false))),
 });
 
-export const ComputerUseServerSettings = Schema.Struct({
-  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.sync(() => true))),
-});
-
 export const ServerSettings = Schema.Struct({
   enableAssistantStreaming: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.sync(() => true)),
@@ -69,7 +65,6 @@ export const ServerSettings = Schema.Struct({
   }).pipe(Schema.withDecodingDefault(Effect.sync(() => ({})))),
   skills: SkillsServerSettings.pipe(Schema.withDecodingDefault(Effect.sync(() => ({})))),
   conversations: ConversationServerSettings.pipe(Schema.withDecodingDefault(Effect.sync(() => ({})))),
-  computerUse: ComputerUseServerSettings.pipe(Schema.withDecodingDefault(Effect.sync(() => ({})))),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -131,7 +126,6 @@ export const ServerSettingsPatch = Schema.Struct({
       steerThreadMessages: Schema.optionalKey(Schema.Boolean),
     }),
   ),
-  computerUse: Schema.optionalKey(Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) })),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 

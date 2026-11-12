@@ -5,7 +5,6 @@
  * keep UI-only preferences in local storage while these values become durable
  * and process-authoritative on the server.
  */
-import { setPenkraComputerUseEnabled } from "./provider/penkraComputerMcp";
 import {
   DEFAULT_SERVER_SETTINGS,
   ServerSettings,
@@ -214,10 +213,7 @@ const makeServerSettings = Effect.gen(function* () {
   const startedDeferred = yield* Deferred.make<void, ServerSettingsError>();
 
   const emitChange = (settings: ServerSettings) =>
-    Effect.sync(() => setPenkraComputerUseEnabled(settings.computerUse.enabled)).pipe(
-      Effect.andThen(PubSub.publish(changesPubSub, settings)),
-      Effect.asVoid,
-    );
+    PubSub.publish(changesPubSub, settings).pipe(Effect.asVoid);
 
   const withCredentialState = (settings: ServerSettings) => Effect.succeed(settings);
 
@@ -334,7 +330,6 @@ const makeServerSettings = Effect.gen(function* () {
       }
       yield* Ref.set(settingsRef, loaded.settings);
       yield* Ref.set(revisionRef, loaded.revision);
-      setPenkraComputerUseEnabled(loaded.settings.computerUse.enabled);
     });
 
     const startupExit = yield* Effect.exit(startup);

@@ -12,9 +12,6 @@ import { SettingsSectionShared } from "~/components/settings/settings-section-sh
 export interface ComputerUsePermissionsSharedProps {
   permissions: DesktopSystemPermissions | null;
   onOpen: (permission: DesktopSystemPermissionKind) => void;
-  /** Whether threads get the shared Computer Use server. Omitted hides the switch. */
-  enabled?: boolean;
-  onEnabledChange?: (enabled: boolean) => void;
 }
 
 /**
@@ -24,8 +21,6 @@ export interface ComputerUsePermissionsSharedProps {
 export function ComputerUsePermissionsShared({
   permissions,
   onOpen,
-  enabled,
-  onEnabledChange,
 }: ComputerUsePermissionsSharedProps) {
   if (permissions?.accessibility === "unsupported") return null;
   const allowed =
@@ -33,20 +28,6 @@ export function ComputerUsePermissionsShared({
   const paneName = permissions?.accessibilityPaneName ?? "Accessibility";
   return (
     <SettingsSectionShared title="Computer Use">
-      {enabled !== undefined ? (
-        <SettingRowShared
-          control={
-            <SwitchShared
-              aria-label="Let threads use the computer"
-              checked={enabled}
-              disabled={!onEnabledChange}
-              onCheckedChange={(next) => onEnabledChange?.(next)}
-            />
-          }
-          description="Every thread shares one Computer Use. Off removes it from new turns."
-          label="Let threads use the computer"
-        />
-      ) : null}
       <PermissionRow
         description="Lets threads click, type and read the controls of other apps."
         label={paneName}
