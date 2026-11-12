@@ -124,7 +124,6 @@ import {
   acquireAgentGatewaySessionLease,
   type AgentGatewaySessionLease,
 } from "../../agentGateway/sessionLease.ts";
-import { resolveProviderAttachmentPath } from "../providerAttachmentPaths.ts";
 import { ServerConfig } from "../../config.ts";
 import { buildFileAttachmentsPromptBlock } from "../attachmentProjection.ts";
 import { loadClaudeAgentSdk } from "../claudeAgentSdk.ts";
@@ -866,12 +865,6 @@ function titleForTool(itemType: CanonicalItemType): string {
   }
 }
 
-const SUPPORTED_CLAUDE_IMAGE_MIME_TYPES = new Set([
-  "image/gif",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
 const CLAUDE_SETTING_SOURCES = [
   "user",
   "project",
@@ -956,20 +949,6 @@ function buildUserMessage(input: {
   } as unknown as SDKUserMessage;
 }
 
-function buildClaudeImageContentBlock(input: {
-  readonly mimeType: string;
-  readonly bytes: Uint8Array;
-}): Record<string, unknown> {
-  return {
-    type: "image",
-    source: {
-      type: "base64",
-      media_type: input.mimeType,
-      data: Buffer.from(input.bytes).toString("base64"),
-    },
-  };
-}
-
 function buildUserMessageEffect(
   input: ProviderSendTurnInput,
   dependencies: {
@@ -985,53 +964,10 @@ function buildUserMessageEffect(
       sdkContent.push({ type: "text", text });
     }
 
-    for (const attachment of input.attachments ?? []) {
-      if (attachment.type !== "image") {
-        continue;
-      }
-
-      if (!SUPPORTED_CLAUDE_IMAGE_MIME_TYPES.has(attachment.mimeType.toLowerCase())) {
-        continue;
-      }
-
-      const attachmentPath = resolveProviderAttachmentPath({
-        attachmentsDir: dependencies.attachmentsDir,
-        attachment,
-      });
-      if (!attachmentPath) {
-        return yield* new ProviderAdapterRequestError({
-          provider: PROVIDER,
-          method: "turn/start",
-          detail: `Invalid attachment id '${attachment.id}'.`,
-        });
-      }
-
-      const bytes = yield* dependencies.fileSystem.readFile(attachmentPath).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderAdapterRequestError({
-              provider: PROVIDER,
-              method: "turn/start",
-              detail: toMessage(cause, "Failed to read attachment file."),
-              cause,
-            }),
-        ),
-      );
-
-      sdkContent.push(
-        buildClaudeImageContentBlock({
-          mimeType: attachment.mimeType.toLowerCase(),
-          bytes,
-        }),
-      );
-    }
-
     const fileBlock = buildFileAttachmentsPromptBlock({
       attachments: input.attachments,
       attachmentsDir: dependencies.attachmentsDir,
       include: "all-files",
-      includeImage: (attachment) =>
-        !SUPPORTED_CLAUDE_IMAGE_MIME_TYPES.has(attachment.mimeType.toLowerCase()),
     });
     if (fileBlock) {
       sdkContent.push({ type: "text", text: fileBlock });
