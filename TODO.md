@@ -420,6 +420,7 @@ Removed after checking. Full text is in git history before `6e56ee2c1`.
 - **P31:** `92e8ce1e8`. **P35:** accepted under Q55. **P42:** `68430fd06`, `docs/qa/find-streaming-20261029.md`, option (a). **P43:** `16e898001`.
 - **P54:** `6e123c255`; three-provider evidence `a391ec460`; follow-up `e38684dd3`.
 - **P55:** `a3da366d5` with Dev 2 evidence, in 0.14.11.
+- **P9:** the `git grep` check is empty, and the Production database (read with `immutable=1`, operator-approved, 2026-11-11) has 0 `reasoning` rows and 0 `rs_` notices across 1,026,934 items.
 - **P32:** no Penkra crash reports in `~/Library/Logs/DiagnosticReports` (checked 2026-11-11), and the installed-window check passed (`docs/qa/hosted-popup-crash-20261025.md`).
 - **P36:** `git branch` shows only `main`, and the retained suite (`bun run test`) passed 262 tests in 34 + 17 + 1 files, in 9 s, at load average 33 (2026-11-11).
 - **P30:** `b04839a` fixes the final-inspection gate. The live Dev stop check passed (`docs/qa/p30-final-exit-proof-20261028.md`, 2026-10-29). The 2026-11-04 `captureComplete=false` variant belongs to P56.
@@ -435,51 +436,6 @@ Removed after checking. Full text is in git history before `6e56ee2c1`.
 - **P53:** Dev 2 checks plus the API-key check on 0.14.8 (`docs/qa/model-picker-p53-20261102.md`).
 
 Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also checked and kept open: P18, because `desktop.log` has "Running-work stream failed" on 2026-11-11 15:53 with no reopen line; P10, because the `penkra` CLI isn't on the planner's PATH, so `threads list` wasn't run; and P14 and P19, which need live checks.
-
-### P9. Stop storing provider reasoning: parity across providers (operator, 2026-10-18)
-
-**Symptom:** in Codex threads, reasoning headings ("**Tapping Chats**", "**Inspecting screenshot**") render as finished ✓ tool steps with literal asterisks.
-
-**Evidence (Production DB, installed build, Codex 0.163.0 protocol from `codex app-server generate-ts`, 2026-10-18):**
-- 3,091 Codex reasoning rows are stored as `kind='notice'` with `data` NULL (`source_id` `rs_…`, since 2026-10-14 01:00Z), plus 3 left as `unknown` from incomplete items. 82 older rows are `kind='reasoning'`.
-- Only Codex stores reasoning at all: Claude and OpenCode reasoning is not stored (D3).
-- **Codex has no `item/updated` notification.** Reasoning arrives as `item/reasoning/summaryPartAdded` (`{threadId, turnId, itemId, summaryIndex}`, no type), `summaryTextDelta` and `textDelta`.
-- **Mechanism:**
-  1. The adapter maps `summaryPartAdded` to a typeless `item.updated` (`CodexAdapter.ts:1183-1188`), and `unknown` updates are let through (`:826`).
-  2. The bridge maps `unknown` to `notice` (`providerEventBridge.ts:19-37`) and creates the row.
-  3. The completing reasoning item cannot change `kind` on conflict, and nulls `data`.
-- **Regression from `1a7231f8d`** (Step P0 (5), 2026-10-13), which stopped creating the reasoning row on `item/started`.
-
-**Decision (operator, 2026-10-18, rule 0.8): no provider's reasoning is stored or shown.** This supersedes D3's Codex part. The live "Thinking" placeholder (`MessagesTimeline.tsx:1220`, the `working` row) is unrelated and unchanged.
-
-**Fix:**
-- **Codex adapter:**
-  - `item/reasoning/summaryPartAdded`, `summaryTextDelta` and `textDelta` produce no runtime event, and reasoning `item/started`/`item/completed` produce none either.
-  - Delete the `unknown`-`item.updated` pass-through (`:826`): an unrecognized event produces nothing.
-  - Audit `item/commandExecution/terminalInteraction` (`:1184`), which uses the same typeless mapping.
-- **Bridge:** `itemKind` has no `reasoning` result. `reasoning` and `plan` items produce no rows. The `content.delta` reasoning stream kinds are ignored.
-- **Delete:**
-  - `providerReasoningSummary.ts` and `prepareReasoning`'s wiring in `ProviderService` (`makeManagedProviderServiceLive`)
-  - `readableReasoningDetail`
-  - `reasoning` from `ThreadItemKind`/contracts (`cleanCore.ts:62`), `appendThreadItemText`'s kind union, and the web's reasoning branches (`threadItemMappers.ts:67, 78-85, 98`; `agentActivity.logic.ts:41`)
-  - their tests
-- **Writer guard:** `kind` is fixed at creation. A conflicting `kind` on update is a logged defect and writes nothing (rule 2.1).
-- **Migration:**
-  - delete `kind='reasoning'` rows (expect 82)
-  - delete Codex `kind='notice'` rows with `source_id LIKE 'rs\_%' ESCAPE '\'` (expect about 3,094)
-  - log both counts
-- **New Codex item types** (`functionCallOutput`, `hookPrompt`, `sleep`, `subAgentActivity`) classify as `unknown` and are dropped. Report what each carries (generated schema) and whether any should display; do not map them blindly.
-- **Scenario walkthrough:**
-  - Codex turn: steps, narration and the final answer only; no reasoning rows ✅
-  - Claude/OpenCode: unchanged ✅
-  - live turn with no output yet: the "Thinking" placeholder is unchanged ✅
-  - existing Codex threads after migration: no ✓ heading rows ✅
-  - an unrecognized future Codex item: no row ✅
-- **Done when:**
-  - No `reasoning` rows and no Codex `rs_` notice rows exist after migration, and none after a new Codex turn.
-  - `git grep -nE "providerReasoningSummary|readableReasoningDetail|\"reasoning\"" -- apps/server/src/cleanCore apps/web/src ':!**/*.test.*'` is empty.
-
-**Grounding (planner, 2026-11-11):** the `git grep` check is empty in the installed 0.14.11 source (`c559e7531`). Still unproven: no `reasoning` rows remain after migration. That needs a database check, and the database isn't opened while an owner may run.
 
 ### P17. Steered messages show where they joined the work, labelled as steers (operator, 2026-10-19)
 
@@ -601,7 +557,7 @@ Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also ch
 
 **Done when:** closing tabs repeatedly without moving the pointer shows the X on each tab that slides under it.
 
-**Grounding (planner, 2026-11-11): not done.** `PanelTabShared.tsx` in 0.14.11 still keeps `hovered` state from `onPointerEnter`/`onPointerLeave` (lines 17, 31-32). The CSS `:hover`/`group-hover` fix was never made.
+**Fixed in source (planner, 2026-11-11, `71657f61d`):** each tab re-checks what's under the last pointer position after a close, because CSS `:hover` wasn't re-evaluated in the test browser either. The Storybook `CloseInPlace` story passes: Two, then Three, show their X under a still pointer, and it hides on leaving. Ships with the next release. Previously, `PanelTabShared.tsx` in 0.14.11 still keeps `hovered` state from `onPointerEnter`/`onPointerLeave` (lines 17, 31-32). The CSS `:hover`/`group-hover` fix was never made.
 
 ### P22. App tabs reopen blank after a restart, and agents can't see what an unloaded tab held (operator, 2026-10-20)
 
@@ -1766,6 +1722,8 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 
 **Prompt seen (operator, 2026-11-11):** Screen Recording, "\"Penkra\" would like to record this computer's screen and audio", with Open System Settings and Deny. It names Penkra, so macOS already treats Penkra.app as responsible for its providers, and the path cause below doesn't explain this prompt. It still applies to any prompt that names a provider binary. The installed `com.penkra.app` keeps a team-based designated requirement (`Q3DX82J2GK`), so a reinstall alone shouldn't drop the grant. Penkra Dev, Dev 2 and Dev 3 are separate identities (`com.penkra.app.dev*.launcher`, team `YYQGFQJT8R`) and need their own grants. macOS is 27.0.1. Next suspects: the grant is held by a stale entry (reset with `tccutil reset ScreenCapture com.penkra.app`, re-grant, relaunch, then re-test), or macOS 27 re-asks when a child process such as `screencapture` captures. Find which with the TCC log in step 1.
 
+**One-time recovery done by the operator (2026-11-11):** `tccutil` reset and re-grant. No Penkra TCC failures since. Fixes 1–3 below are still open.
+
 **Cause, confirmed from the TCC log (2026-11-11 08:48):** `tccd` logged "Failed to match existing code requirement for subject com.penkra.app and service kTCCServiceScreenCapture", with responsible path `/Applications/Penkra.app`, PID 698. The stored grant was made to a Penkra signed with **"Apple Development: Emmanuel Gyekye Atta-Penkra (W4HHC8PG2J)"**. The installed Penkra is signed with the **Developer ID** chain (team `Q3DX82J2GK`). The two designated requirements differ, so macOS treats Penkra as not granted, while System Settings still shows the old entry switched on. Some local candidates have been signed with the development certificate and others with Developer ID, so each switch between them drops every grant: Screen Recording, Accessibility, Files & Folders and the rest.
 
 **Fix:**
@@ -1805,6 +1763,8 @@ This is non-standard. SwiftUI's own bottom anchoring, or a cell-reusing list, do
 3. **The arrow comes from geometry only.** Show it when the distance from the bottom is more than 80 pt (`contentSize.height − (offset + container − bottom inset)`), and delete the `readerAway` latch. Keep "reopen where left" from `scrollMemory`.
 4. **Stable row heights:** entries keep stable ids (already true), and collapsed or expanded state doesn't change a row's id.
 5. **If 1–3 don't remove the blank frames on the 4,000-item Strategy thread,** replace the `ScrollView` with a `UICollectionView`-backed list (`List` or a `UIViewRepresentable` collection view with self-sizing cells). That's what chat apps use, because it reuses cells and measures before scrolling. Report the result in section Q before switching.
+
+**Implemented (planner, 2026-11-11, `penkra-app` `30e0e7f`):** fixes 1–3. Following is set only by the reader's own scroll; the content-height loop is gone; ↓ and Send scroll to a `bottom` row (no animation beyond 1,600 pt); the arrow shows only when not following and more than 80 pt from the bottom. Simulator build succeeded; the device check below is pending, because the iPhone needs to be signed in again.
 
 **Checks on the physical iPhone (Release), recorded in `docs/qa/`, on the long Strategy thread:**
 - at the newest row, no arrow;
