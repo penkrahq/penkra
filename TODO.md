@@ -1399,12 +1399,11 @@ Synara (MIT) gives every provider the same `computer_*` tools from a driver its 
 4. **macOS first, portable later.** Native control differs per OS: macOS uses the Accessibility tree and CGEvent input, Windows uses UI Automation, and Linux depends on X11 or Wayland. The tool names, arguments and results don't depend on the OS, and the driver sits behind one interface, Windows and Linux drivers are built too, where the chosen base supports them, but only macOS is tested for now; the others are labelled untested in Settings.
 5. **Adapt before building.** Start from an existing open-source driver.
 
-**Built (2026-11-12):** Claude's terminal-only switch-on removed (`7c87584d3`). Driver chosen: open-computer-use (MIT, Swift, accessibility tree, background input), pinned to v1.1.4 `97a8810` and built by `build:native` into Penkra.app's native resources with the app-agent proxy off, so the grants are Penkra's (`ab69b6149`). Injected as `penkra-computer` into Claude, Codex and OpenCode. Settings → General → Computer Use shows both grants (`93b3c5192`). Codex called `list_apps` through it end to end.
+**Built (2026-11-12):** Claude's terminal-only switch-on removed (`7c87584d3`). Driver chosen: open-computer-use (MIT, Swift, accessibility tree, background input), pinned to v1.1.4 `97a8810` and built by `build:native` into Penkra.app's native resources with the app-agent proxy off, so the grants are Penkra's (`ab69b6149`). Injected as `penkra-computer` into Claude, Codex and OpenCode. Settings → General → Computer Use shows both grants (`93b3c5192`). Codex called `list_apps` through it end to end. One on/off switch for every thread (`computerUse.enabled`, on by default) sits in that section; off drops the server from new turns (`7bc10ced7`).
 
 **Left:**
-1. **One setting** turns Computer Use on or off for all threads (on by default); off removes the server from new turns. `PENKRA_COMPUTER_USE=0` already does this at the server.
-2. **One thread at a time:** a second thread gets "in use by thread X".
-3. **Thread status:** `computerUseCapability.ts` reports `penkra-computer`, and the thread shows "Computer Use unavailable: <reason>" when grants are missing.
+1. **One thread at a time:** a second thread gets "in use by thread X".
+2. **Thread status:** `computerUseCapability.ts` reports `penkra-computer`, and the thread shows "Computer Use unavailable: <reason>" when grants are missing.
 
 **Live checks on Dev 2:** using Claude Sonnet, OpenCode with one free model, and Codex, each opens TextEdit, types a line and reads it back. Record it in `docs/qa/`. Also check Stop mid-action, a second thread that's refused while one is using the computer, and the setting turned off, which removes the tools from new turns.
 
