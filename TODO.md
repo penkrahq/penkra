@@ -1389,6 +1389,8 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 3. **If a grant must attach to the binary,** run each provider from one stable real path per provider, such as `provider-runtimes/claudeAgent/current/claude`, updated in place rather than through a symlink. Remove old versions on disk, keeping the last two for rollback.
 4. **Settings** also lists Files & Folders and Full Disk Access. (Accessibility and Screen Recording are built: Settings → General → Computer Use.)
 
+**Done 2026-11-12:** Fix 2: `scripts/production-update/helper.py` refuses a candidate whose designated requirement differs from the installed Penkra (`check_designated_requirement` in `preflight_checks.py`). Fix 1 already holds for that path: it requires a Developer ID signature. Fix 3 and the Settings rows are built (Settings → General → Computer Use). The Dev installer found no sibling repos because `/usr/local/bin/git` is an Intel build that fails to run; repo discovery now uses `/usr/bin/git`. The dev signing cert is pinned by SHA-1 (`scripts/lib/macos-dev-signing.ts`).
+
 **Live check on Dev 2:** grant once, update a provider, open a new thread, and repeat the task. No prompt appears. Record it in `docs/qa/`.
 
 ## 2. Rules the built design must keep true
