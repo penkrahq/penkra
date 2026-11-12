@@ -1441,38 +1441,6 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 
 **Live check on Dev 2:** grant once, update a provider, open a new thread, and repeat the task. No prompt appears. Record it in `docs/qa/`.
 
-### P59. Phone thread: the jump arrow is wrong, the screen goes blank, and rows jump (operator, 2026-11-11, screen recording; phone, now)
-
-**Seen (`ScreenRecording_11-11-2026 18-20-53_1.MP4`, iPhone, Strategy thread):**
-- The ↓ button shows while the view sits at the newest row.
-- After Send, the timeline is blank for about 2 s, then the new turn appears.
-- Tapping ↓ from far up history leaves the timeline blank for about 9 s, then content appears mid-history and scrolls on.
-- Rows sometimes jump.
-
-**Cause (`penkra-app/PenkraMobile/App.swift:595-687`):** the timeline is a `ScrollView` + `LazyVStack`, which estimates the height of rows it hasn't laid out.
-1. `.onScrollGeometryChange` on `contentSize.height` (`:631-636`) calls `position.scrollTo(edge: .bottom)` on every height change. Every lazy row that replaces its estimate changes the height, so the view keeps re-scrolling to an estimated bottom that moves: that's the jumps.
-2. `jumpToNewest()` (`:684-687`) animates `scrollTo(edge: .bottom)` across thousands of points of unmeasured rows. The target offset comes from estimates, so the view lands where no rows have been built yet, and it stays blank until layout catches up: that's the blank screen after ↓ and after Send.
-3. The arrow is driven by `readerAway`, a latch that clears only when the geometry check (`:637-643`) reports exactly at bottom within 1 pt. Estimated content height, the keyboard inset and the bottom padding keep it from reaching that, so the arrow stays at the bottom.
-
-This is non-standard. SwiftUI's own bottom anchoring, or a cell-reusing list, does this without a feedback loop.
-
-**Fix:**
-1. **Delete the content-height follower** (`:631-636`). Use `.defaultScrollAnchor(.bottom, for: .sizeChanges)` (iOS 18) next to the existing `.initialOffset` and `.alignment` anchors. SwiftUI then keeps the view pinned to the bottom when content grows while at the bottom, and leaves it alone in history.
-2. **Jump by row, not by edge.** `jumpToNewest` scrolls to the last entry's id with anchor `.bottom`, so SwiftUI lays out that row first. No animation when the jump is longer than about two screens. Animate only short jumps.
-3. **The arrow comes from geometry only.** Show it when the distance from the bottom is more than 80 pt (`contentSize.height − (offset + container − bottom inset)`), and delete the `readerAway` latch. Keep "reopen where left" from `scrollMemory`.
-4. **Stable row heights:** entries keep stable ids (already true), and collapsed or expanded state doesn't change a row's id.
-5. **If 1–3 don't remove the blank frames on the 4,000-item Strategy thread,** replace the `ScrollView` with a `UICollectionView`-backed list (`List` or a `UIViewRepresentable` collection view with self-sizing cells). That's what chat apps use, because it reuses cells and measures before scrolling. Report the result in section Q before switching.
-
-**Implemented (planner, 2026-11-11, `penkra-app` `30e0e7f`):** fixes 1–3. Following is set only by the reader's own scroll; the content-height loop is gone; ↓ and Send scroll to a `bottom` row (no animation beyond 1,600 pt); the arrow shows only when not following and more than 80 pt from the bottom. Simulator build succeeded; the device check below is pending, because the iPhone needs to be signed in again.
-
-**Checks on the physical iPhone (Release), recorded in `docs/qa/`, on the long Strategy thread:**
-- at the newest row, no arrow;
-- scroll up one screen, then the arrow shows;
-- tap ↓ from the top of loaded history: content is visible in every frame, with no blank frame over 100 ms in a screen recording;
-- Send: the sent message is visible immediately;
-- a running turn streaming for 1 minute while at bottom stays pinned without jumps;
-- the same while reading history: the view doesn't move.
-
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
