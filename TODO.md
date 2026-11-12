@@ -420,6 +420,17 @@ Removed after checking. Full text is in git history before `6e56ee2c1`.
 - **P31:** `92e8ce1e8`. **P35:** accepted under Q55. **P42:** `68430fd06`, `docs/qa/find-streaming-20261029.md`, option (a). **P43:** `16e898001`.
 - **P54:** `6e123c255`; three-provider evidence `a391ec460`; follow-up `e38684dd3`.
 - **P55:** `a3da366d5` with Dev 2 evidence, in 0.14.11.
+- **P30:** `b04839a` fixes the final-inspection gate. The live Dev stop check passed (`docs/qa/p30-final-exit-proof-20261028.md`, 2026-10-29). The 2026-11-04 `captureComplete=false` variant belongs to P56.
+- **P37:** no "No trusted Penkra registry" in the current `server.log` or `desktop.log`; Apps open in the installed 0.14.11.
+- **P38:** Dev checks recorded on 2026-10-29 (in the item text), shipped in 0.14.7 and later.
+- **P39:** live cancellation check passed (`docs/qa/p39-live-cancellation-20261029.md`), shipped after 2026-10-29.
+- **P41:** live on the physical iPhone, opening at newest on three cold launches; boundary fix `283fa47` (`docs/qa/p41-implementation-review-20261029.md`).
+- **P44:** the final Q63 fixture rehearsal passed on 2026-10-30 (`docs/qa/production-updater-rehearsal-20261029.md`). Every later local Production update (0.14.7, 0.14.8, 0.14.11) used the lifecycle-locked updater, with migration status `ok`.
+- **P48:** Q90 Production check on 2026-11-01 (`docs/qa/message-origin-20261031.md`): 0.14.7 installed, desktop sends logged as `renderer`, agent messages show their sender link.
+- **P49:** live check on Dev 2, 2026-10-31: one `tabs act` on a background Apps tab (`docs/qa/app-tabs-auto-activation-20261031.md`), shipped in 0.14.7 and later.
+- **P51:** aligned exact rehearsal delivered on the new account, and the limit text was shown on the phone fixture (`docs/qa/p51-provider-switch-20261101.md`). Shipped in 0.14.7.
+- **P52:** meter wired, published in public 0.14.7 (run 41354840493) (`docs/qa/p52-context-20261101.md`).
+- **P53:** Dev 2 checks plus the API-key check on 0.14.8 (`docs/qa/model-picker-p53-20261102.md`).
 
 Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also checked and kept open: P18, because `desktop.log` has "Running-work stream failed" on 2026-11-11 15:53 with no reopen line; P10, because the `penkra` CLI isn't on the planner's PATH, so `threads list` wasn't run; and P14 and P19, which need live checks.
 
@@ -881,6 +892,8 @@ Restored after grounding, with notes: P9, P17, P20, P21 and P22 (below). Also ch
 2. Runtime versions: pinned per Penkra release, bumped locally (P26 §Versions).
 3. `@` plugin mentions: **installed plugins only** (no install suggestions).
 
+**Grounding (planner, 2026-11-11): open.** The `git grep` check isn't empty in 0.14.11: `refetchOnWindowFocus: "always"` remains at `apps/web/src/lib/projectReactQuery.ts:123,154,202,232`. Either remove those or narrow the check to provider queries if they're unrelated, and record which. The 10-thread log check isn't recorded.
+
 ### P26. Provider runtime layer: one owner for every start and stop, failures that stay local, no guessed timers or text matching, known versions (operator, 2026-10-21)
 
 **Size:** about 25,000 lines.
@@ -1103,6 +1116,8 @@ If any of these fails at the pinned version, **stop and report**; OpenCode then 
 - No provider process exits except for the listed reasons or by itself.
 - The inventory's "delete" rows are gone.
 
+**Grounding (planner, 2026-11-11):** the `.stopSession(` check passes in 0.14.11: only `ThreadRuntime.ts:350`, `CodexAdapter.ts` and the Codex manager it owns. The one-day Production log checks aren't recorded.
+
 ### P27. Penkra's data folder grows without bound: 122 GB on 2026-10-22 (operator, 2026-10-22)
 
 **Evidence (planner, read-only `du`/`find` on `~/Penkra/.penkra/userdata`, 2026-10-22):**
@@ -1137,6 +1152,8 @@ If any of these fails at the pinned version, **stop and report**; OpenCode then 
 **P27 addendum (planner, 2026-10-27; corrected 2026-10-28):** the live `userdata/state.sqlite` was 3.9 GB with a 3.9 GB `-wal` beside it. Investigate checkpoint progress and any blocking reader, and measure what fills the database (`dbstat`, per table) on a copy, never the live file.
 
 **P27 evidence correction (2026-10-28):** physical WAL size alone does not prove incomplete checkpoints or a blocking reader. An exclusive-lock WAL fixture retained its allocated size after a passive checkpoint reported every frame checkpointed. The Production cause is unproven; measure checkpoint progress and transaction lifetime safely before attributing it to a reader or changing retention. The historical migration snapshot's `dbstat` and fixture results are in `docs/qa/wal-snapshot-investigation-20261028.md`; that snapshot is not a current Production copy and does not complete the current-copy audit.
+
+**Grounding (planner, 2026-11-11): open.** `userdata` is 74 GB, down from 122 GB. `provider-runtimes` is still 15 GB, with 27 Claude versions on disk; the target is two per provider.
 
 ### P28. Connection-native usage: remaining validation
 
@@ -1282,30 +1299,7 @@ Standing contracts and completion references are retained in
 - The App returns a typed `too-large {bytes, limit}`; the 64 MiB limit stays (2.21).
 
 
-### P30. A thread can get stuck refusing to start: "The previous provider runtime has not finished stopping." (operator, 2026-10-25)
-
-**Installed status (2026-10-25):** runtime and renderer fixes are installed in local Production 0.14.6 (source `01036954e`, app.asar SHA-256 `849be2c0e9cd9fee368bd2008ac49707815e2f4f669281a2881f4cf5a75039e9`). Canonical updater `20261025-105821-397927` completed successfully; independent post-helper readiness and installed hash passed. Earlier update-observer failures and exact rollback recovery are recorded in `docs/qa/p30-runtime-retirement-20261025.md`. The Mac is now unlocked and another chat visibly renders live Working/Thinking output. Strategy logs show a fresh turn at 15:18:25 MDT and a native steer at 15:24:32 MDT. Opening Strategy was refused during concurrent user interaction; its content-level visual check remains open. Do not force a folder change over the user's active browser work or repeat the completed installation.
-
-**Cause (planner, code):** `apps/server/src/provider/ThreadRuntime.ts`.
-**Approved boundary (operator “Sure continue”, 2026-10-25):** after an unconfirmed stop, retire that native conversation and rebuild a fresh provider conversation on the next message inside the same Penkra Thread, preserving visible history. Do not kill a shared Connection process or claim that detached provider work has stopped. Report the stop failure. The permanent stopping state is reproduced for all three providers. P30's original existing-generation-fence assumption is false for Codex when a replacement reuses the same native conversation: the manager routes a delayed old native notification to the new context and stamps the new generation, so `observe` accepts it. A controlled reused-ID case changes the new owner from ready to running on the old turn; a fresh-native-ID control stays ready. See `docs/qa/p30-stop-investigation-20261025.md`. Runtime retirement is now implemented in source; local Production package validation remains open.
-**Approved local-detachment contract (operator “Sure proceed through”, 2026-10-25):** a confirmed Codex unsubscribe completes local detachment; do not await native memory unload (`thread/closed`). Unsubscribe is not proof that provider work ended. Keep native turn termination distinct and retain the approved fresh-conversation rule when termination is unconfirmed. The real pinned Codex 0.163.0 acknowledges `thread/unsubscribe` with `{status:"unsubscribed"}` while `thread/loaded/list` still includes that conversation. See `docs/qa/p30-stop-detachment-20261025.md`. Local failed-stop detachment is implemented and checked; complete runtime retirement/replacement remains open. No guessed timeout.
-- When `adapter.stopSession` fails (`dispose`, or `stop` after native work), or a cancelled start's cleanup fails, the owner keeps `state: "stopping"` with `failure` set. Nothing ever moves it on.
-- From then on every `ensure` for that thread returns this error (`:121`). The thread cannot run again until the app restarts.
-- That breaks P26 design 4: a stop that fails or never exits must end at the deadline with the process tree killed, not leave a permanent tombstone.
-
-**Fix:**
-1. A stop releases the local runtime owner after native teardown or confirmed local detachment; an unconfirmed native termination retires the native continuation before any replacement. The owner reaches `none` after that boundary and the logged lifecycle line carries any failure. Local detachment is not provider memory unload or proof of termination.
-   - Claude (process per thread session): SIGKILL its process tree.
-   - Codex and OpenCode (shared process per Connection): detach the thread's local session. If stop is unconfirmed, durably retire its native continuation before admitting a replacement; rebuild through the existing history path with a fresh native conversation identity. Generation checks alone are insufficient when the native conversation ID is reused. The shared process is not killed for one thread (P26 design 2). Late events or cleanup from the retired context must not mutate or unsubscribe the replacement. Detachment is not proof that provider-side work stopped; retain the failure in diagnostics and report it.
-2. Delete the refusal at `ensure:121` and the `cleanupFailed → "stopping"` branch. `ensure` never fails because of a past stop.
-3. `cancelStart` drops "Provider startup cleanup did not complete."; it follows rule 1.
-4. Test: an adapter whose `stopSession` fails, then `ensure` on the same thread starts a new runtime; for Claude, the old process is gone.
-
-**P30 addendum (planner, 2026-10-27):** `server.log` has `ProviderProcessExitUnprovenError: Provider process tree N did not prove exit (rootExited=true, captureComplete=true; no captured descendants remain)` for Claude processes. The process exited and nothing remains, yet the stop is treated as failed. This is a likely way a thread gets stuck in `stopping`. Under P30 rule 1, an exited root with no remaining descendants is a completed stop.
-
-**P30 reproduction (2026-10-28):** the post-deadline survivor inspection in `waitForExitProof` only populates a failure, even if it verifies zero survivors after the root exited. A deterministic fixture reproduces the exact error fields; see `docs/qa/p30-final-exit-proof-20261028.md`. Treat that final observation as proof under the same conditions as the loop: resolved root exit, complete capture, and a verified empty identity-matched survivor list. Keep incomplete capture, unverified inspection, unresolved root, and surviving descendants as failures. Add a final-inspection regression and retain those negative cases; the fixture does not prove every Production occurrence had this cause.
-
-**Source correction (2026-10-28):** `b04839a` implements that final-inspection gate. The final TERM/KILL regressions failed before and pass after; 15 focused tests, server and workspace typechecks, and lint (0 errors) pass. This is source-only; live-provider and installed-build validation remain open.
+**Grounding (planner, 2026-11-11):** the Explorer too-large UI is verified in Dev (`docs/qa/p29-explorer-preview-20261029.md`). The blank-chat cause isn't fixed; tracing is in place (`docs/qa/p29-layout-trace-20261029.md`) and waits for a recurrence.
 
 ### P32. Production crash on hosted-popup destruction (operator, 2026-10-25)
 
@@ -1327,6 +1321,8 @@ Preserve popup/opener behavior and peer tabs/windows. Check shell-owned and
 detached popups, nested restoration, explicit tab retirement and repeated
 cleanup. Do not install the P31 candidate as though it fixes this crash; a
 combined candidate needs rebuilding after an approved implementation.
+
+**Grounding (planner, 2026-11-11):** the fix was installed in 0.14.6 and the installed-window check passed (`docs/qa/hosted-popup-crash-20261025.md`). No recurrence check against the crash logs is recorded.
 
 ### CI storage 500: retain diagnostics, cause still unproven
 
@@ -1382,6 +1378,8 @@ have not yet been validated. Evidence and remaining limits:
 - A new download opens the drawer automatically. Escape or the button closes it.
 - Each row has its actions: Pause/Resume and Cancel while running, Show in Finder when done, Try again when failed or cancelled. Clicking a finished row opens the file.
 - The Browser only shows the button when `penkra.browser.downloads` exists.
+
+**Grounding (planner, 2026-11-11):** Dev and isolated-package checks passed (`docs/qa/browser-download-contract-20261027.md`). The record says that neither a Production package nor a real large download was tested.
 
 ### Local Production registry trust (operator, 2026-10-27)
 
@@ -1441,89 +1439,6 @@ replaced, and installed-app validation remains open. Update only under rule 3.
    - **failed before changing production** (no migration applied, no container rebuilt or recreated, no DNS or data change), **and** the cause and fix are mechanical and checked on the runner before retrying (a wrong file name, a wrong argument format): fix it, record it in the step's QA doc, and retry that step **once** without asking;
    - **anything else**, including a second failure of the same step or any failure after production changed: stop at that step and report in section Q. Don't roll back the migrations: they're additive and harmless unused. **Phone-app bugs found during step 5 aren't step failures (planner, 2026-10-30, after Q68–Q72):** diagnose them read-only, fix them in `penkra-app` with a test, install the signed Release in place, record them in the QA doc, and continue. Stop only for a change to Production itself (backend, relay, database or the Mac app), data deletion, or a real design decision. To take the relay down, stop just the `relay` service with compose `stop relay`.
 
-### P44. Production updater: one committed, reviewed helper instead of an agent-written one (planner, 2026-10-29)
-
-**Why:** the last four updater runs all stopped in preflight (`…014014`, `…212225`, `…213024`, `…213758`). Each run the Codex agent writes or adapts its own launch/readiness/rollback helper and then judges it. Each run finds a different gap, and fixing the prompt only moves the gap. Production is safe: nothing was quit or changed, and it runs the P37 build. But the update can't converge this way. The helper must become ordinary reviewed code.
-
-**Decision:**
-1. **Commit `scripts/production-update/helper.py`**, Python 3.9, standard library only. Start it from `~/Penkra/.penkra/updates/20261026-230544-692108/updater.py` and `finalize.py`, the helper of the last normal successful update, and bring it up to the full rule set:
-   - **Logs:** track each log by `(st_dev, st_ino)`; on an identity change, read from byte 0; same-inode shrinkage is a hard failure (Q58).
-   - **Backup confirmation:** watch `userdata/state.sqlite.backups/` and require both the new directory entry and the `database.migration.backup_ready` line naming the same path.
-   - **Launch:** launch detached (`start_new_session=True`, output to a file), then re-verify the app and backend PIDs and `/status` after the helper exits.
-   - **Rollback:** one path for every failure after the swap. Quit the candidate, restore the old bundle, and restore the exact app-created backup only if migrations committed (the step-6 rules in the current prompt).
-   - **Timing:** no sleeps, polling or guessed deadlines. Event-driven (kqueue, process exit, HTTP readiness) as today's prompt requires.
-2. **Rehearsal mode, run once now and on every helper change:** `helper.py --rehearse <dir>` runs the whole transaction against copies:
-   - a copied `.app` in a scratch `Applications` folder;
-   - a scratch `PENKRA_HOME`, with the database from the §3.0 snapshot;
-   - each failure branch forced in turn: the candidate failing to start, the migration failing after the backup, and the helper exiting before re-verification. Each must end with the old app running and the database equivalent to before (criterion under Q60 below).
-
-   Record the results in `docs/qa/production-updater-rehearsal-20261029.md`. This is a release tool's own check and doesn't count against the P36 test budget.
-3. **The agent only runs it.** `scripts/update-production-agent.py` stops asking Codex to write or adapt helpers. It runs `helper.py` with the candidate path and reports. Codex stays only to read the report and write `report.md`. If that adds nothing, drop Codex and have `update-production.sh` call the helper directly. The implementer decides which and says so in the commit.
-4. **Retry the install (Q54, operator-approved) once the rehearsal passes.** If the real run fails, the helper's own rollback has already left Production on the old build. Report it in section Q.
-
-The helper-selection rules from Q50, Q57 and Q58 are superseded by this.
-
-**Migration rollback, decided (Q60, planner 2026-10-29).** The helper never infers whether a migration committed; it acts on what is on disk once every Penkra process has exited.
-1. **No `database.migration.backup_ready` event for this launch:** no migration started, so there is no database action. Restore the old bundle only.
-2. **The marker `state.sqlite.migration-recovery.json` exists:** an attempt began and wasn't confirmed. Run the app's supported restore, `penkra-restore-migration-backup <absolute state.sqlite path>`, from the **candidate** bundle's `apps/server/dist/restoreMigrationBackup.mjs` with that bundle's Node runtime. It restores the marked backup and removes the marker (`MigrationBackup.ts:935`). Exit 0 is required; any other exit stops with `ROLLBACK INCOMPLETE` in `report.md` and touches nothing further.
-3. **There was a backup event, the marker is gone (migrations committed), and the old app must come back**, because the failure came after commit: use the existing step-6 path. Move the closed database and its sidecars to `failed-db/`, copy the exact backup named by this launch's `backup_ready` event into place, then run a read-only `PRAGMA integrity_check`. The old app can't open a newer schema, so this is required, not optional.
-4. **Nothing is ever deleted.** `failed-db/` and all backups stay.
-
-**Migration without a backup: fail closed before quitting Production (Q63, planner 2026-10-29).** Measured (`MigrationBackup.ts:832-851`): a canonical-forward migration continues **without** a backup when there isn't room for one, and logs `backupOutcome: "skipped-insufficient-space"` with no `backup_ready`. The helper must never let that happen in Production.
-1. **Preflight, before Production is asked to quit:**
-   - read Production's highest `effect_sql_migrations.migration_id` read-only (`file:…state.sqlite?mode=ro&immutable=1`);
-   - read the candidate's highest migration id from its bundle (the migration list in `apps/server/dist`);
-   - **if the candidate's is higher** (a migration will run), require free space on the userdata volume ≥ the size of `state.sqlite` plus `state.sqlite-wal`. That is the same input the app's own backup space check uses (`requiredBytes`). If it isn't met: `PREFLIGHT FAILED`, naming the bytes needed and available. Nothing is quit.
-   - **if they're equal**, no migration will run, the backup question doesn't arise, and it's branch 1.
-2. **During the run:** a `skipped-insufficient-space` log line, or any `Continuing canonical forward migration without a pre-migration backup`, is a hard failure. Stop the candidate and report `ROLLBACK INCOMPLETE: migration ran without a backup`. Don't start the old app against the upgraded database. In this state Production is the candidate build, left stopped.
-3. **Today, measured read-only:** Production is at migration 215 and the candidate's latest is 215, so no migration will run and the install is branch 1. Free space is 2.9 GiB, which doesn't matter for this install. The preflight check above still ships in the helper.
-
-**Rehearsal storage, decided (Q62, planner 2026-10-29).** The disk has 6.1 GiB free, and `~/penkra-rehearsal` holds about 55 GiB of scratch copies of Production data: `p44-isolated-20261029` 35G, `p40-20261029` 7.8G, `p37-20261029` 7.5G, `opencode-image-budget` 1.8G, `run-8` 1.5G, `composer-png-dev` 0.9G.
-1. **"Nothing is ever deleted" means Production's `userdata` and its backups only.** Rehearsal folders are disposable copies, and they hold private chats, so they shouldn't linger.
-2. Once each folder's results are written in its `docs/qa/` file, move the folder to the Trash with `trash <dir>`, never `rm -rf`. Do that now for all six listed folders. They are finished: P37 is installed, P40 has landed, and the P44 exploratory runs are recorded under Q61. Copy any small `*.md`/`*.json` evidence that `docs/qa` cites into `docs/qa/evidence/` first.
-3. **The P44 failure-branch rehearsals use the committed v214 fixture** `apps/server/src/persistence/fixtures/pre-migration.sqlite` (380 KB) as the scratch database, not the 3.9 GiB snapshot. Migration 215 runs on it, so branches 2 and 3 get real, tiny backups. Full-size behaviour is already proven by the §3.0 snapshot rehearsal (P37: 604 threads, matched per message). Each branch's scratch folder goes to the Trash once its result is recorded.
-4. Tell the operator that emptying the Trash frees the space; the planner relays this.
-
-**Rehearsal criterion, corrected again (Q61).** Normal startup legitimately writes to the database: provider installations, thread items and the search index all changed with no migration. So a comparison against the pre-launch dump is wrong. Compare against what each branch promises, measured **after the helper's database action and before the old app is relaunched**:
-- **Branch 1 (no backup event):** there was no database action, so writes by the candidate's normal startup are expected. Require `PRAGMA integrity_check` = `ok`, the highest migration id unchanged, and no marker.
-- **Branches 2 and 3 (restore):** the restored `state.sqlite` must equal the exact backup that this launch's `backup_ready` event named: the same `sqlite3 .dump` SHA-256 as that backup file, `integrity_check` = `ok`, the highest migration id equal to the backup's, and no marker.
-- **All branches:** after the old app relaunches, `/status` is ready with `migration.status=ok`. The old app's own later writes are not compared.
-The forced-failure rehearsals must cover branches 1, 2 and 3. Force branch 2 with a scratch migration that throws after the backup.
-
-### P41. Phone timeline scroll position: decided design, experiments stop (planner, 2026-10-29)
-
-**Why now:** `docs/qa/mobile-network-path-20261029.md` records about 30 trial builds over four hours, all with the bottom-anchored `ScrollView` (`penkra-app/PenkraMobile/App.swift:506-524`). Two problems remain:
-- the first open lands short of the newest row (a 30-row fixture stops near row 26–27, and not repeatably);
-- loading an older page moves the visible text (y≈418 → 655) in the baseline and in every variant.
-
-Both come from the same root: SwiftUI's `LazyVStack` *estimates* off-screen heights, so any position measured from the bottom of a lazily laid-out list is a guess until every row above has been measured. More anchor tweaks won't fix that. **Stop the experiments**; build this design.
-
-**Design: an inverted timeline.** Newest is at offset 0, so nothing ever has to be measured to find it.
-1. **Reverse the timeline.** The `ScrollView` content lists items newest-first. Flip the scroll view with `.scaleEffect(x: 1, y: -1)` and flip each row back the same way, so the screen reads oldest at the top and newest at the bottom. Delete all three `.defaultScrollAnchor(.bottom, …)`, the `ScrollViewReader`, the `"end"` marker, the `.task` `scrollTo` and the `.onChange(last.id)` `scrollTo`.
-2. **Opening:** the offset is 0, which is the newest row, exactly, every time, with no measurement.
-3. **Older pages** append at the end of the reversed content, which is visually above. Appending past the current offset never moves what is on screen. Trigger the next older page when the last (oldest) item appears (`.onAppear` on it), as today's boundary does.
-4. **New rows while reading history:** insertion at index 0 would push the view.
-   - Track "at newest" with `.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= 1 }`. While at newest, insert normally: you stay at the newest row.
-   - While scrolled away, keep new rows in a pending buffer, not in the rendered list, and show a pill at the bottom edge above the composer: "↓ N new". It uses the existing small capsule style (`T.surface` background, `T.fg` text, 13pt medium).
-   - Tapping it, or scrolling back to offset 0, merges the buffer and scrolls to offset 0 with the default animation.
-   - Streaming text that grows the newest row while you're at newest stays pinned automatically at offset 0.
-5. **Short conversations** sit at the bottom: wrap the reversed content in a frame with `minHeight` equal to the scroll container's height and `alignment: .top`. In flipped space that is the visual bottom. This matches the desktop.
-6. **Accessibility:** a flipped container reverses VoiceOver order. Give the rows `.accessibilitySortPriority` equal to their chronological index, so VoiceOver reads oldest to newest. Context menus and text selection work on the flipped-back rows unchanged.
-7. **Keyboard:** keep `.scrollDismissesKeyboard(.interactively)`. When the composer grows, the content stays put at offset 0.
-
-**Check on the iOS 26.3.1 simulator and the 30-row and 100-line fixtures, three cold launches each:**
-- the first open shows the newest row fully above the composer;
-- with a 15 s delayed older page, the visible bubble's y doesn't change after insertion;
-- while scrolled up, a new message shows "↓ 1 new" and the view doesn't move; tapping the pill lands on it;
-- a short chat sits at the bottom;
-- VoiceOver reads in chronological order.
-
-**Built by the planner (2026-10-29, `penkra-app` the commit `Phone: inverted timeline (P41)`).** Two additions: the boundary row keeps its height after the last page, and the flipped edge effects are disabled and the timeline is clipped to its frame. Checked on the iOS 26.3 simulator: it opens at the newest row; an older page lands with no movement; a short chat sits at the bottom. Still for the implementer: the "↓ N new" pill with a live Mac, VoiceOver order, and three cold launches on the 100-line paired thread. The intermittent blank timeline (`75a3c2094`) is a separate issue and stays open.
-
-**Identity correction (2026-10-29):** `penkra-app` commit `c0cbf82` keeps the same `final-<turnID>` identity while the answer streams and after it settles, removing the specific frozen-boundary identity transition found in review. The simulator build and retained Xcode test plan passed (37 tests, no skips). One isolated 30-row preview opened at Row 30; its accessibility tree was chronological. The live pending-pill check, paired 100-line cold launches, and VoiceOver spoken order remain open. Evidence: `docs/qa/p41-implementation-review-20261029.md`.
-
-**Live follow-up (2026-10-29):** The paired 100-line thread opened at newest on three cold launches. A live exchange initially exposed a viewport shift; `penkra-app` commit `283fa47` freezes the timeline boundary before arrivals. With that build, a same-scale before/after check showed the same history line at the same position, the pending pill appeared, and tapping it revealed the new messages. The retained iOS plan passed 37 tests. VoiceOver spoken order and broader event ordering remain unverified; a separate `CancellationError` notification also needs a correlated reproduction. Details: `docs/qa/p41-implementation-review-20261029.md`.
-
 ### P40. "Cannot route thread … because no persisted provider binding exists" is back (operator, 2026-10-29)
 
 **Not fixed before.** The earlier item (the provider-error table, row "PS `1990`") only replaced a string match on this message with a typed `Option`. It classified the error; it never removed its cause.
@@ -1557,173 +1472,7 @@ Commit: `Step P40: dispatch uses the same routability as sendTurn`.
    - send exactly as the idle timer fires: the send waits for the stop, then ensures and delivers;
    - force `retireNativeContinuation`, then send: it delivers, and `provider.binding.removed path=retire` is logged.
 
-### P39. `penkra app publish` fails on a busy Mac: guessed deadlines and a torn result file (operator, 2026-10-29)
-
-**Seen:** `penkra app publish --directory …/readaloud/dist --visibility public` failed twice. The first time with "Unexpected end of JSON input"; the second with `App integration phase "tab-open" exceeded 10000 ms.` The App itself is fast; the Mac was under load.
-
-**Cause (measured):** publish first runs the App in an isolated test host. That harness breaks rule 0.5 (no guessed numbers or polling) in four places:
-- `apps/desktop/src/appTestHostPhases.ts:5`: every host phase has a 10 s wall-clock deadline, from `electron-ready` through `tab-open` and `diagnostics-read` (`appTestHost.ts:42-136`); `runtime-stop` gets 5 s and the evidence write 2 s (`:159-168`). On a loaded machine a healthy phase simply takes longer.
-- `apps/server/src/appDeveloperTools.ts:39`: a 30 s limit on the whole test.
-- `apps/server/src/appDeveloperTools.ts:9,155`: polls `result.json` every 25 ms (`APP_TEST_HOST_RESULT_POLL_MS`) and waits a guessed 250 ms for exit.
-- **The JSON error:**
-  - the host writes `result.json` with a plain `FS.writeFile` (`appTestHost.ts:164,178`);
-  - when the 2 s write deadline fires mid-write, the `.catch` path writes the file a second time over the first;
-  - the server then reads it whole (`appDeveloperTools.ts:41`), and a half-written file gives "Unexpected end of JSON input".
-
-**Decision:** the test waits for the event that means "done", not a clock.
-1. Delete `appTestHostPhases.ts` and `withAppTestPhaseTimeout`. `runHostPhase` keeps only its start, complete and failed diagnostic lines; it no longer sets a deadline. Each phase completes or fails on its own promise.
-2. **Write the evidence once, atomically:** write `result.json.tmp`, `fsync`, then `rename` it to `result.json`. Do this exactly once, in a single `finally`, with the success or failure result. Delete the second write in `.catch`. Then `process.exit`.
-3. **Server: no polling, no limits.** In `spawnAppTestHost`:
-   - wait for the child's `exit` event, then read `result.json`. The rename guarantees the file is complete or absent;
-   - delete `APP_TEST_HOST_RESULT_POLL_MS`, `APP_TEST_HOST_EXIT_GRACE_MS`, the poll interval, the 30 s timer and the `timeoutMs` input;
-   - a missing `result.json` after exit means "The App integration host exited (code N) without a result" and includes the host's diagnostic tail.
-4. **A hung App is visible and cancellable:**
-   - forward the host's `[penkra-app-test] phase=… state=start|complete` lines to the publish activity, so it shows "Opening the App tab…" while waiting, not a frozen spinner;
-   - cancelling the command (Ctrl-C, or stopping the activity) kills the host process tree and removes the profile, the same cleanup as today's timeout path.
-5. **Check:**
-   - publish `readaloud` while the Mac is busy (for example during a Penkra build): it succeeds, and the activity shows each phase;
-   - with an App whose tab never becomes ready, the activity stays on "Opening the App tab…" until you cancel, and cancelling leaves no `penkra-app-test-*` profile and no host process.
-
-### P38. Auto-steer settings: "Conversations" in General (operator, 2026-10-29)
-
-**Today:** a message to a running thread is queued until the turn ends (`apps/server/src/cleanCore/threadQueue.ts:22` `planSend`). It steers only when the sender asks:
-- in the composer, ⌘↩ (`ChatView.tsx:5826-5832`);
-- for agents, `now` on `penkra_send_message` (`AgentGateway.ts:342,386`).
-
-**Decision (operator):** two server settings in a new General → **Conversations** group, both **off by default**. When on, a plain send to a running thread steers instead of queueing.
-
-**Design (planner, done):** `apps/web/src/components/settings/conversations-section-shared/ConversationsSectionShared.tsx`, with a story at `Settings/Sections/Conversations`. The implementer wires it and doesn't restyle it.
-- **"Steer my messages":** composer sends. The description names the shortcut that does the other thing: off → "Press ⌘↩ to steer one anyway"; on → "Press ⌘↩ to queue one instead".
-- **"Steer messages from other threads":** agent sends that come from another Penkra thread.
-
-**Wiring:**
-1. `packages/contracts/src/settings.ts` `ServerSettings`: add `conversations: { steerComposerMessages: boolean, steerThreadMessages: boolean }`. Both decode to `false`.
-2. **Server decision.** In the send path, before `planSend`, a message whose `dispatchMode` is the default `"queue"` becomes `"steer"` when all of these hold:
-   - the thread is running;
-   - its queue is empty, so queued messages keep their order;
-   - the provider supports native steer. OpenCode, or a different account selected, stays queued: auto-steer never interrupts. An explicit `now`/⌘↩ keeps today's interrupt-and-deliver.
-   - the setting for the message's origin is on: `user` → `steerComposerMessages`, `agent{…}` → `steerThreadMessages`.
-3. **Explicit choices still win: three send modes (replaces the earlier wording; Q52).** `dispatchMode: "auto" | "queue" | "steer"`:
-   - `"auto"`: the default for a plain send. The server applies the setting for the message's origin (item 2): native steer if allowed, otherwise queue. It never interrupts.
-   - `"queue"`: always queue (today's plain send).
-   - `"steer"`: forced. Today's `now` semantics stay, including interrupt-and-deliver where native steer isn't available.
-   - **Composer:** ↩ always sends `"auto"`. ⌘↩ sends the opposite of the setting: setting off → `"steer"` (forced, today's ⌘↩); setting on → `"queue"`. The composer reads the setting from the same settings query, with no extra request.
-   - **Agents:** `penkra_send_message` without `now` → `"auto"` (the thread setting decides); with `now` → `"steer"`.
-   - `planSend` takes the resolved mode: `"auto"` resolves to `"steer"` only when item 2's conditions hold, else `"queue"`. `"steer"` and `"queue"` are unchanged. A missing `dispatchMode` from an older client means `"auto"`.
-4. **General page** (`SettingsGeneralPage.tsx`): render `ConversationsSectionShared` first, above "Open with". Read and write through `serverQueryKeys.settings()` and `server.updateSettings({ conversations: … })` with the same optimistic pattern as `SkillsSettingsPanel.tsx:63-91`. `disabled` stays true while the settings query hasn't loaded.
-5. **Phone:** sends from the phone are `user` origin and follow `steerComposerMessages`. No phone UI.
-6. **Tool description:** update `AgentGateway.ts:326` so agents know a busy target may steer by the owner's setting, and that `now` still forces it.
-7. **Check in Penkra Dev:**
-   - with both off, behaviour is unchanged;
-   - with "Steer my messages" on, ↩ during a Codex turn shows the message joining that turn (`steered` result), and ⌘↩ queues it;
-   - on an OpenCode thread ↩ queues;
-   - a thread-to-thread send steers only with the second switch on.
-
-**Dev checks (2026-10-29):** The default queue, Codex plain-send steer, opposite shortcut, phone send, and thread-to-thread switch behavior were observed with GPT-6 Luna Low. OpenCode's unsupported-provider fallback was observed using Beam Free: the follow-up queued and started separately. Both switches were restored to off. Details and the temporary Git workaround are in `docs/qa/mobile-pairing-environment-20261028.md`.
-
-### P37. Opening Apps fails: "No trusted Penkra registry signing key is configured" (operator, 2026-10-29)
-
-**Cause (measured).**
-- `apps/desktop/src/appRegistryClient.ts:781-785`: the client trusts the registry signing keys embedded at build time, `__PENKRA_REGISTRY_TRUSTED_KEYS__` from `PENKRA_REGISTRY_TRUSTED_KEYS` in `apps/desktop/tsdown.config.mts:10`.
-- When that is empty and the API isn't `localhost`, it throws.
-- Public releases are fine:
-  - `release.yml` runs in the `desktop-release` environment, whose variable `PENKRA_REGISTRY_TRUSTED_KEYS` (set 2026-08-14) holds the key below;
-  - the installed `/Applications/Penkra.app` 0.14.6 has `kid` `6066d5fcc9993e30` in `dist-electron/main.js`.
-
-  (Correction: an earlier draft said the variable was missing. That came from a repo-level `gh variable get`, which doesn't see environment variables.)
-- Only builds made on this Mac leave the key empty, because the variable exists only in that GitHub environment. That means Penkra Dev, which is where the error appears.
-- The key itself is public: `https://api.penkra.com/.well-known/penkra-registry-keys.json` serves `{"kty":"OKP","crv":"Ed25519","alg":"EdDSA","use":"sig","kid":"6066d5fcc9993e30","x":"t6kp1Hx74jr8zPXB1pCdFyHfwvTagzERrXhAjQL_cec"}`.
-
-**Decision: commit the public key. No bypass and no local signing key.**
-- Signature checks on Apps stay on in every build; P36 keeps tests for exactly this (`appRegistryTrust`, `appRegistryClient`, `requiredRegistryAppBootstrap`).
-- A public key needs no secrecy, so a build-time secret was the wrong place for it.
-- The existing loopback path (a local backend at `localhost` serving its own `/.well-known` key) stays as it is for local registry development.
-
-**Changes (one commit, `Step P37: embed the registry trust anchor`):**
-1. New `apps/desktop/registry-trust-keys.json` holding exactly the array of the one key above.
-2. `apps/desktop/tsdown.config.mts`: `registryTrustedKeys` = `PENKRA_REGISTRY_TRUSTED_KEYS` if set (an override for a rotation in progress), else the contents of `registry-trust-keys.json`. Read it with `readFileSync` next to the config; a missing or empty file fails the build.
-3. `.github/workflows/release.yml` keeps the environment variable. Extend its check step (lines 171-210) so it fails unless the variable's keys equal `apps/desktop/registry-trust-keys.json`, so the two can't drift. Match `scripts/release-smoke.ts:280-291` and `scripts/build-desktop-artifact.ts:735,925` to the file. `scripts/verify-desktop-registry-trust-anchors.ts` reads the file when the variable is unset.
-4. `.env.example:9`: say the variable is an optional override and the default is the committed file.
-5. **Rotation:** to add a new key, put it into the file next to the old one, ship it, and drop the old key one release later. Document this in two lines in `docs/` beside the release docs.
-
-**Check:**
-- `bun run --cwd apps/desktop build`, then `bun scripts/verify-desktop-registry-trust-anchors.ts` passes with the variable unset.
-- In Penkra Dev, signed in, open Apps: the catalogue loads and an App installs or opens with no `APP_COMMAND_FAILED`.
-
-**Pinned Apps source without a checkout (Q48, planner 2026-10-29).** `scripts/build-desktop-artifact.ts:873-907` requires a working tree whose `HEAD` is `required-apps.lock.json`'s `sourceCommit` (`93b2ae9a…`), which conflicts with P36's one checkout. Change the builder to read the commit straight from git objects instead. One commit: `Step P37 (build): package required Apps from the pinned commit`.
-1. **Locate the repository:** `PENKRA_REQUIRED_APPS_REPOSITORY` (renamed from the source-path variable; it now names the repo root) or the sibling `../penkra-apps`. Delete the `.release-inputs/penkra-apps` candidate path.
-2. **Make sure the commit exists:**
-   - `git -C <repo> cat-file -e <sourceCommit>^{commit}`;
-   - if it's missing, `git -C <repo> fetch origin <sourceCommit>`, then check again;
-   - if it's still missing, fail with "Pinned required Apps commit <sha> is not available in <repo>".
-3. **Extract:** `git -C <repo> archive --format=tar <sourceCommit> apps | tar -x -C <stage>/required-apps-source`, with the stage temp dir from `--keep-stage`/the build stage, and pass `<stage>/required-apps-source/apps` to `packageLockedAppDirectory`. The working tree's branch and state no longer matter. Delete the `rev-parse HEAD` equality check.
-4. **Keep** the existing `appId`/`slug`/`version`/`packageDigest` comparison. It proves the extracted bytes are exactly the locked release.
-5. **Check:** rerun `--local-sign --keep-stage` with `penkra-apps` on `main` at `6673d2d1`. The build gets past this step and the package digest matches `a541ff96…`.
-
-**Production is down; recovery and the updater fix (Q49, planner 2026-10-29; corrected with the operator).**
-
-**What happened:**
-- The operator installed the downloaded public 0.14.6 build (CDHash `71b78051…`) over the local build at 01:08, to try to get past the registry-key error (P37). It wasn't needed.
-- The local build from 2026-10-26 had migrated the database to **215**. The public build only knows migrations up to 213/214 and refuses a newer database ("Database schema migration … is newer than this Penkra build"), so the backend exits 1 at every start.
-- Correction: an earlier version of this section blamed a Squirrel `ShipIt` job, and its fixes are withdrawn: no ShipIt removal, no feed change for local builds.
-
-**Data is intact.** `state.sqlite` hasn't changed since 07:06; the failing starts exit before writing. The rehearsal on the 07:06 snapshot passed (604 threads, 846,197 items). `main` has no migration after 215, so the P37 candidate opens this database without migrating.
-
-**Updater failure.** The agent ran `/opt/homebrew/bin/codex` 0.157.1, which rejects the operator's model `gpt-6.1-terra` ("not supported when using Codex with a ChatGPT account"). The model is right; the binary is old. Penkra itself runs Codex 0.163.0 from `~/Penkra/.penkra/userdata/provider-runtimes/codex/versions/0.163.0/bin/codex`.
-
-**Steps:**
-1. `scripts/update-production-agent.py:35`. Order of preference:
-   1. `PENKRA_UPDATE_CODEX_BIN`;
-   2. else the highest version directory under `~/Penkra/.penkra/userdata/provider-runtimes/codex/versions/*/bin/codex` (compare as versions, not strings);
-   3. else `shutil.which("codex")`.
-
-   Don't pass `-m`: the operator's `~/.codex/config.toml` model stays in charge. Log the chosen binary and its `--version` at the top of `run.log`. Commit: `Step P37 (updater): run the agent with Penkra's pinned Codex`.
-2. Install the already-verified P37 candidate (`../penkra-desktop-mac-stage-R1XL9b/app/dist/mac-arm64/Penkra.app`) through the updater. Quit the broken app first.
-   - The rollback app for this run is the public build, which can't open a 215 database. So if the candidate fails, **don't** relaunch it.
-   - Stop and write the outcome into section Q. Don't restore any backup: no migration runs.
-3. **Checks:** the P37 checks above (`/status` `migration.status=ok`, Apps opens, an existing Thread shows its history).
-
-**Updater preflight failure (Q50, planner 2026-10-29).** The agent writes its launch/readiness monitor from scratch on every run. In run `20261029-014014-570246` it failed its own preflight, so nothing was touched. The 2026-10-26 run, with the same prompt, succeeded with a 313-line `updater.py` (`~/Penkra/.penkra/updates/20261026-230544-692108/updater.py`; `report.md` = "UPDATE OK"). Rebuilding a verified monitor every time is the weak point; reuse it.
-1. `scripts/update-production-agent.py`, while building the prompt (line ~45):
-   - find the newest earlier update folder whose `report.md` starts with `UPDATE OK` and that contains `updater.py`;
-   - add one paragraph to the prompt: "A helper from the last successful update is at <path>/updater.py (and finalize.py if present). Copy it into this folder as the starting point, adapt only the candidate path, app paths and this run's recovery instructions, then run the required preflight (HTTP-worker wake, directory-event exercise, rotation handling, post-helper exit check) against the copy. Don't write a new monitor unless the copied one fails preflight; then report why."
-   Commit: `Step P37 (updater): reuse the last verified updater helper`.
-2. Rerun the updater once with the same candidate and the existing no-rollback recovery paragraph. Production stays down until this succeeds; nothing else changes.
-3. **If preflight fails again,** write the exact failing preflight check and its output into section Q. Don't run a third attempt.
-
-**Helper selection, corrected (Q57, planner 2026-10-29).** The Q50 rule "reuse the newest successful helper" picked run `20261029-014331-945079`. That was the one-off recovery whose prompt contained "For this recovery only… do not restore a backup or relaunch the old app", so its helper has no rollback.
-1. `scripts/update-production-agent.py:73`: choose the newest earlier run whose `report.md` starts with `UPDATE OK` **and** whose `prompt.md` does **not** contain `For this recovery only`. Today that is `20261026-230544-692108/updater.py`, which has the normal rollback paths.
-2. Write the chosen folder and the reason into `run.log` at the top.
-3. Leave the prompt's preflight requirements unchanged: the copied helper must pass them, including the rollback, rotation and post-helper recovery branches, before anything is quit or swapped.
-4. Retry the Q54 install once (operator-approved). If preflight fails again, write the failing branch into section Q; don't run a third attempt.
-
-**Log monitor, decided (Q58, planner 2026-10-29).** The retry's preflight refused because the copied monitor might miss lines "when a file is truncated and regrows before the next read".
-
-**Measured: Penkra never truncates its logs in place.** `packages/shared/src/logging.ts`:
-- appends with `appendFileSync` (`:24`);
-- rotates by `renameSync(file, file.1)` (`:15`);
-- rewrites by writing a temporary file and then `renameSync(temporary, file)` (`:122-133`).
-
-Every reset of `desktop.log`/`server.log` therefore gives the path a **new inode**. Same-inode truncation and regrowth can't happen.
-
-**Steps:**
-1. `scripts/update-production-agent.py` adds one paragraph to the prompt:
-   "Penkra's logs are append-only and are replaced only by rename (`packages/shared/src/logging.ts`). Track each log by `(st_dev, st_ino)`. When the identity at the path changes, read the new file from byte 0. In the same identity, a size below the read offset can't occur. Treat it as a failed run (`PREFLIGHT FAILED`, nothing quit), not as a case to handle. Exercise the identity-change path in preflight by renaming a scratch log and recreating it. Don't require a same-inode truncation test.
-   For the backup event, also watch `userdata/state.sqlite.backups/` for the new file and require both the directory entry and the `database.migration.backup_ready` line naming the same path."
-2. **One more attempt is authorized** (planner, superseding Q57's "no third attempt" for this specific correction). Any other preflight failure goes back to section Q, and this time it's final.
-
-**Then get Dev and local Production running on `main` (operator, 2026-10-29: "get Penkra app updated / running").**
-1. **Order:**
-   1. the P36 deletion-and-wiring commit (tree committed; `bun typecheck`, `bun lint`, `bun run test` pass);
-   2. the P37 commit;
-   3. restart Penkra Dev on `main` (P36 step 1.5 A launchers);
-   4. a local Production update from `main` through 5.A only. No public release, version bump or push. Run it with `PENKRA_REGISTRY_TRUSTED_KEYS` unset, to prove the committed file is used.
-2. **After installing, check:**
-   - `/status` reports `migration.status=ok`;
-   - Apps opens without `APP_COMMAND_FAILED`;
-   - an existing Thread opens with its history.
-3. **Report:** the source SHA, the updater report path, and the three checks.
-4. **If the rehearsal or any check fails,** don't install. Write the failure into section Q.
+**Grounding (planner, 2026-11-11):** the `provider.binding.removed` marker is in the package (`docs/qa/p40-idle-routing-20261029.md`). The live Claude idle-stop and retirement checks are still outstanding.
 
 ### P36. One checkout, and a test suite of only the tests that are truly needed (operator, 2026-10-28)
 
@@ -2140,6 +1889,8 @@ Under that rule the desktop kept table grew from ~12 files to 439, as rows group
 - **Provider behaviour** is tested only in `integration/provider-contracts/*` against real binaries. Unit tests of adapters are not provider contracts.
 - **Already-run migrations:** a case that only proves a historical migration (one already applied on every install or database) is deleted. This is the desktop per-migration rule.
 - **Duplicates:** a UI-model check that duplicates a host-side guard is deleted; the host guard is authoritative.
+
+**Grounding (planner, 2026-11-11):** there's one local branch (`main`); 32 remote-tracking refs remain. The kept-files and under-a-minute checks aren't recorded.
 
 ### P36 candidates
 
@@ -3055,59 +2806,6 @@ Found by the operator on the iPhone, causes verified in `penkra-app` by the plan
 
 **Release:** steps 1–2 change the Mac app, so they reach Production with the next Mac release through the normal updater. The phone's fallback covers the gap.
 
-### P48. Every message says who really sent it (operator, 2026-10-31; desktop, next after P46)
-
-**Seen:** in a desktop thread, messages that agents wrote show "Steering conversation", the marker for the user's own steer, with no thread name. They read as if the user typed them.
-
-**Cause (verified, Production read-only):**
-- There are two ways to send into a thread.
-  - **From inside a Penkra thread** (`penkra_exec_command` → gateway): origin `agent` with `senderThreadId`, shown as "Sent/Steered by <thread>". This is correct.
-  - **Through the desktop WebSocket** (`cleanCore.sendMessage`): `wsRpc.ts:315` stamps every message `origin: { _tag: "user" }`, whatever the client is. The standalone `penkra` CLI (`/usr/local/bin/penkra`, connecting to `ws://127.0.0.1`) uses this path. So any agent outside a Penkra thread that runs `penkra threads send` (Claude Code, a terminal Codex, a script) is stamped as the user.
-- Since 2026-10-24: 547 steered and 1,437 other user-origin messages. In thread `477ace2d…` alone, dozens are agent reports ("R514 evidence correction…", "R498 ready…") marked `user` and `steered`.
-
-**Decision (planner): the server stamps the origin from who is connected; a client never chooses it.**
-1. **A new origin, `{ _tag: "external", client: string }`.** The WebSocket server knows each connection's kind at the handshake:
-   - the desktop renderer and the paired phone are `user`;
-   - every other client (the `penkra` CLI, the SDK) is `external`, with the client name it declares (default "Terminal").
-   `cleanCore.sendMessage` and `createAndSendThread` stamp from the connection, never from the payload. The contract and `UserItemData` gain the variant; it's additive.
-2. **The CLI inside a Penkra agent's shell** (thread identity in its environment) keeps going through the gateway as `agent` with its sender. Verify it does. If it falls back to the WebSocket when that identity is present, fix it to use the gateway.
-3. **Markers (`userTurnMarker.ts` and the phone):**
-   - `external` shows "Sent from Terminal" or "Steered from Terminal" (the client name), with the terminal icon;
-   - `agent` with a sender whose title isn't loaded fetches the shell (`getThreadShell`) instead of falling back to the generic label;
-   - "Steering conversation" stays only for the user's own steer.
-4. **Old rows stay as they are.** There's no way to tell them apart afterwards, and no backfill guess.
-
-**Acceptance:**
-- server tests: a CLI connection's send is stored as `external`, a renderer send as `user`, and a gateway send as `agent` with its sender;
-- a web test for the three markers;
-- on the desktop: `penkra threads send` from a terminal shows "Sent from Terminal", and a Penkra thread's send shows "Sent by <thread>".
-
-**Release:** a Mac app change. It reaches Production with the next release through the normal updater.
-
-### P49. No separate "activate" for App tabs: operations that need a presented tab activate it themselves (operator, 2026-10-31; desktop)
-
-**Today:**
-- before pointer, keyboard, upload or dialog interaction, or a geometry or screenshot capture, an agent must run `penkra tabs activate --tab-id`, take a fresh snapshot, and then act;
-- otherwise the operation fails with `TAB_NOT_ACTIVE` (`appTabObserver.ts` `#requireActive`, `main.ts` activation; `SERVER.md` "Seeing what the user sees"; `appRuntimeCli.ts` `activate`).
-That's an extra step, an extra error and an extra rule for every agent, and the step is always the same.
-
-**Decision (operator; planner details):**
-1. **`#requireActive` becomes "ensure presented".** When the tab isn't presented, the operation first runs the existing activation routine (it selects the tab in its folder and doesn't take Mac application focus), then continues. When activation can't happen, it returns exactly what `activate` returns today (`FOLDER_NOT_OPEN`, `TAB_GONE`, `TAB_NOT_ACTIVE` "lost presentation during activation", …), with `dispatched: false`.
-2. **Which operations:** only those that need presentation, which are `tabs act` (every step kind), geometry snapshots (boxes) and screenshots. Text snapshots and other reads never activate, so reading a background tab never changes what the user sees.
-3. **When the user switches away during an operation,** it still stops as today (`dispatched` / `outcome` reported). It doesn't re-activate in the middle of a sequence: the user taking over wins.
-4. **Element references stay valid** across activation (same loader). There's no "take a fresh snapshot after activating" rule. A `STALE_REFERENCE` still means re-snapshot.
-5. **Remove `penkra tabs activate`:**
-   - from the CLI catalog and help;
-   - the activation paragraph and `TAB_NOT_ACTIVE` pre-check wording in `SERVER.md`, `appRuntimeCli.ts` and the tabs help text (keep one sentence: "Interaction selects the tab in its folder when needed.");
-   - the tests for the old two-step flow (rewrite them as auto-activation tests).
-   There's no alias: an agent that still calls it gets the normal unknown-command help.
-
-**Acceptance:**
-- **checks run once, not kept** (Q75): `act` on a background tab selects it and dispatches; `act` with the folder not open returns `FOLDER_NOT_OPEN` without dispatching; a text snapshot of a background tab doesn't change the selected tab; the user switching tabs mid-sequence stops it with the right `dispatched` value. Run them as scratch checks and record the results in the commit message;
-- a real Penkra thread clicks a button in a background App tab with one `tabs act` call.
-
-**Release:** a Mac app change, in the next release.
-
 ### P50. Phone thread screen: real text, live motion, honest presence, instant open, desktop formatting and menu (operator, 2026-10-31; phone, next; before P46 item 6)
 
 The operator's iPhone 13 recording (2026-10-31 11:19) shows seven faults. Each cause below was found in the code.
@@ -3229,60 +2927,6 @@ Checked in the simulator. **Implementer:** check this on the iPhone with a Relea
 **Tests:** P36 applies. A kept test only for the `.connecting` / `.macAway` presence rule, which nobody would notice failing. Everything else is checked once on the phone and recorded in the commit message.
 
 **Release:** a phone app change only (TestFlight build after acceptance). No server change.
-
-### P51. Switching an OpenCode thread to another account never fails the send; provider limits are shown (operator, 2026-11-01; desktop server, next, before P46 item 6)
-
-**Permission exposure (Q85):** commit `09ecf7d1a` (2026-10-09) introduced the prompt `tools: { task: false }`; the first release tag containing it is `v0.14.4` (package version 0.14.4). The installed Production app reports 0.14.6, and its bundled server still contains that field. Thus restricted OpenCode prompts in affected builds can replace their verified permission rules; the precise first deployment date is not established by the local tag.
-
-Production (Chore thread, 2026-11-01): the old OpenCode Go account hit its monthly limit at 2026-10-31T19:23Z. Every turn after that ended "interrupted"; the limit reached only `server.log` (`providerStreamConsumer.ts:310` logs `runtime.warning` and drops it). The operator added a second account and picked it. Every send since then fails with "Could not transfer the exact native conversation.": the export succeeds (71 MB, 4,845 messages), the import fails, and `ProviderThreadSwitchCoordinator.ts:249` drops the cause. Claude and Codex switch by copying the folder (`materializer.clone`). OpenCode goes through export and import over a live server, and §4.1's rule ("the exact conversation is unavailable" must not reach the user) was applied only to the case with nothing to copy.
-
-1. **The send never fails on a switch.** If an OpenCode copy fails for any reason (export, import, verify, `project.current`), start a fresh provider session on the target account with the reconstructed continuation (`buildReconstructedTurnInput`). In one write, set `connection_id` and a new `native_state_id`, then deliver the message. Visible history is unchanged. The source native state stays the committed owner until the fallback commits; after that it is discarded as today (Q78). Switching back is an ordinary switch. Apply the same rule to the Claude/Codex `clone` failure branch. Keep the shared-peers refusal: it is a safety stop, not a transfer failure.
-2. **The cause is kept.** Log the failed copy step with its full cause (step, bytes, message counts, the error and its chain) as `provider.storage.copy-failed`. Then reproduce the Chore import failure on a rehearsal copy taken in an offline window (Q78), never on Production. Fix the real cause; a 71 MB conversation must transfer exactly.
-3. **Provider limits are shown.** A `runtime.warning` that ends or blocks a turn (usage limit, quota, credits) is saved on the turn and shown on desktop and phone as the reason for the interruption, with its reset time. It is not a generic "interrupted".
-4. **No doomed retries.** A queued message behind a failed send is not sent automatically. It stays queued and shows Send and Edit.
-
-Done when: on a rehearsal copy of Chore, picking ••••jG9s and sending "Hey" delivers it on the new account, either exactly transferred or reconstructed, with no red toast. Picking ••••-7Yq again also delivers. A usage-limited turn shows the limit and reset time on both apps. Then ask the operator for approval to update Production.
-
-### P52. Every thread uses its model's largest context window (operator, 2026-11-01; desktop server, next)
-
-The operator wants each model to run at its maximum context, for example 1M where a model offers it. Today:
-- **Claude:** Penkra sends no context-window choice. `mapSupportedModels` (`ClaudeAdapter.ts:508`) collapses rows by `resolvedModel` and drops any `[1m]` variant, and `contextWindowOptions` is empty, so Claude Code's default applies (usually 200K). The `[1m]` handling in `composerDraftModels.ts:158` and `claudeTokenUsage.ts:13` covers only old drafts and the meter.
-- **Codex:** it runs at the model's own window, as the catalog reports it.
-- **OpenCode:** it runs at the model's context limit; `OpenCodeDiscovery.ts:343` offers one option.
-
-1. **Claude:** from the installed SDK's `supportedModels()`, find each model's largest window. That is the `[1m]` value (or the SDK's equivalent setting) when one exists for that model. Launch every Claude thread at its largest window: new threads, and existing threads at their next turn. Record the exact mechanism (model value suffix, beta flag or setting) with the SDK file and line in the commit. No picker: the largest is the only choice, so `TraitsPicker` shows no window label.
-2. **Codex:** confirm that the window each model reports is its maximum and that Penkra sets no lower `model_context_window`. If Penkra lowers it anywhere, remove that. Otherwise no change.
-3. **OpenCode:** no change. Confirm that no Penkra config caps `limit.context`.
-4. **The meter** shows the real maximum for each thread: 1,000,000 on a 1M Claude thread.
-5. **Account limits:** a model or account that refuses the 1M window (plan or entitlement) falls back to that model's default window for that thread, logged as `provider.context-window.fallback` with the reason. It never fails the send.
-
-Done when a new and an existing Claude thread on a 1M-capable model show a 1M maximum in the meter after a turn, and Codex and OpenCode threads show their models' full limits. P36: no kept test, because a wrong window is visible in the meter.
-
-### P53. Account and usage in the model picker; choose the context window (operator, 2026-11-02; desktop, next)
-
-**Context window choice is replaced by P54; the account and usage work here stands.**
-
-**Design done (planner, `956963acd`):** the composer's person icon is gone. The model picker, including the split picker on a new thread, ends with Connection: the account switcher and the Session and Weekly bars. Context Window sits under Effort: radio choices when a model has more than one option, a read-only row when it has one, nothing when unknown. Story: `Composer/Model Picker`. Wire it; don't restyle it. The implementer checks it live, including a thread on an API key and an anonymous route.
-
-**What is native (checked in source, not yet on a live thread):**
-- **Claude:** a real choice. `supportedModels()` lists a `[1m]` value beside the base model, and `setModel` switches between turns.
-- **Codex:** `thread/start` and `thread/resume` accept `config` overrides (`ThreadStartParams.ts:43`, `ThreadResumeParams.ts:67`), and `Config` has `model_context_window`. It applies per thread at start or resume, not per turn. Whether it changes anything beyond compaction timing is unproven.
-- **OpenCode:** no per-session setting. `limit.context` comes from the model and drives overflow (`session/overflow.ts`); a config override applies to the whole profile.
-
-0. **Research first; the menu follows the findings.** No size or label is decided yet. "Standard" and 200K were planner guesses; the current story shows sample data only. For each provider, from its docs, installed SDK or source, and a disposable live thread, record in `docs/qa/` with citations:
-   - each available model's real window sizes, including the base size of Claude models without `[1m]`;
-   - each native control, whether it applies per thread or per turn, and whether it changes what the model can hold or only when it compacts. For Claude that includes `[1m]` and `autoCompactWindow` (100K to 1M or `auto`, SDK settings types); for Codex `model_context_window`; for OpenCode `limit.context`;
-   - what happens when a thread already larger than a newly chosen size continues;
-   - account or plan limits on any size.
-   Then post the findings and a proposed menu per provider as a question in section Q. The planner and operator decide the options from them. Build items 1 to 5 only after that answer, and treat their sizes and labels as provisional until then.
-1. **Claude server:** in `mapSupportedModels`, give each model the `contextWindowOptions` the research settles on, labelled by size, with the largest as default. Honour `options.contextWindow` when choosing the model at `ClaudeAdapter.ts:4786`; today's largest-available rule and Q91's refusal handling stay as the default path.
-2. **Choice:** sticks per thread like Effort and applies from the next message. P52's "no picker" is replaced by this; the largest stays the default.
-3. **Test before shipping:** dropping from 1M to Standard on a thread holding more than 200K. Record what Claude does. If the turn fails rather than compacts, report it in section Q before release.
-4. **Codex:** no choice until the research is answered. Show the read-only row where the size is known. The window from Codex usage events is known only after a turn, so before that the row is absent.
-5. **OpenCode:** read-only row from the existing single option. No choice.
-6. The context meter stays on the composer. P36: no kept test; a wrong window is visible.
-
-Done when: the research is recorded and answered; a Claude thread can switch between the decided sizes and the meter's maximum follows after a turn; a new and a started thread both show the account and usage in the picker; Codex and OpenCode show their row without a choice.
 
 ### P57. Computer Use for every provider, owned by Penkra (operator, 2026-11-11; desktop, next; evaluate first)
 
