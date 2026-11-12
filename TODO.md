@@ -430,36 +430,6 @@ Commit `Phone: reconnect to the Mac after a relay reconnect` (or the Mac equival
 
 **Fixed in source (planner, 2026-11-11, `71657f61d`):** each tab re-checks what's under the last pointer position after a close, because CSS `:hover` wasn't re-evaluated in the test browser either. The Storybook `CloseInPlace` story passes: Two, then Three, show their X under a still pointer, and it hides on leaving. Ships with the next release. Previously, `PanelTabShared.tsx` in 0.14.11 still keeps `hovered` state from `onPointerEnter`/`onPointerLeave` (lines 17, 31-32). The CSS `:hover`/`group-hover` fix was never made.
 
-### P18. The display still sleeps: the keep-awake stream dies after 5 minutes of quiet and never reconnects (operator, 2026-10-19)
-
-**Evidence:**
-- **Live, 2026-10-19 ~07:45Z:** Strategy, App and Service are `running` with no open question, yet `pmset -g assertions` shows `PreventUserIdleDisplaySleep 0`.
-- **`desktop.log`:**
-  - `02:44:34 [desktop-power] Activity changed. { working: ['c6d1f4e5…'] }`
-  - `02:49:35 [desktop-power] Running-work stream failed: terminated`, then `working: [] … blocksDisplaySleep: false`
-  - No reconnect since.
-
-**Cause:**
-- `DesktopRunningWorkClient` (`apps/desktop/src/desktopRunningWorkClient.ts:19-64`) reads the P5 stream with the global `fetch` (undici). Its default body timeout aborts a response after 300 s without a chunk. The stream only writes when the working set changes, so any 5-minute quiet stretch kills it (02:44:34 → 02:49:35).
-- On end or failure, `start()`'s `finally` clears the working set (`onWorking([])`).
-- **P5 reconnects only on backend readiness**, so with the backend still alive nothing reopens it.
-
-**Fix (no timers, no heartbeat numbers):**
-1. **No idle cut-off.** Open the stream with an HTTP client that has no body or idle timeout: an undici `Agent({ bodyTimeout: 0, headersTimeout: 0 })` passed as `dispatcher`, or Node `http.request`, whose default has no idle timeout on responses. The server writes only on change, as now.
-2. **Reopen on end, event-driven.**
-   - When the stream ends or fails while the backend process is alive (the desktop already supervises it), `start()` runs again once, immediately, from that end event.
-   - If that reopen fails, the client waits for the next backend-ready event (the existing path) and does not loop.
-   - The server sends the full working set on every connect, so nothing is missed.
-3. **No flicker while reopening.** Keep the last working set until the reopen's first line arrives. Clear it only if the reopen fails.
-
-**Scenario walkthrough:**
-- agents working, no changes for an hour: the stream stays open and the display stays awake ✅
-- the backend closes the stream (restart): the reopen fails, the client waits for readiness, then reconnects ✅
-- the last thread stops: set empty, blocker released ✅
-- the stream drops briefly: reopen, no sleep flicker ✅
-
-**Done when:** with threads working and no user input for longer than an hour, `pmset -g assertions` keeps Penkra's `PreventUserIdleDisplaySleep`, and `desktop.log` shows no "Running-work stream failed" without a matching reopen.
-
 ### P25. One provider catalog: models, commands, skills, plugins and agents are loaded once per scope, refreshed by events, and can never stop a provider (operator, 2026-10-21)
 
 **Why:** P15's cut-offs are one symptom of discovery having no single design. Each kind of list is fetched, cached, scoped and refreshed differently in each layer.
@@ -854,7 +824,7 @@ Standing contracts and completion references are retained in
 `docs/qa/todo-ledger-pruning-20261022.md`; do not reimplement those finished steps.
 
 - P3: day-long panel validation (no blank panel; zero stale `window-hide-applied`).
-- P5/P18: operator sleep check (`pmset -g assertions` while a thread works).
+- P5/P18: done in Dev 2, 2026-11-12 (`docs/qa/p18-keep-awake-2026-11-12.md`). Recheck on the Production release.
 
 ### Rules from the finished P0 of 2026-10-13 (operator decisions; the work is in git history, `Step P0 (1)`–`(7c)`)
 
