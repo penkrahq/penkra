@@ -838,6 +838,8 @@ export function buildCodexThreadMcpConfig(
   };
 }
 
+const OPENAI_COMPUTER_USE_PLUGIN = "computer-use@openai-bundled";
+
 /** P57: Penkra's shared Computer Use server, offered to every Codex thread. */
 export function buildCodexComputerMcpConfig(threadId?: string) {
   const computer = resolvePenkraComputerMcpServer(threadId ? { threadId } : {});
@@ -848,6 +850,9 @@ export function buildCodexComputerMcpConfig(threadId?: string) {
           args: [...computer.args],
           env: { ...computer.env },
         },
+        // Penkra's threads use the shared server only; OpenAI's bundled plugin stays on for the
+        // user's own Codex, so it is switched off per session rather than in ~/.codex.
+        [`plugins.${OPENAI_COMPUTER_USE_PLUGIN}.enabled`]: false,
       }
     : {};
 }
