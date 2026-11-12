@@ -822,22 +822,25 @@ export function classifyCodexStderrRecord(
   };
 }
 
-export function buildCodexThreadMcpConfig(connection: {
-  readonly url: string;
-  readonly bearerToken: string;
-}) {
+export function buildCodexThreadMcpConfig(
+  connection: {
+    readonly url: string;
+    readonly bearerToken: string;
+  },
+  threadId?: string,
+) {
   return {
     "mcp_servers.penkra": {
       url: connection.url,
       http_headers: { Authorization: `Bearer ${connection.bearerToken}` },
     },
-    ...buildCodexComputerMcpConfig(),
+    ...buildCodexComputerMcpConfig(threadId),
   };
 }
 
 /** P57: Penkra's shared Computer Use server, offered to every Codex thread. */
-export function buildCodexComputerMcpConfig() {
-  const computer = resolvePenkraComputerMcpServer();
+export function buildCodexComputerMcpConfig(threadId?: string) {
+  const computer = resolvePenkraComputerMcpServer(threadId ? { threadId } : {});
   return computer
     ? {
         [`mcp_servers.${PENKRA_COMPUTER_MCP_NAME}`]: {
@@ -1208,8 +1211,8 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
           ? {
               config: {
                 ...(gatewaySessionLease
-                  ? buildCodexThreadMcpConfig(gatewaySessionLease.connection)
-                  : buildCodexComputerMcpConfig()),
+                  ? buildCodexThreadMcpConfig(gatewaySessionLease.connection, threadId)
+                  : buildCodexComputerMcpConfig(threadId)),
                 ...(selectedWindow !== undefined ? { model_context_window: selectedWindow } : {}),
               },
             }

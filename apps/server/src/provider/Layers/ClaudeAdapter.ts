@@ -4456,7 +4456,7 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
             }),
           );
         }
-        const penkraComputer = resolvePenkraComputerMcpServer();
+        const penkraComputer = resolvePenkraComputerMcpServer({ threadId });
         const penkraMcpServers = yield* Effect.tryPromise({
           try: async () => {
             const surface = agentGatewayToolBridge.requireSurface();
