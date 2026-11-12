@@ -15,7 +15,7 @@ export interface ComputerUsePermissionsSharedProps {
 }
 
 /**
- * The two macOS grants every thread's shared Computer Use runs on (P57 step 5).
+ * The macOS grants every thread shares (P57 step 5, P58): the two Computer Use needs, and Full Disk Access.
  * Each switch shows the real grant; tapping it opens the pane where macOS changes it.
  */
 export function ComputerUsePermissionsShared({
@@ -24,7 +24,8 @@ export function ComputerUsePermissionsShared({
 }: ComputerUsePermissionsSharedProps) {
   if (permissions?.accessibility === "unsupported") return null;
   const allowed =
-    permissions?.accessibility === "granted" && permissions.screenRecording === "granted";
+    permissions?.accessibility === "granted" &&
+    permissions.screenRecording === "granted";
   const paneName = permissions?.accessibilityPaneName ?? "Accessibility";
   return (
     <SettingsSectionShared title="Computer Use">
@@ -42,12 +43,19 @@ export function ComputerUsePermissionsShared({
         status={permissions?.screenRecording}
         paneName="Screen Recording"
       />
+      <PermissionRow
+        description="Lets threads open any folder without macOS asking first, including Desktop, Documents and Downloads. Optional: without it, macOS asks once per folder."
+        label="Full Disk Access"
+        onOpen={() => onOpen("full-disk-access")}
+        status={permissions?.fullDiskAccess}
+        paneName="Full Disk Access"
+      />
       <p className="py-3 text-[length:var(--app-font-size-ui-sm,11px)] leading-relaxed text-[var(--color-text-foreground-tertiary)]">
         {permissions === null
           ? "Checking permissions…"
           : allowed
-            ? "Both are allowed. Every thread shares Penkra's access."
-            : "Threads can use the computer once both are allowed. Turn one on to open System Settings, allow Penkra there, then come back."}
+            ? "Threads can use the computer. Every thread shares Penkra's access."
+            : `Threads can use the computer once ${paneName} and Screen Recording are allowed. Turn one on to open System Settings, allow Penkra there, then come back.`}
       </p>
     </SettingsSectionShared>
   );
@@ -92,8 +100,12 @@ function PermissionRow({
 
 /** Reads the grants now and again whenever Penkra regains focus, so a change made in System Settings shows on return. */
 export function useComputerUsePermissions() {
-  const bridge = typeof window === "undefined" ? undefined : window.desktopBridge?.systemPermissions;
-  const [permissions, setPermissions] = useState<DesktopSystemPermissions | null>(null);
+  const bridge =
+    typeof window === "undefined"
+      ? undefined
+      : window.desktopBridge?.systemPermissions;
+  const [permissions, setPermissions] =
+    useState<DesktopSystemPermissions | null>(null);
   const refresh = useCallback(() => {
     if (!bridge) return;
     void bridge.get().then(setPermissions, () => undefined);

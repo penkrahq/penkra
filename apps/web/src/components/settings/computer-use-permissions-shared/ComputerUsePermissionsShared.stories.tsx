@@ -17,6 +17,7 @@ export const NotAllowed: Story = {
     permissions: {
       accessibility: "denied",
       screenRecording: "not-determined",
+      fullDiskAccess: "denied",
       accessibilityPaneName: "Device Control and Data Access",
     },
   },
@@ -26,6 +27,7 @@ export const OneAllowed: Story = {
     permissions: {
       accessibility: "granted",
       screenRecording: "denied",
+      fullDiskAccess: "denied",
       accessibilityPaneName: "Device Control and Data Access",
     },
   },
@@ -35,6 +37,7 @@ export const BothAllowed: Story = {
     permissions: {
       accessibility: "granted",
       screenRecording: "granted",
+      fullDiskAccess: "granted",
       accessibilityPaneName: "Device Control and Data Access",
     },
   },
