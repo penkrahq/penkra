@@ -63,8 +63,6 @@ export function configurePenkraAccountAuth(input: {
   /** Successful explicit authentication, never an ordinary session read. */
   onAuthenticated?: (accountId: string) => void;
   onAuthenticationStarted?: () => void;
-  /** Runs before the browser opens for sign-in; true means the request was satisfied without it. */
-  beforeSignInRequest?: () => Promise<boolean>;
   onBeforeAccountChange?: (accountId: string) => void | Promise<void>;
   onBeforeSignOut?: () => void | Promise<void>;
 }): PenkraAccountAuthRuntime {
@@ -271,7 +269,6 @@ export function configurePenkraAccountAuth(input: {
   input.ipcMain.removeHandler(DESKTOP_IPC_CHANNELS.accountAuth.requestSignIn);
   input.ipcMain.handle(DESKTOP_IPC_CHANNELS.accountAuth.requestSignIn, async (event) => {
     if (!input.isShellRenderer(event.sender)) return;
-    if (input.beforeSignInRequest && (await input.beforeSignInRequest().catch(() => false))) return;
     pendingIntent = "sign-in";
     try {
       await signInClient.requestAuth();

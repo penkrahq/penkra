@@ -1362,6 +1362,7 @@ let remoteAccountCoordinator: RemoteAccountCoordinator | null = null;
 let remoteNetworkFinished: Promise<void> | null = null;
 let remoteLifecycleBackend: ChildProcess.ChildProcess | null = null;
 let pendingRemoteSignInAccountId: string | null = null;
+let lastRelayRefusalRenewalAt = 0;
 const remoteRegistrationLifetime = new AbortController();
 /**
  * The relay knows this Mac by a device key minted from the account sign-in. Mint a fresh one
@@ -9263,12 +9264,6 @@ if (hasSingleInstanceLock) {
       pendingRemoteSignInAccountId = accountId;
       renewRemoteRegistrationAfterSignIn();
     },
-    beforeSignInRequest: async () => {
-      // Still signed in: a fresh device key is all the phone link needs.
-      const accountId = await getPenkraAccountId();
-      return accountId !== null && getPenkraAccountCookie() !== "" &&
-        (await renewRemoteLink(accountId, "sign-in-again"));
-    },
     onBeforeAccountChange: async () => {
       pendingRemoteSignInAccountId = null;
       remoteRegistrationOwner?.invalidate();
@@ -10009,6 +10004,15 @@ async function bootstrap(): Promise<void> {
         case "register": {
           if (params.accountId !== accountId || !remoteRegistrationOwner)
             throw new Error("Invalid RemoteLink registration.");
+          if (params.renew === true) {
+            // The relay refused the key. Not awaited: the restart closes the caller's work.
+            // At most once a minute, so a relay that keeps refusing cannot loop.
+            if (Date.now() - lastRelayRefusalRenewalAt >= 60_000) {
+              lastRelayRefusalRenewalAt = Date.now();
+              void renewRemoteLink(accountId, "relay-refused");
+            }
+            return { accountId, credentials: null };
+          }
           const credentials = await remoteRegistrationOwner.ensure(
             accountId,
             signal,
