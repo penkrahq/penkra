@@ -1363,24 +1363,38 @@ let remoteNetworkFinished: Promise<void> | null = null;
 let remoteLifecycleBackend: ChildProcess.ChildProcess | null = null;
 let pendingRemoteSignInAccountId: string | null = null;
 const remoteRegistrationLifetime = new AbortController();
-function renewRemoteRegistrationAfterSignIn(): void {
+/**
+ * The relay knows this Mac by a device key minted from the account sign-in. Mint a fresh one
+ * (the backend rotates it in place) and restart the phone link on it. Returns false when the
+ * account session itself is gone and only a browser sign-in can help.
+ */
+async function renewRemoteLink(accountId: string, reason: string): Promise<boolean> {
   const owner = remoteRegistrationOwner;
-  const accountId = pendingRemoteSignInAccountId;
-  if (!owner || !accountId) return;
-  pendingRemoteSignInAccountId = null;
-  void owner
-    .renewAfterSignIn(accountId, remoteRegistrationLifetime.signal)
-    .catch((error) => {
-      console.warn(
-        "[remote-link] Explicit sign-in registration renewal failed",
-        {
-          code:
-            error instanceof RemoteRegistrationError ? error.code : "internal",
-          status:
-            error instanceof RemoteRegistrationError ? error.status : undefined,
-        },
-      );
+  if (!owner) return false;
+  try {
+    await owner.renewAfterSignIn(accountId, remoteRegistrationLifetime.signal);
+    console.info("[remote-link] Device key renewed.", { reason });
+  } catch (error) {
+    console.warn("[remote-link] Device key renewal failed.", {
+      reason,
+      code: error instanceof RemoteRegistrationError ? error.code : "internal",
+      status: error instanceof RemoteRegistrationError ? error.status : undefined,
     });
+    return false;
+  }
+  await remoteAccountCoordinator?.afterSignIn(accountId);
+  return true;
+}
+function renewRemoteRegistrationAfterSignIn(): void {
+  const accountId = pendingRemoteSignInAccountId;
+  if (!remoteRegistrationOwner || !accountId) return;
+  pendingRemoteSignInAccountId = null;
+  void renewRemoteLink(accountId, "sign-in").then(async (renewed) => {
+    // Unregistered Macs still need the account published.
+    if (!renewed) await remoteAccountCoordinator?.afterSignIn(accountId);
+  }).catch((error) => {
+    console.error("[remote-link] Account lifecycle transition failed", error);
+  });
 }
 const appAccountSubscriptions = new AppAccountSubscriptionStore();
 const runtimeV2FileHandles = new AppScopedFileHandleStore();
@@ -9248,12 +9262,12 @@ if (hasSingleInstanceLock) {
       remoteRegistrationOwner?.invalidate();
       pendingRemoteSignInAccountId = accountId;
       renewRemoteRegistrationAfterSignIn();
-      void remoteAccountCoordinator?.afterSignIn(accountId).catch((error) => {
-        console.error(
-          "[remote-link] Account lifecycle transition failed",
-          error,
-        );
-      });
+    },
+    beforeSignInRequest: async () => {
+      // Still signed in: a fresh device key is all the phone link needs.
+      const accountId = await getPenkraAccountId();
+      return accountId !== null && getPenkraAccountCookie() !== "" &&
+        (await renewRemoteLink(accountId, "sign-in-again"));
     },
     onBeforeAccountChange: async () => {
       pendingRemoteSignInAccountId = null;
@@ -9877,7 +9891,6 @@ async function bootstrap(): Promise<void> {
       appVersion: app.getVersion(),
     },
   });
-  renewRemoteRegistrationAfterSignIn();
   remoteLifecycleHost = new RemoteLifecycleHost({
     accountServiceUrl: penkraAccountServices.apiUrl,
     accountId: null,
@@ -9907,6 +9920,10 @@ async function bootstrap(): Promise<void> {
     });
   });
   await remoteAccountCoordinator.initialize(getPenkraAccountId);
+  // A rejected device key otherwise lasts until someone signs in again; renew it every launch.
+  void getPenkraAccountId().then((accountId) =>
+    accountId ? renewRemoteLink(accountId, "launch") : false,
+  ).catch(() => undefined);
   remoteNetworkFinished = watchRemoteNetworkPath({
     signal: remoteRegistrationLifetime.signal,
     onPath: () => {

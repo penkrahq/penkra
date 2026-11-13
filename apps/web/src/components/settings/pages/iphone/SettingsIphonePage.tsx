@@ -143,7 +143,7 @@ function RelayStatusLine(props: {
     case "rejected-sign-in":
       return (
         <span className="inline-flex flex-wrap items-center gap-1.5">
-          {dot("bg-amber-500")}Your Penkra sign-in on this Mac needs renewing.
+          {dot("bg-amber-500")}Your iPhone can’t reach this Mac. Sign in again to reconnect.
           <button
             type="button"
             className="text-[var(--color-text-foreground)] underline-offset-2 hover:underline"
