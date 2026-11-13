@@ -410,6 +410,8 @@ Commit `Phone: reconnect to the Mac after a relay reconnect` (or the Mac equival
 
 ## 1. Open work, in order
 
+- **Account session lost at launch (found 2026-11-13).** Production's launch `/get-session` returned no user at 2026-11-12T18:46Z, right after the 0.14.12 restart, while the app still looked signed in until relaunch. Storage naming did not change between 0.14.11 and 0.14.12, so the session cookie either expired client-side (Better Auth Electron keeps the cookie's own expiry; check that the rolling `updateAge` refresh's Set-Cookie is stored) or the server session expired or was revoked. Check the server `session` row for this account (read-only) and the stored cookie expiry. The phone link no longer depends on this: 0.14.13 renews the relay device key itself.
+
 **Released 0.14.12 (2026-11-12, `v0.14.12`, origin `4a14948cd`):** carries P57, P58, P18 and P21. Published by `release.yml` run 43269770106. `latest-mac.yml` names 0.14.12, the arm64 zip matches SHA256SUMS, it ships `native/penkra-computer` signed with Developer ID `Q3DX82J2GK`, and its designated requirement matches the installed Penkra. Origin takes one squashed commit per release, made from local main without `docs/qa/`, `TODO.md`, the internal notes and the design files. The installed Production app on this Mac is still 0.14.11.
 
 ### P21. After closing a panel tab, the next tab's close button does not appear until the pointer leaves and re-enters (operator, 2026-10-20)
