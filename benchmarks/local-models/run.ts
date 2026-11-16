@@ -146,10 +146,14 @@ async function chat(messages: Msg[]): Promise<{ msg: Msg; turn: Turn }> {
   };
 }
 
+// phys_footprint counts unified GPU memory (MLX/Metal); plain RSS does not.
 function rssMb(): number | null {
   if (!PID) return null;
   try {
-    return Math.round(Number(execFileSync("ps", ["-o", "rss=", "-p", PID], { encoding: "utf8" }).trim()) / 1024);
+    const out = execFileSync("footprint", [PID], { encoding: "utf8" });
+    const m = /phys_footprint:\s*([\d.]+)\s*(KB|MB|GB)/.exec(out);
+    if (!m) return null;
+    return Math.round(Number(m[1]) * ({ KB: 1 / 1024, MB: 1, GB: 1024 } as const)[m[2] as "KB" | "MB" | "GB"]);
   } catch {
     return null;
   }
