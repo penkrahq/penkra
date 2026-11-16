@@ -1988,3 +1988,12 @@ public RPC or a bearer sent to the phone.
 
 ## Desktop renderer at ~100% CPU for over a day (not scheduled; reported by WorkApp Strategy, 2026-10-31)
 - Found 2026-10-31 17:50Z on this Mac: one `Penkra Helper (Renderer)` (pid 48566, up 33 h) holds ~100% CPU, and the GPU process (pid 15686) holds 45-60%, while the windows are only showing threads. A second renderer is at ~14%. Not profiled. Next: open DevTools Performance on that renderer to find the hot loop (a long thread such as WorkApp's Strategy thread, with thousands of items, is the likely suspect), and check whether it falls after a reload.
+
+## Local models provider (decided 2026-11-16)
+
+- Own provider ("Local"), not exposed as OpenCode; internals hidden. Mac first; Linux/Windows later, not blockers.
+- Runtime chosen by our benchmark (MLX vs llama.cpp at agent-length contexts); shipping Python/Swift/binary is fine.
+- Curated list, newest generation only (drop superseded gens, e.g. Qwen3.6-27B once 3.8-27B exists).
+- Every model listed; ones too big for this Mac show disabled with a one-line reason (e.g. "Needs 32 GB — this Mac has 16 GB").
+- Each memory tier (8 / 16 / 24–32 / 64–128 GB) gets at least one model that is useful, even if it fails some harness cases; drop braindead ones.
+- Eval harness first: fixed Penkra task suite (tool calls, coding fixes, long context); score validity, success, tok/s, TTFT, memory. User-found failures become new cases.
