@@ -21,3 +21,12 @@ Machine: M1 Max, 64 GB. Harness: `run.ts` (10 tasks: 5 basic, 5 full). Temperatu
 - Prompt processing is ~150–170 tok/s on M1 Max for both: a 60k-token first turn takes minutes.
   The provider must keep context small and reuse the server's prompt cache across turns.
 - Qwen3.5-4B is a viable 8–16 GB tier model: all basic tasks, nearly all full tasks.
+
+## Qwen3.8-27B (MLX 4-bit, 16.1 GB) — 2026-11-17, M1 Max 64 GB
+
+| Runs | Basic | Full | Peak memory | Decode tok/s | 60k lookup |
+|---|---|---|---|---|---|
+| 3 | 15/15 | 15/15 | 26–27 GB | ~8–30 (median ~11) | ~2310–2450 s |
+
+Perfect score, but slow: decode ~11 tok/s and a 60k-token first turn takes ~40 min on M1 Max.
+Fits the 32 GB+ tier on memory; usable only with compact context and prompt-cache reuse.
