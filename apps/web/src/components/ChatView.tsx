@@ -497,6 +497,8 @@ function getProviderStartOptionsCustomBinaryPath(
       return normalizeCustomBinaryPath(providerOptions?.claudeAgent?.binaryPath);
     case "opencode":
       return normalizeCustomBinaryPath(providerOptions?.opencode?.binaryPath);
+    case "local":
+      return null;
   }
 }
 
@@ -1612,6 +1614,7 @@ function ChatViewContent({
       codex: resolveHint("codex"),
       claudeAgent: resolveHint("claudeAgent"),
       opencode: resolveHint("opencode"),
+      local: resolveHint("local"),
     };
   }, [
     activeProject?.defaultModelSelection,

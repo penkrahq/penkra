@@ -7,7 +7,7 @@ import { Schema } from "effect";
 import { ProviderConnectionId, TrimmedNonEmptyString } from "./baseSchemas";
 import { ProviderOptionDescriptor } from "./model";
 
-const ProviderDiscoveryKind = Schema.Literals(["codex", "claudeAgent", "opencode"]);
+const ProviderDiscoveryKind = Schema.Literals(["codex", "claudeAgent", "opencode", "local"]);
 
 export const ProviderSkillInterface = Schema.Struct({
   displayName: Schema.optional(TrimmedNonEmptyString),
@@ -233,6 +233,14 @@ export const ProviderModelDescriptor = Schema.Struct({
   contextWindowOptions: Schema.optional(Schema.Array(ProviderContextWindowDescriptor)),
   defaultContextWindow: Schema.optional(TrimmedNonEmptyString),
   availableConnectionIds: Schema.optional(Schema.Array(Schema.NullOr(ProviderConnectionId))),
+  // On-device models (Local provider): size, download state, and why this Mac can't run it.
+  local: Schema.optional(
+    Schema.Struct({
+      downloadGb: Schema.Number,
+      downloaded: Schema.Boolean,
+      unavailableReason: Schema.optional(TrimmedNonEmptyString),
+    }),
+  ),
 });
 export type ProviderModelDescriptor = typeof ProviderModelDescriptor.Type;
 
