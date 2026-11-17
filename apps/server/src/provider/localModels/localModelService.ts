@@ -6,6 +6,8 @@
 //  - request rules the runtime needs: always cap max_tokens, restart the model
 //    server once when it dies mid-request.
 
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import os from "node:os";
 
@@ -50,6 +52,8 @@ export class LocalModelService {
   readonly #supervisor: LocalModelSupervisor;
   readonly #fetch: typeof fetch;
   readonly #log: (message: string) => void;
+  readonly #warming = new Map<string, Promise<void>>();
+  readonly #lastPrefix = new Map<string, string>();
   readonly #downloads = new Map<string, { state: LocalModelDownloadState; abort: AbortController | null }>();
   readonly #listeners = new Set<() => void>();
   #server: Server | null = null;
@@ -118,6 +122,70 @@ export class LocalModelService {
     this.#downloads.get(modelId)?.abort?.abort();
   }
 
+  /**
+   * Loads the model and runs the agent's last fixed prompt (system message and
+   * tools) through it once, so the runtime's prompt cache already holds it.
+   * Reading OpenCode's ~10k-token prompt takes ~40 s cold on an M1 Max.
+   */
+  async warm(modelId: string): Promise<void> {
+    const entry = this.#requireRunnable(modelId);
+    if (!(await isLocalModelDownloaded(this.#stateDir, entry))) return;
+    if (this.#warming.has(entry.id)) return this.#warming.get(entry.id);
+    const run = (async () => {
+      let prefix: Record<string, unknown>;
+      try {
+        prefix = JSON.parse(await readFile(this.#prefixPath(entry.id), "utf8"));
+      } catch {
+        return; // No agent turn yet; nothing to pre-read.
+      }
+      const base = await this.#supervisor.ensure({
+        modelId: entry.id,
+        pythonPath: (await installLocalRuntime({ stateDir: this.#stateDir, fetchImpl: this.#fetch }))
+          .pythonPath,
+        modelPath: localModelDirectory(this.#stateDir, entry),
+      });
+      const started = Date.now();
+      const r = await this.#fetch(`${base}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...prefix,
+          model: localModelDirectory(this.#stateDir, entry),
+          messages: [...(prefix.messages as unknown[]), { role: "user", content: "." }],
+          max_tokens: 1,
+          stream: false,
+        }),
+      });
+      await r.arrayBuffer();
+      this.#log(`${entry.id}: warmed in ${Date.now() - started}ms`);
+    })().finally(() => this.#warming.delete(entry.id));
+    this.#warming.set(entry.id, run);
+    return run;
+  }
+
+  #prefixPath(modelId: string): string {
+    return join(this.#stateDir, "local-models", "prompt-prefix", `${modelId}.json`);
+  }
+
+  async #rememberPromptPrefix(modelId: string, request: Record<string, unknown>): Promise<void> {
+    const messages = Array.isArray(request.messages) ? request.messages : [];
+    const first = messages[0] as { role?: unknown } | undefined;
+    if (first?.role !== "system") return;
+    const prefix = JSON.stringify({
+      messages: [first],
+      ...(request.tools ? { tools: request.tools } : {}),
+      ...(request.tool_choice ? { tool_choice: request.tool_choice } : {}),
+    });
+    if (this.#lastPrefix.get(modelId) === prefix) return;
+    this.#lastPrefix.set(modelId, prefix);
+    try {
+      await mkdir(dirname(this.#prefixPath(modelId)), { recursive: true });
+      await writeFile(this.#prefixPath(modelId), prefix);
+    } catch (cause) {
+      this.#log(`could not save the prompt prefix: ${(cause as Error).message}`);
+    }
+  }
+
   /** Loopback base URL ("http://127.0.0.1:port/v1") for OpenCode's provider config. */
   proxyBaseUrl(): Promise<string> {
     this.#baseUrl ??= new Promise((resolve, reject) => {
@@ -162,45 +230,78 @@ export class LocalModelService {
         return json(res, 409, error(`${entry.label} isn't downloaded yet. Download it from the model picker.`));
       }
       const requested = typeof body.max_tokens === "number" ? body.max_tokens : entry.maxOutputTokens;
-      const outgoing = JSON.stringify({
+      const outgoing: Record<string, unknown> = {
         ...body,
-        ...(Array.isArray(body.messages) ? { messages: mergeSystemMessages(body.messages) } : {}),
+        ...(Array.isArray(body.messages)
+          ? { messages: moveEnvironmentToUser(mergeSystemMessages(body.messages)) }
+          : {}),
         model: localModelDirectory(this.#stateDir, entry),
         // mlx_lm.server silently defaults to 512 output tokens.
         max_tokens: Math.min(requested, entry.maxOutputTokens),
-      });
+      };
       const spec = {
         modelId: entry.id,
         pythonPath: (await installLocalRuntime({ stateDir: this.#stateDir, fetchImpl: this.#fetch })).pythonPath,
         modelPath: localModelDirectory(this.#stateDir, entry),
       };
-      let upstream: Response | null = null;
-      for (let attempt = 0; attempt < 2 && !upstream; attempt++) {
-        const base = await this.#supervisor.ensure(spec);
-        try {
-          const r = await this.#fetch(`${base}/chat/completions`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: outgoing,
-          });
-          // A dead generation thread answers 404 to everything; restart once.
-          if (r.status === 404 && attempt === 0) {
+      const send = async (payload: Record<string, unknown>, signal?: AbortSignal) => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const base = await this.#supervisor.ensure(spec);
+          try {
+            const r = await this.#fetch(`${base}/chat/completions`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(payload),
+              ...(signal ? { signal } : {}),
+            });
+            // A dead generation thread answers 404 to everything; restart once.
+            if (r.status === 404 && attempt === 0) {
+              this.#supervisor.reportFailure(entry.id);
+              continue;
+            }
+            return r;
+          } catch (cause) {
+            if (signal?.aborted) throw cause;
             this.#supervisor.reportFailure(entry.id);
-            continue;
+            if (attempt === 1) throw cause;
           }
-          upstream = r;
-        } catch (cause) {
-          this.#supervisor.reportFailure(entry.id);
-          if (attempt === 1) throw cause;
         }
-      }
+        return null;
+      };
+      void this.#rememberPromptPrefix(entry.id, outgoing);
+      const abort = new AbortController();
+      const t0 = Date.now();
+      const upstream = await send(outgoing, abort.signal);
       if (!upstream) return json(res, 502, error(`${entry.label} stopped responding.`));
       res.writeHead(upstream.status, {
         "content-type": upstream.headers.get("content-type") ?? "application/json",
       });
-      if (upstream.body) {
+      if (!upstream.body) return void res.end();
+      if (body.stream !== true || !upstream.ok) {
         for await (const chunk of upstream.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+        return void res.end();
       }
+      const overBudget = await forwardThinkingWithBudget(
+        upstream.body as unknown as AsyncIterable<Uint8Array>,
+        (line) => res.write(line),
+        entry.thinkingBudgetChars,
+      );
+      if (overBudget) {
+        // Small models can think for minutes on trivial prompts. Stop the
+        // thought and answer directly, streaming into the same response.
+        abort.abort();
+        const direct = await send({
+          ...outgoing,
+          chat_template_kwargs: {
+            ...(outgoing.chat_template_kwargs as Record<string, unknown> | undefined),
+            enable_thinking: false,
+          },
+        });
+        if (direct?.ok && direct.body) {
+          for await (const chunk of direct.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+        }
+      }
+      this.#log(`${entry.id}: turn ${Date.now() - t0}ms${overBudget ? ", thinking cut off" : ""}`);
       res.end();
     } catch (cause) {
       this.#log(`local model proxy: ${(cause as Error).message}`);
@@ -252,4 +353,68 @@ export function mergeSystemMessages(messages: ReadonlyArray<unknown>): unknown[]
       );
   }
   return system.length === 0 ? rest : [{ role: "system", content: system.join("\n\n") }, ...rest];
+}
+
+/**
+ * Forwards an SSE chat stream line by line. Returns true, without forwarding
+ * the rest, once the streamed reasoning passes `budgetChars`.
+ */
+export async function forwardThinkingWithBudget(
+  stream: AsyncIterable<Uint8Array>,
+  write: (line: string) => void,
+  budgetChars: number,
+): Promise<boolean> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let reasoningChars = 0;
+  for await (const chunk of stream) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let newline: number;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline + 1);
+      buffer = buffer.slice(newline + 1);
+      const data = line.startsWith("data:") ? line.slice(5).trim() : "";
+      if (data && data !== "[DONE]") {
+        try {
+          const delta = JSON.parse(data)?.choices?.[0]?.delta;
+          const reasoning = delta?.reasoning ?? delta?.reasoning_content;
+          if (typeof reasoning === "string") reasoningChars += reasoning.length;
+        } catch {
+          // Not JSON; forward as-is.
+        }
+      }
+      write(line);
+      if (reasoningChars > budgetChars) return true;
+    }
+  }
+  if (buffer) write(buffer);
+  return false;
+}
+
+const ENVIRONMENT_BLOCK = /<env>[\s\S]*?<\/env>\n?/;
+
+/**
+ * OpenCode's system prompt embeds each thread's working directory in an
+ * <env> block. Everything after it (most of the prompt, and all tool
+ * definitions) then differs per thread and misses the runtime's prompt cache.
+ * Moving the block to the first user message keeps the long prefix shared.
+ */
+export function moveEnvironmentToUser(messages: ReadonlyArray<unknown>): unknown[] {
+  const [first, ...rest] = messages as ChatMessage[];
+  if (first?.role !== "system" || typeof first.content !== "string") return [...messages];
+  const match = ENVIRONMENT_BLOCK.exec(first.content);
+  const userIndex = rest.findIndex((m) => m?.role === "user");
+  if (!match || userIndex < 0) return [...messages];
+  const environment = match[0].trimEnd();
+  const user = rest[userIndex]!;
+  const content =
+    typeof user.content === "string"
+      ? `${environment}\n\n${user.content}`
+      : Array.isArray(user.content)
+        ? [{ type: "text", text: environment }, ...user.content]
+        : null;
+  if (content === null) return [...messages];
+  const moved = [...rest];
+  moved[userIndex] = { ...user, content };
+  return [{ ...first, content: first.content.replace(ENVIRONMENT_BLOCK, "") }, ...moved];
 }

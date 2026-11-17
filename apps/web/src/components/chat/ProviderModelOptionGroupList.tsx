@@ -37,7 +37,7 @@ type ProviderModelOptionGroupListProps = {
   onToggleFavorite: (provider: FavoriteModelProvider, slug: string) => void;
   onAfterSelection?: () => void;
   /** Present when provider is "local": on-device download state per slug. */
-  localModels?: Pick<ReturnType<typeof useLocalModels>, "bySlug" | "download" | "cancelDownload">;
+  localModels?: Pick<ReturnType<typeof useLocalModels>, "bySlug" | "download" | "cancelDownload" | "warm">;
 };
 
 function ProviderModelRadioItem(
@@ -180,6 +180,7 @@ export function ProviderModelOptionGroupList(props: ProviderModelOptionGroupList
                 model={localModel}
                 onDownload={(slug) => void props.localModels!.download(slug)}
                 onCancelDownload={(slug) => void props.localModels!.cancelDownload(slug)}
+                onWarm={(slug) => void props.localModels!.warm(slug)}
                 {...(props.onAfterSelection ? { onAfterSelection: props.onAfterSelection } : {})}
               />
             );

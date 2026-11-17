@@ -16,6 +16,7 @@ const entry: LocalModelEntry = {
   minMemoryGb: 1,
   contextTokens: 1000,
   maxOutputTokens: 100,
+  thinkingBudgetChars: 1000,
   note: "",
 };
 const weights = Buffer.from("0123456789".repeat(100));

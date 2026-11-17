@@ -21,6 +21,7 @@ export function LocalModelRadioItem(
     model: LocalModelListing;
     onDownload: (slug: string) => void;
     onCancelDownload: (slug: string) => void;
+    onWarm: (slug: string) => void;
     onAfterSelection?: () => void;
   }>,
 ) {
@@ -83,6 +84,8 @@ export function LocalModelRadioItem(
         if (!disabled && !model.downloaded && download.kind !== "downloading") {
           props.onDownload(model.slug);
         }
+        // Load it now so the first message does not wait for the prompt read.
+        if (!disabled && model.downloaded) props.onWarm(model.slug);
         props.onAfterSelection?.();
       }}
     >

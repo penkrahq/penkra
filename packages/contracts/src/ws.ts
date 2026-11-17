@@ -90,6 +90,7 @@ export const WS_METHODS = {
   localModelsList: "localModels.list",
   localModelsDownload: "localModels.download",
   localModelsCancelDownload: "localModels.cancelDownload",
+  localModelsWarm: "localModels.warm",
 
   // Filesystem browse methods
   filesystemBrowse: "filesystem.browse",
@@ -209,6 +210,7 @@ const WebSocketRequestBody = Schema.Union([
   tagRequestBody(WS_METHODS.localModelsList, Schema.Struct({})),
   tagRequestBody(WS_METHODS.localModelsDownload, LocalModelIdInput),
   tagRequestBody(WS_METHODS.localModelsCancelDownload, LocalModelIdInput),
+  tagRequestBody(WS_METHODS.localModelsWarm, LocalModelIdInput),
 
   // Filesystem browse
   tagRequestBody(WS_METHODS.filesystemBrowse, FilesystemBrowseInput),

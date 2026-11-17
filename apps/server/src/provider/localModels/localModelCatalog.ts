@@ -14,6 +14,8 @@ export interface LocalModelEntry {
   /** Max prompt tokens sent; keeps prefill under the macOS GPU watchdog. */
   readonly contextTokens: number;
   readonly maxOutputTokens: number;
+  /** Thinking past this many characters is cut off and the turn answered directly. */
+  readonly thinkingBudgetChars: number;
   readonly note: string;
 }
 
@@ -27,6 +29,7 @@ export const LOCAL_MODEL_CATALOG: readonly LocalModelEntry[] = [
     minMemoryGb: 8,
     contextTokens: 32_768,
     maxOutputTokens: 16_384,
+    thinkingBudgetChars: 4_000,
     note: "Fastest. Good for small edits and questions.",
   },
   {
@@ -38,6 +41,7 @@ export const LOCAL_MODEL_CATALOG: readonly LocalModelEntry[] = [
     minMemoryGb: 16,
     contextTokens: 65_536,
     maxOutputTokens: 16_384,
+    thinkingBudgetChars: 8_000,
     note: "Best balance of speed and quality.",
   },
   {
@@ -49,6 +53,7 @@ export const LOCAL_MODEL_CATALOG: readonly LocalModelEntry[] = [
     minMemoryGb: 32,
     contextTokens: 65_536,
     maxOutputTokens: 16_384,
+    thinkingBudgetChars: 12_000,
     note: "Strongest reasoning. Slower.",
   },
 ];

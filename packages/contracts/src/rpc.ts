@@ -213,6 +213,11 @@ export const WsLocalModelsCancelDownloadRpc = Rpc.make(WS_METHODS.localModelsCan
   error: WsRpcError,
 });
 
+export const WsLocalModelsWarmRpc = Rpc.make(WS_METHODS.localModelsWarm, {
+  payload: LocalModelIdInput,
+  error: WsRpcError,
+});
+
 export const WsFilesystemBrowseRpc = Rpc.make(WS_METHODS.filesystemBrowse, {
   payload: FilesystemBrowseInput,
   success: FilesystemBrowseResult,
@@ -676,6 +681,7 @@ export const WsFeatureRpcGroup = RpcGroup.make(
   WsLocalModelsListRpc,
   WsLocalModelsDownloadRpc,
   WsLocalModelsCancelDownloadRpc,
+  WsLocalModelsWarmRpc,
   WsFilesystemBrowseRpc,
   WsShellOpenInEditorRpc,
   WsServerGetConfigRpc,

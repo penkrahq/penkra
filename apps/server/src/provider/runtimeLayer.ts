@@ -52,7 +52,13 @@ export function makeServerProviderLayer(
       nativeEventLogger ? { nativeEventLogger } : {},
     ).pipe(Layer.provide(agentGatewayCredentialsLayer));
     const localModels = yield* Effect.acquireRelease(
-      Effect.sync(() => new LocalModelService({ stateDir })),
+      Effect.sync(
+        () =>
+          new LocalModelService({
+            stateDir,
+            log: (message) => Effect.runFork(Effect.logInfo(`local-models: ${message}`)),
+          }),
+      ),
       (service) => Effect.promise(() => service.close()),
     );
     const localAdapterLayer = makeLocalAdapterLive({

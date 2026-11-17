@@ -332,6 +332,14 @@ const makeWsRpcHandlersLayer = () =>
             Effect.sync(() => localModels.cancelDownload(localModelIdFromSlug(input.slug))),
             "Failed to cancel the download",
           ),
+        [WS_METHODS.localModelsWarm]: (input) =>
+          rpcEffect(
+            Effect.sync(() => {
+              // Fire and forget: warming takes as long as the prompt read.
+              void localModels.warm(localModelIdFromSlug(input.slug)).catch(() => {});
+            }),
+            "Failed to warm the model",
+          ),
         [WS_METHODS.filesystemBrowse]: (input) =>
           rpcEffect(workspaceEntries.browse(input), "Failed to browse filesystem"),
         [WS_METHODS.shellOpenInEditor]: (input) =>

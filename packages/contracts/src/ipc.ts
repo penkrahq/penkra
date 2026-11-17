@@ -1052,6 +1052,8 @@ export interface NativeApi {
     list: () => Promise<ReadonlyArray<LocalModelListing>>;
     download: (input: LocalModelIdInput) => Promise<void>;
     cancelDownload: (input: LocalModelIdInput) => Promise<void>;
+    /** Loads the model and pre-reads the agent prompt so the first turn is fast. */
+    warm: (input: LocalModelIdInput) => Promise<void>;
   };
   shell: {
     openInEditor: (cwd: string, editor: EditorId) => Promise<void>;

@@ -45,7 +45,10 @@ export function useLocalModels(enabled = true) {
     },
     [refresh],
   );
-  return { models: query.data ?? [], bySlug, download, cancelDownload, refresh };
+  const warm = useCallback(async (slug: string) => {
+    await readNativeApi()?.localModels.warm({ slug });
+  }, []);
+  return { models: query.data ?? [], bySlug, download, cancelDownload, warm, refresh };
 }
 
 export function formatLocalModelSize(gb: number): string {
