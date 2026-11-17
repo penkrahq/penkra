@@ -99,7 +99,7 @@ async function chat(messages: Msg[]): Promise<{ msg: Msg; turn: Turn }> {
   const res = await fetch(`${BASE}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, messages, tools: TOOLS, stream: true, temperature: 0.2, stream_options: { include_usage: true } }),
+    body: JSON.stringify({ model: MODEL, messages, tools: TOOLS, stream: true, temperature: 0.2, max_tokens: 16384, stream_options: { include_usage: true } }),
   });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
   let first = 0;
@@ -194,6 +194,7 @@ async function runTask(task: Task) {
   } catch {
     pass = false;
   }
+  if (process.env.LM_DUMP) fs.writeFileSync(`${process.env.LM_DUMP}/${LABEL}-${task.id}.json`, JSON.stringify(messages, null, 2));
   fs.rmSync(root, { recursive: true, force: true });
   const tps = turns.map((t) => t.decodeTps).filter((x): x is number => x !== null);
   return {
@@ -212,7 +213,8 @@ async function runTask(task: Task) {
   };
 }
 
-const tasks = TASKS.filter((t) => !ONLY || t.tier === ONLY);
+const TASK = args.get("task");
+const tasks = TASKS.filter((t) => (!ONLY || t.tier === ONLY) && (!TASK || t.id === TASK));
 const results = [];
 for (const task of tasks) {
   process.stdout.write(`${task.id.padEnd(28)} `);
