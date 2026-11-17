@@ -267,3 +267,31 @@ export const ProviderListAgentsResult = Schema.Struct({
   cached: Schema.optional(Schema.Boolean),
 });
 export type ProviderListAgentsResult = typeof ProviderListAgentsResult.Type;
+
+// ── Local (on-device) models ───────────────────────────────────────────
+
+export const LocalModelDownloadState = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("idle") }),
+  Schema.Struct({
+    kind: Schema.Literal("downloading"),
+    receivedBytes: Schema.Number,
+    totalBytes: Schema.Number,
+  }),
+  Schema.Struct({ kind: Schema.Literal("failed"), message: TrimmedNonEmptyString }),
+]);
+export type LocalModelDownloadState = typeof LocalModelDownloadState.Type;
+
+export const LocalModelListing = Schema.Struct({
+  slug: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+  note: Schema.String,
+  downloadGb: Schema.Number,
+  minMemoryGb: Schema.Number,
+  downloaded: Schema.Boolean,
+  unavailableReason: Schema.NullOr(TrimmedNonEmptyString),
+  download: LocalModelDownloadState,
+});
+export type LocalModelListing = typeof LocalModelListing.Type;
+
+export const LocalModelIdInput = Schema.Struct({ slug: TrimmedNonEmptyString });
+export type LocalModelIdInput = typeof LocalModelIdInput.Type;
