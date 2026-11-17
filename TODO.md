@@ -2011,3 +2011,5 @@ Bench results so far (benchmarks/local-models/FINDINGS.md): runtime = MLX (mlx-l
 3. **Harness**: OpenCode underneath with an injected OpenAI-compatible provider (`OPENCODE_CONFIG_CONTENT`, baseURL = supervisor port). Never shown as OpenCode.
 4. **UX**: "Local" as its own provider in the picker; model rows with size, download state/progress, disabled reason; first send on an undownloaded model starts the download inline.
 5. **Verify**: bench harness against the Penkra-managed server; full UI run in the app; then release.
+- [x] 2026-11-17: `localModels/localModelCatalog.ts` (+tests) and `localModelSupervisor.ts` (+tests; smoke-tested on real mlx_lm.server: start 2.5 s, restart, clean stop).
+- Finding: Qwen3.5 puts thinking in `message.reasoning` and spent >2000 tokens thinking about "say hi in 3 words". The harness layer must map `reasoning` to a thinking block and cap thinking (`chat_template_kwargs.enable_thinking` / reasoning budget) for short turns.
