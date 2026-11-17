@@ -1997,3 +1997,17 @@ public RPC or a bearer sent to the phone.
 - Every model listed; ones too big for this Mac show disabled with a one-line reason (e.g. "Needs 32 GB — this Mac has 16 GB").
 - Each memory tier (8 / 16 / 24–32 / 64–128 GB) gets at least one model that is useful, even if it fails some harness cases; drop braindead ones.
 - Eval harness first: fixed Penkra task suite (tool calls, coding fixes, long context); score validity, success, tok/s, TTFT, memory. User-found failures become new cases.
+
+### Local provider — build plan (2026-11-17, ships in 0.14.15 with the hidden-host + fullscreen fixes)
+
+Bench results so far (benchmarks/local-models/FINDINGS.md): runtime = MLX (mlx-lm). Qwen3.5-4B → 8–16 GB; Qwen3.8-27B → 32 GB+; Devstral-Small-2-24B dropped; Qwen3.5-9B in test.
+
+1. **Runtime manager (server, `apps/server/src/provider/localModels/`)**
+   - Managed Python: pinned python-build-standalone + pinned mlx-lm wheel set, installed on first use into `~/.penkra/runtimes/local-mlx/<version>` (sha-verified, same pattern as `providerRuntimes.json`).
+   - Model store: `~/.penkra/models/<repo>@<rev>`; download with progress + resume, free-space check before start (show "Needs N GB free").
+   - Supervisor: one `mlx_lm.server` per active model on a loopback port; `--prefill-step-size 512`; restart on "generation thread died" / exit; idle unload after N min; never two big models at once.
+   - Request rules: always send `max_tokens`; per-model context cap (stay under the GPU-watchdog limit); keep the prompt prefix stable for cache reuse.
+2. **Catalog** (`localModelCatalog.ts`): curated entries {id, label, repo, rev, diskGb, minMemoryGb, contextCap, tier note}. Availability from `os.totalmem()`: too big → listed, disabled, line "Needs 32 GB memory — this Mac has 16 GB".
+3. **Harness**: OpenCode underneath with an injected OpenAI-compatible provider (`OPENCODE_CONFIG_CONTENT`, baseURL = supervisor port). Never shown as OpenCode.
+4. **UX**: "Local" as its own provider in the picker; model rows with size, download state/progress, disabled reason; first send on an undownloaded model starts the download inline.
+5. **Verify**: bench harness against the Penkra-managed server; full UI run in the app; then release.
