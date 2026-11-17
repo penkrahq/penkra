@@ -42,3 +42,12 @@ Fits the 32 GB+ tier on memory; usable only with compact context and prompt-cach
 - Verdict: weaker than Qwen3.8-27B and unstable at long context. Not listed.
 
 Provider requirements from this run: restart the runtime when the generation thread dies; cap context so that dense-attention models never reach the watchdog limit.
+
+## Qwen3.5-9B (MLX 4-bit, ~5 GB) — 2026-11-17
+
+| Runs | Basic | Full | Peak memory | Decode tok/s (typical) | 60k lookup |
+|---|---|---|---|---|---|
+| 3 | 15/15 | 15/15 | 11 GB | ~45–90 | ~690–750 s |
+
+Perfect score at 11 GB peak (60k context). Pick for 16 GB Macs; also a fast option on 32 GB+.
+(Very high tok/s values are short tool-call turns; ignore.)
