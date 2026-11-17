@@ -1,3 +1,4 @@
+import { installationHarnessFor } from "../lib/installationHarness";
 import { Schema } from "effect";
 import { KEYBINDINGS } from "@penkra/shared/keybindings";
 import { loadThread, useThreadList, getThreadListById, useThreadSummary } from "../threadListStore";
@@ -1563,7 +1564,10 @@ function ChatViewContent({
         )
         .map((connection) => connection.harness) ?? []),
       ...(providerConnectionsQuery.data?.anonymousRoutes
-        .filter((route) => activeInstallations.has(route.harness))
+        .filter((route) =>
+          // Local runs on the managed OpenCode installation.
+          activeInstallations.has(installationHarnessFor(route.harness)),
+        )
         .map((route) => route.harness) ?? []),
     ]);
   }, [providerConnectionsQuery.data]);
@@ -1633,7 +1637,7 @@ function ChatViewContent({
         }
       >
     > = {};
-    for (const provider of ["codex", "claudeAgent", "opencode"] as const) {
+    for (const provider of ["codex", "claudeAgent", "opencode", "local"] as const) {
       const explicitlySelected = Object.prototype.hasOwnProperty.call(
         selectedConnectionByProvider,
         provider,
@@ -1721,7 +1725,7 @@ function ChatViewContent({
     const authorizedModelsByProvider = Object.fromEntries(
       Object.entries(modelOptionsByProvider).map(([providerValue, options]) => {
         const provider = providerValue as ProviderKind;
-        if (!activeInstallations.has(provider)) return [provider, []];
+        if (!activeInstallations.has(installationHarnessFor(provider))) return [provider, []];
         const isManagedHarness =
           snapshot.authenticationMethods.some((method) => method.harness === provider) ||
           snapshot.anonymousRoutes.some((route) => route.harness === provider);

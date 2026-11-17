@@ -164,6 +164,7 @@ export class LocalModelService {
       const requested = typeof body.max_tokens === "number" ? body.max_tokens : entry.maxOutputTokens;
       const outgoing = JSON.stringify({
         ...body,
+        ...(Array.isArray(body.messages) ? { messages: mergeSystemMessages(body.messages) } : {}),
         model: localModelDirectory(this.#stateDir, entry),
         // mlx_lm.server silently defaults to 512 output tokens.
         max_tokens: Math.min(requested, entry.maxOutputTokens),
@@ -224,4 +225,31 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on("end", () => resolve(data));
     req.on("error", reject);
   });
+}
+
+type ChatMessage = { role?: unknown; content?: unknown };
+
+/**
+ * Qwen chat templates reject any system message that is not the very first
+ * message; OpenCode sends several. Fold them all into one leading message.
+ */
+export function mergeSystemMessages(messages: ReadonlyArray<unknown>): unknown[] {
+  const system: string[] = [];
+  const rest: unknown[] = [];
+  for (const message of messages) {
+    const m = message as ChatMessage;
+    if (m?.role !== "system") {
+      rest.push(message);
+      continue;
+    }
+    if (typeof m.content === "string") system.push(m.content);
+    else if (Array.isArray(m.content))
+      system.push(
+        m.content
+          .map((part) => (typeof part?.text === "string" ? part.text : ""))
+          .filter(Boolean)
+          .join("\n"),
+      );
+  }
+  return system.length === 0 ? rest : [{ role: "system", content: system.join("\n\n") }, ...rest];
 }
