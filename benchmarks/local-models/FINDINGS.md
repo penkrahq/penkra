@@ -30,3 +30,15 @@ Machine: M1 Max, 64 GB. Harness: `run.ts` (10 tasks: 5 basic, 5 full). Temperatu
 
 Perfect score, but slow: decode ~11 tok/s and a 60k-token first turn takes ~40 min on M1 Max.
 Fits the 32 GB+ tier on memory; usable only with compact context and prompt-cache reuse.
+
+## Devstral-Small-2-24B (MLX 4-bit, ~13 GB) — 2026-11-17 — DROPPED
+
+- Clean rounds: basic 5/5, full 3/5 (r1, r2). Failed long-context-lookup both times (wrong answer after 23–41 min).
+- The server crashed on debug-from-error in every round: macOS GPU watchdog
+  (`kIOGPUCommandBufferCallbackErrorImpactingInteractivity`) at ~74k tokens of context.
+  Smaller prefill chunks (`--prefill-step-size 256`) did not help: the cost is full attention over the long context, not the chunk size.
+  Qwen3.5/3.8 (hybrid linear attention) never hit this.
+- Peak memory: 27–28 GB. r3 is invalid (server dead).
+- Verdict: weaker than Qwen3.8-27B and unstable at long context. Not listed.
+
+Provider requirements from this run: restart the runtime when the generation thread dies; cap context so that dense-attention models never reach the watchdog limit.
