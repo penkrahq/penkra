@@ -51,3 +51,18 @@ Provider requirements from this run: restart the runtime when the generation thr
 
 Perfect score at 11 GB peak (60k context). Pick for 16 GB Macs; also a fast option on 32 GB+.
 (Very high tok/s values are short tool-call turns; ignore.)
+
+## Wider candidate sweep — 2026-11-17
+
+Candidates came from Artificial Analysis and model cards (Nov 2026). Each was tested with one run of the suite on an M1 Max, plus a cold read of the ~10k-token OpenCode prompt.
+
+| Model | Size | Basic | Full | Cold 10k prompt | Notes |
+|---|---|---|---|---|---|
+| MiniCPM5-2B (official MLX) | 1.4 GB | 5/5 | 4/5 | 22 s | ~2× Qwen3.5-4B decode speed. Repetition loops on two tasks (~5 min each, one failed). |
+| Ornith-1.5-9B (official MLX 4-bit) | 5.1 GB | 5/5 | 5/5 | 63 s | Same score as Qwen3.5-9B, ~35% slower wall time, slower prompt reading. |
+| Ling-3.0-tiny (rapid-mlx 4-bit) | 4.5 GB | — | — | — | Fails to load in mlx-lm 0.32.2 ("Quantized Bailing V3 kv_b_proj weights are not supported"). |
+| K2 Horizon 3.7B/7B | — | — | — | — | No `k2_horizon` support in mlx-lm yet (PR ml-explore/mlx-lm#1948). |
+
+Verdict: keep Qwen3.5-4B / Qwen3.5-9B / Qwen3.8-27B.
+MiniCPM5-2B is a possible lighter 8 GB option once the proxy cuts off repetition loops.
+Not yet tested because they need about 20 GB of free disk each: Nanbeige4.3-33B (AA index 306, top of the small class) and Ornith-1.5-35B-A3B.
