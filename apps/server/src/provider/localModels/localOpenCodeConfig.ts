@@ -6,7 +6,6 @@
 import type { LocalModelListing as LocalModelListingWire, ProviderModelDescriptor } from "@penkra/contracts";
 
 import { LOCAL_OPENCODE_PROVIDER_ID } from "../providerConnectionManifests.ts";
-import { LOCAL_MODEL_CATALOG } from "./localModelCatalog.ts";
 import type { LocalModelListing, LocalModelService } from "./localModelService.ts";
 
 export const localModelSlug = (modelId: string) => `${LOCAL_OPENCODE_PROVIDER_ID}/${modelId}`;
@@ -22,7 +21,7 @@ export async function buildLocalOpenCodeProviderConfig(service: LocalModelServic
         // No request timeout: a first turn may wait for the model to download.
         options: { baseURL, apiKey: "local", timeout: false },
         models: Object.fromEntries(
-          LOCAL_MODEL_CATALOG.map((m) => [
+          service.catalog().map((m) => [
             m.id,
             {
               name: m.label,
@@ -82,7 +81,7 @@ export function toLocalModelListings(listings: readonly LocalModelListing[]): Lo
  * prompt read short on a Mac. The default is the model's full window.
  */
 export function localContextWindowOptions(maximum: number) {
-  const stops = [...[8_192, 16_384, 32_768].filter((n) => n < maximum), maximum];
+  const stops = [...[8_192, 16_384, 32_768, 65_536].filter((n) => n < maximum), maximum];
   return stops.map((tokens) => ({
     value: String(tokens),
     label: `${Math.round(tokens / 1024)}K`,

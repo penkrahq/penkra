@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LOCAL_MODEL_CATALOG, findLocalModel, localModelAvailability } from "./localModelCatalog.ts";
+import { LOCAL_MODEL_CATALOG, findLocalModel, localModelAvailability, localModelForMachine } from "./localModelCatalog.ts";
 
 const GB = 1024 ** 3;
 
@@ -20,5 +20,18 @@ describe("localModelAvailability", () => {
 
   it("offers at least one model for an 8 GB Mac", () => {
     expect(LOCAL_MODEL_CATALOG.some((m) => localModelAvailability(m, 8 * GB).kind === "available")).toBe(true);
+  });
+});
+
+describe("localModelForMachine", () => {
+  it("gives Ornith 35B a 128K cap only on Macs with 48 GB or more", () => {
+    const entry = findLocalModel("ornith-1.5-35b-a3b")!;
+    expect(localModelForMachine(entry, 32 * GB).contextTokens).toBe(65_536);
+    expect(localModelForMachine(entry, 64 * GB).contextTokens).toBe(131_072);
+  });
+
+  it("leaves models without a larger cap unchanged", () => {
+    const entry = findLocalModel("qwen3.5-9b")!;
+    expect(localModelForMachine(entry, 128 * GB)).toBe(entry);
   });
 });

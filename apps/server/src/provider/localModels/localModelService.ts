@@ -15,6 +15,7 @@ import {
   LOCAL_MODEL_CATALOG,
   findLocalModel,
   localModelAvailability,
+  localModelForMachine,
   type LocalModelEntry,
 } from "./localModelCatalog.ts";
 import {
@@ -69,9 +70,14 @@ export class LocalModelService {
     this.#fetch = options.fetchImpl ?? fetch;
   }
 
+  /** The catalog as it applies to this Mac (context caps scale with memory). */
+  catalog(): LocalModelEntry[] {
+    return LOCAL_MODEL_CATALOG.map((entry) => localModelForMachine(entry, this.#totalMemoryBytes));
+  }
+
   async list(): Promise<LocalModelListing[]> {
     return Promise.all(
-      LOCAL_MODEL_CATALOG.map(async (entry) => {
+      this.catalog().map(async (entry) => {
         const availability = localModelAvailability(entry, this.#totalMemoryBytes);
         return {
           entry,

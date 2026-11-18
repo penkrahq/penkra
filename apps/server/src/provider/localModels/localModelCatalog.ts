@@ -13,6 +13,8 @@ export interface LocalModelEntry {
   readonly minMemoryGb: number;
   /** Max prompt tokens sent; keeps prefill under the macOS GPU watchdog. */
   readonly contextTokens: number;
+  /** A larger cap for Macs with this much memory, where the model has been tested at it. */
+  readonly largeMemory?: { readonly minMemoryGb: number; readonly contextTokens: number };
   readonly maxOutputTokens: number;
   /** Thinking past this many characters is cut off and the turn answered directly. */
   readonly thinkingBudgetChars: number;
@@ -64,6 +66,8 @@ export const LOCAL_MODEL_CATALOG: readonly LocalModelEntry[] = [
     downloadGb: 19.5,
     minMemoryGb: 32,
     contextTokens: 65_536,
+    // Read 112k tokens correctly in 11 min at 31 GB peak (FINDINGS.md).
+    largeMemory: { minMemoryGb: 48, contextTokens: 131_072 },
     maxOutputTokens: 16_384,
     thinkingBudgetChars: 12_000,
     note: "Strongest. Large download.",
@@ -85,6 +89,14 @@ export function localModelAvailability(
     kind: "insufficient-memory",
     reason: `Needs ${entry.minMemoryGb} GB memory — this Mac has ${machineGb} GB`,
   };
+}
+
+/** The entry as it applies to this Mac: the larger context cap when it has the memory for it. */
+export function localModelForMachine(entry: LocalModelEntry, totalMemoryBytes: number): LocalModelEntry {
+  const machineGb = Math.round(totalMemoryBytes / 1024 ** 3);
+  return entry.largeMemory && machineGb >= entry.largeMemory.minMemoryGb
+    ? { ...entry, contextTokens: entry.largeMemory.contextTokens }
+    : entry;
 }
 
 export function findLocalModel(id: string): LocalModelEntry | null {
