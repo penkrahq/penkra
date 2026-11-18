@@ -63,6 +63,10 @@ Candidates came from Artificial Analysis and model cards (Nov 2026). Each was te
 | Ling-3.0-tiny (rapid-mlx 4-bit) | 4.5 GB | — | — | — | Fails to load in mlx-lm 0.32.2 ("Quantized Bailing V3 kv_b_proj weights are not supported"). |
 | K2 Horizon 3.7B/7B | — | — | — | — | No `k2_horizon` support in mlx-lm yet (PR ml-explore/mlx-lm#1948). |
 
-Verdict: keep Qwen3.5-4B / Qwen3.5-9B / Qwen3.8-27B.
+| Ornith-1.5-35B-A3B (official MLX 4-bit) | 19.5 GB | 5/5 | 5/5 | 39 s (incl. load) | MoE, ~3B active. 23 GB peak. Whole suite 499 s vs 3,132 s for Qwen3.8-27B; median decode 67 tok/s vs 10. 80k-token long-context task in 404 s with no GPU watchdog kill. |
+| Nanbeige4.3-33B (Nurymanau MLX 4-bit) | 18.7 GB | 5/5 | 3/5 | 325 s | Dense. 37 GB peak, ~9 tok/s decode. Wrong answer on long-context-lookup after 43 min, then the GPU watchdog killed the generation thread (`kIOGPUCommandBufferCallbackErrorImpactingInteractivity`). |
+
+Verdict (2026-11-18): Ornith-1.5-35B-A3B replaces Qwen3.8-27B. It matches its score and beats it on every measure (speed, memory, long context); the only cost is a larger download.
+Keep Qwen3.5-4B / Qwen3.5-9B / Ornith-1.5-9B. Nanbeige4.3-33B is not listed: slower, more memory, unstable at long context.
 MiniCPM5-2B is a possible lighter 8 GB option once the proxy cuts off repetition loops.
-Not yet tested because they need about 20 GB of free disk each: Nanbeige4.3-33B (AA index 306, top of the small class) and Ornith-1.5-35B-A3B.
+Ornith-1.5-35B-A3B survived an 80k-token prompt, so its context cap could likely go above 64k; not yet raised.

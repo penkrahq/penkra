@@ -6,7 +6,7 @@ const GB = 1024 ** 3;
 
 describe("localModelAvailability", () => {
   it("lists every model but disables ones that need more memory, with a reason", () => {
-    const big = findLocalModel("qwen3.8-27b")!;
+    const big = findLocalModel("ornith-1.5-35b-a3b")!;
     expect(localModelAvailability(big, 16 * GB)).toEqual({
       kind: "insufficient-memory",
       reason: "Needs 32 GB memory — this Mac has 16 GB",
