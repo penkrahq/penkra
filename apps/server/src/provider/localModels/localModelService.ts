@@ -248,7 +248,7 @@ export class LocalModelService {
       const outgoing: Record<string, unknown> = {
         ...body,
         ...(Array.isArray(body.messages)
-          ? { messages: moveEnvironmentToUser(mergeSystemMessages(body.messages)) }
+          ? { messages: moveEnvironmentToUser(presentAsPenkra(mergeSystemMessages(body.messages))) }
           : {}),
         model: localModelDirectory(this.#stateDir, entry),
         // mlx_lm.server silently defaults to 512 output tokens.
@@ -414,6 +414,29 @@ const ENVIRONMENT_BLOCK = /<env>[\s\S]*?<\/env>\n?/;
  * definitions) then differs per thread and misses the runtime's prompt cache.
  * Moving the block to the first user message keeps the long prefix shared.
  */
+const OPENCODE_IDENTITY = /^You are opencode, an interactive CLI tool that helps users with software engineering tasks\./;
+const OPENCODE_HELP_BLOCK =
+  /If the user asks for help or wants to give feedback inform them of the following:\n(?:- .*\n)+\n?/;
+const OPENCODE_SELF_QUESTIONS = /When the user directly asks about opencode[^\n]*\n\n?/;
+
+/**
+ * Local runs on OpenCode underneath, and OpenCode's system prompt introduces the
+ * model as "opencode" and sends questions about itself to opencode.ai. In
+ * Penkra the user picked a model on their Mac, so say that instead.
+ */
+export function presentAsPenkra(messages: ReadonlyArray<unknown>): unknown[] {
+  const [first, ...rest] = messages as ChatMessage[];
+  if (first?.role !== "system" || typeof first.content !== "string") return [...messages];
+  const content = first.content
+    .replace(
+      OPENCODE_IDENTITY,
+      "You are an AI assistant in Penkra, running entirely on this Mac. You help with software engineering and other tasks.",
+    )
+    .replace(OPENCODE_HELP_BLOCK, "")
+    .replace(OPENCODE_SELF_QUESTIONS, "");
+  return [{ ...first, content }, ...rest];
+}
+
 export function moveEnvironmentToUser(messages: ReadonlyArray<unknown>): unknown[] {
   const [first, ...rest] = messages as ChatMessage[];
   if (first?.role !== "system" || typeof first.content !== "string") return [...messages];

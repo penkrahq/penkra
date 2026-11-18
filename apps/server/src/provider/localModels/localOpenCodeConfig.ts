@@ -45,6 +45,8 @@ export function localModelDescriptors(listings: readonly LocalModelListing[]): P
     upstreamProviderId: LOCAL_OPENCODE_PROVIDER_ID,
     upstreamProviderName: "This Mac",
     ...(index === 0 ? { isDefault: true as const } : {}),
+    contextWindowOptions: localContextWindowOptions(listing.entry.contextTokens),
+    defaultContextWindow: String(listing.entry.contextTokens),
     local: {
       downloadGb: listing.entry.downloadGb,
       downloaded: listing.downloaded,
@@ -71,5 +73,19 @@ export function toLocalModelListings(listings: readonly LocalModelListing[]): Lo
         : l.download.kind === "failed"
           ? { kind: "failed", message: l.download.message }
           : { kind: "idle" },
+  }));
+}
+
+/**
+ * Auto-compaction stops for on-device models. Their windows are far below the
+ * 200K-and-up stops of hosted models, and a smaller window keeps every turn's
+ * prompt read short on a Mac. The default is the model's full window.
+ */
+export function localContextWindowOptions(maximum: number) {
+  const stops = [...[8_192, 16_384, 32_768].filter((n) => n < maximum), maximum];
+  return stops.map((tokens) => ({
+    value: String(tokens),
+    label: `${Math.round(tokens / 1024)}K`,
+    ...(tokens === maximum ? { isDefault: true as const } : {}),
   }));
 }
