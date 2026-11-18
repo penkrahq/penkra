@@ -5129,8 +5129,9 @@ function ChatViewContent({
     },
     [handleModelPickerOpenChange],
   );
+  // Local models run on this Mac: there is no account or Connection to choose.
   const renderComposerConnectionSection = (close: () => void) =>
-    providerConnectionsQuery.data !== undefined ? (
+    selectedProvider !== "local" && providerConnectionsQuery.data !== undefined ? (
       <ComposerConnectionSection
         provider={selectedProvider}
         connections={composerConnectionCandidates}
