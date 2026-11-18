@@ -45,6 +45,18 @@ export const LOCAL_MODEL_CATALOG: readonly LocalModelEntry[] = [
     note: "Best balance of speed and quality.",
   },
   {
+    id: "ornith-1.5-9b",
+    label: "Ornith 1.5 9B",
+    repo: "ornith-ai/Ornith-1.5-9B-MLX-4bit",
+    revision: "main",
+    downloadGb: 5.1,
+    minMemoryGb: 16,
+    contextTokens: 65_536,
+    maxOutputTokens: 16_384,
+    thinkingBudgetChars: 8_000,
+    note: "Tuned for coding agents. Slower than Qwen3.5 9B.",
+  },
+  {
     id: "qwen3.8-27b",
     label: "Qwen3.8 27B",
     repo: "mlx-community/Qwen3.8-27B-4bit",

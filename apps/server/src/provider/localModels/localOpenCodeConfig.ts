@@ -19,7 +19,8 @@ export async function buildLocalOpenCodeProviderConfig(service: LocalModelServic
       [LOCAL_OPENCODE_PROVIDER_ID]: {
         npm: "@ai-sdk/openai-compatible",
         name: "This Mac",
-        options: { baseURL, apiKey: "local" },
+        // No request timeout: a first turn may wait for the model to download.
+        options: { baseURL, apiKey: "local", timeout: false },
         models: Object.fromEntries(
           LOCAL_MODEL_CATALOG.map((m) => [
             m.id,

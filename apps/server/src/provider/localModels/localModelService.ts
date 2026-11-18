@@ -56,6 +56,7 @@ export class LocalModelService {
   readonly #lastPrefix = new Map<string, string>();
   readonly #downloads = new Map<string, { state: LocalModelDownloadState; abort: AbortController | null }>();
   readonly #listeners = new Set<() => void>();
+  readonly #downloadRuns = new Map<string, Promise<void>>();
   #server: Server | null = null;
   #baseUrl: Promise<string> | null = null;
 
@@ -87,9 +88,16 @@ export class LocalModelService {
   }
 
   /** Starts (or joins) a download. Resolves when the model is ready to run. */
-  async download(modelId: string): Promise<void> {
+  download(modelId: string): Promise<void> {
+    const running = this.#downloadRuns.get(modelId);
+    if (running) return running;
+    const run = this.#download(modelId).finally(() => this.#downloadRuns.delete(modelId));
+    this.#downloadRuns.set(modelId, run);
+    return run;
+  }
+
+  async #download(modelId: string): Promise<void> {
     const entry = this.#requireRunnable(modelId);
-    if (this.#downloads.get(modelId)?.state.kind === "downloading") return;
     const abort = new AbortController();
     const set = (state: LocalModelDownloadState) => {
       this.#downloads.set(modelId, { state, abort: state.kind === "downloading" ? abort : null });
@@ -227,7 +235,14 @@ export class LocalModelService {
       const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
       const entry = this.#requireRunnable(String(body.model));
       if (!(await isLocalModelDownloaded(this.#stateDir, entry))) {
-        return json(res, 409, error(`${entry.label} isn't downloaded yet. Download it from the model picker.`));
+        // A turn sent before the model is on disk waits for it (starting the
+        // download if the picker didn't), rather than failing.
+        this.#log(`${entry.id}: turn waiting for download`);
+        try {
+          await this.download(entry.id);
+        } catch (cause) {
+          return json(res, 503, error(`${entry.label} couldn't be downloaded. ${(cause as Error).message}`));
+        }
       }
       const requested = typeof body.max_tokens === "number" ? body.max_tokens : entry.maxOutputTokens;
       const outgoing: Record<string, unknown> = {

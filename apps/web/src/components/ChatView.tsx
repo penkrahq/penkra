@@ -354,6 +354,7 @@ import { getComposerTraitSelection } from "./chat/composerTraits";
 import { resolveRuntimeModelDescriptor } from "./chat/runtimeModelCapabilities";
 import { ProviderHealthBanner } from "./chat/ProviderHealthBanner";
 import { ThreadErrorBanner } from "./chat/ThreadErrorBanner";
+import { LocalModelDownloadBanner } from "./chat/LocalModelDownloadBanner";
 import {
   RateLimitBanner,
   deriveLatestRateLimitStatus,
@@ -6365,6 +6366,9 @@ function ChatViewContent({
           );
         }}
         onReauthenticate={handleManageConnections}
+      />
+      <LocalModelDownloadBanner
+        modelSlug={selectedProvider === "local" ? (selectedModelSelection.model ?? null) : null}
       />
       <RateLimitBanner
         rateLimitStatus={visibleActiveRateLimitStatus}
