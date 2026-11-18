@@ -25,6 +25,7 @@ import {
 } from "./localModelDownloads.ts";
 import { installLocalRuntime } from "./localModelRuntime.ts";
 import { LocalModelSupervisor } from "./localModelSupervisor.ts";
+import { RepetitionGuard } from "./repetitionGuard.ts";
 
 export type LocalModelDownloadState =
   | { readonly kind: "idle" }
@@ -296,12 +297,13 @@ export class LocalModelService {
         for await (const chunk of upstream.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
         return void res.end();
       }
-      const overBudget = await forwardThinkingWithBudget(
+      const outcome = await forwardThinkingWithBudget(
         upstream.body as unknown as AsyncIterable<Uint8Array>,
         (line) => res.write(line),
         entry.thinkingBudgetChars,
       );
-      if (overBudget) {
+      if (outcome === "looping") abort.abort();
+      if (outcome === "over-budget") {
         // Small models can think for minutes on trivial prompts. Stop the
         // thought and answer directly, streaming into the same response.
         abort.abort();
@@ -316,7 +318,7 @@ export class LocalModelService {
           for await (const chunk of direct.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
         }
       }
-      this.#log(`${entry.id}: turn ${Date.now() - t0}ms${overBudget ? ", thinking cut off" : ""}`);
+      this.#log(`${entry.id}: turn ${Date.now() - t0}ms${outcome === "done" ? "" : outcome === "looping" ? ", stopped a repetition loop" : ", thinking cut off"}`);
       res.end();
     } catch (cause) {
       this.#log(`local model proxy: ${(cause as Error).message}`);
@@ -371,15 +373,17 @@ export function mergeSystemMessages(messages: ReadonlyArray<unknown>): unknown[]
 }
 
 /**
- * Forwards an SSE chat stream line by line. Returns true, without forwarding
- * the rest, once the streamed reasoning passes `budgetChars`.
+ * Forwards an SSE chat stream line by line. Stops without forwarding the rest
+ * once the streamed reasoning passes `budgetChars` ("over-budget"), or once the
+ * model is repeating itself ("looping").
  */
 export async function forwardThinkingWithBudget(
   stream: AsyncIterable<Uint8Array>,
   write: (line: string) => void,
   budgetChars: number,
-): Promise<boolean> {
+): Promise<"done" | "over-budget" | "looping"> {
   const decoder = new TextDecoder();
+  const guard = new RepetitionGuard();
   let buffer = "";
   let reasoningChars = 0;
   for await (const chunk of stream) {
@@ -389,21 +393,32 @@ export async function forwardThinkingWithBudget(
       const line = buffer.slice(0, newline + 1);
       buffer = buffer.slice(newline + 1);
       const data = line.startsWith("data:") ? line.slice(5).trim() : "";
+      let looping = false;
       if (data && data !== "[DONE]") {
         try {
           const delta = JSON.parse(data)?.choices?.[0]?.delta;
           const reasoning = delta?.reasoning ?? delta?.reasoning_content;
           if (typeof reasoning === "string") reasoningChars += reasoning.length;
+          const args = (delta?.tool_calls ?? []).map((c: { function?: { arguments?: string } }) => c.function?.arguments ?? "");
+          for (const text of [reasoning, delta?.content, ...args]) {
+            if (typeof text === "string" && guard.push(text)) looping = true;
+          }
         } catch {
           // Not JSON; forward as-is.
         }
       }
+      if (looping) {
+        // End the turn the way a token limit would, so the harness stops cleanly.
+        write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "length" }] })}\n\n`);
+        write("data: [DONE]\n\n");
+        return "looping";
+      }
       write(line);
-      if (reasoningChars > budgetChars) return true;
+      if (reasoningChars > budgetChars) return "over-budget";
     }
   }
   if (buffer) write(buffer);
-  return false;
+  return "done";
 }
 
 const ENVIRONMENT_BLOCK = /<env>[\s\S]*?<\/env>\n?/;

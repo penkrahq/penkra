@@ -43,7 +43,7 @@ describe("forwardThinkingWithBudget", () => {
       (l) => lines.push(l),
       100,
     );
-    expect(over).toBe(false);
+    expect(over).toBe("done");
     expect(lines.join("")).toContain("[DONE]");
   });
 
@@ -54,7 +54,7 @@ describe("forwardThinkingWithBudget", () => {
       (l) => lines.push(l),
       100,
     );
-    expect(over).toBe(true);
+    expect(over).toBe("over-budget");
     expect(lines.join("")).not.toContain("late");
     expect(lines.join("")).not.toContain("[DONE]");
   });

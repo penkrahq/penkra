@@ -12,6 +12,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { RepetitionGuard } from "../../apps/server/src/provider/localModels/repetitionGuard.ts";
 import { TASKS, type Task } from "./tasks.ts";
 
 type Msg = {
@@ -92,6 +93,8 @@ function runTool(root: string, call: ToolCall): { output: string; valid: boolean
   }
 }
 
+let loopsStopped = 0;
+
 type Turn = { ttftMs: number; decodeTps: number | null; completionTokens: number; promptTokens: number };
 
 async function chat(messages: Msg[]): Promise<{ msg: Msg; turn: Turn }> {
@@ -108,7 +111,10 @@ async function chat(messages: Msg[]): Promise<{ msg: Msg; turn: Turn }> {
   let usage: { prompt_tokens?: number; completion_tokens?: number } = {};
   let buf = "";
   const decoder = new TextDecoder();
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+  // Same loop guard as the Local proxy: a repeating model ends its turn.
+  const guard = new RepetitionGuard();
+  let looped = false;
+  stream: for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
     buf += decoder.decode(chunk, { stream: true });
     let i;
     while ((i = buf.indexOf("\n")) >= 0) {
@@ -130,8 +136,14 @@ async function chat(messages: Msg[]): Promise<{ msg: Msg; turn: Turn }> {
         if (tc.function?.name) calls[at]!.function.name += tc.function.name;
         if (tc.function?.arguments) calls[at]!.function.arguments += tc.function.arguments;
       }
+      const args = (d.tool_calls ?? []).map((c: { function?: { arguments?: string } }) => c.function?.arguments);
+      for (const text of [d.reasoning ?? d.reasoning_content, d.content, ...args]) {
+        if (typeof text === "string" && guard.push(text)) looped = true;
+      }
+      if (looped) break stream;
     }
   }
+  if (looped) loopsStopped++;
   const end = performance.now();
   const completionTokens = usage.completion_tokens ?? 0;
   const decodeSec = first ? (end - first) / 1000 : 0;
@@ -234,7 +246,7 @@ const summary = {
   peakRssMb: Math.max(0, ...results.map((r) => r.rssMb ?? 0)) || null,
   results,
 };
-console.log(`\n${LABEL}: basic ${summary.basicPassed}/${summary.basicTotal}, full ${summary.fullPassed}/${summary.fullTotal}`);
+console.log(`\n${LABEL}: basic ${summary.basicPassed}/${summary.basicTotal}, full ${summary.fullPassed}/${summary.fullTotal}, loops stopped ${loopsStopped}`);
 const out = args.get("out") ?? path.join(import.meta.dir, "results", `${LABEL.replace(/[^\w.-]+/g, "_")}.json`);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(summary, null, 2));

@@ -68,5 +68,5 @@ Candidates came from Artificial Analysis and model cards (Nov 2026). Each was te
 
 Verdict (2026-11-18): Ornith-1.5-35B-A3B replaces Qwen3.8-27B. It matches its score and beats it on every measure (speed, memory, long context); the only cost is a larger download.
 Keep Qwen3.5-4B / Qwen3.5-9B / Ornith-1.5-9B. Nanbeige4.3-33B is not listed: slower, more memory, unstable at long context.
-MiniCPM5-2B is a possible lighter 8 GB option once the proxy cuts off repetition loops.
+MiniCPM5-2B, re-run 3× with the repetition guard (2026-11-18): 8/10, 7/10, 6/10. The guard stopped one exact loop; two other tasks still ran ~6 min on non-exact degenerate output, and one run hit the GPU watchdog. Not listed: too unreliable even for 8 GB Macs, where Qwen3.5-4B stays the pick.
 Ornith-1.5-35B-A3B survived an 80k-token prompt, so its context cap could likely go above 64k; not yet raised.
