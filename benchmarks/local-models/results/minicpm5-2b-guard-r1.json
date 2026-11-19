@@ -1,6 +1,6 @@
 {
   "label": "minicpm5-2b-guard-r1",
-  "model": "/private/tmp/claude-501/-Users-emmanuelgyekyeatta-penkra-Penkra-00000000-0000-4000-8000-000000000000/e5f7d47a-7965-45a1-9082-fef30038ae54/scratchpad/models/minicpm",
+  "model": "openbmb/MiniCPM5-2B-MLX",
   "base": "http://127.0.0.1:49922/v1",
   "at": "2026-11-18T22:15:35.157Z",
   "basicPassed": 5,

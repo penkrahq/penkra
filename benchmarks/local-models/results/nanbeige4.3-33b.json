@@ -1,6 +1,6 @@
 {
   "label": "nanbeige4.3-33b",
-  "model": "/private/tmp/claude-501/-Users-emmanuelgyekyeatta-penkra-Penkra-00000000-0000-4000-8000-000000000000/e5f7d47a-7965-45a1-9082-fef30038ae54/scratchpad/models/nanbeige",
+  "model": "Nurymanau/Nanbeige4.3-33B-MLX-4bit",
   "base": "http://127.0.0.1:49921/v1",
   "at": "2026-11-18T19:44:02.313Z",
   "basicPassed": 5,

@@ -1,6 +1,6 @@
 {
   "label": "ornith-1.5-35b-a3b",
-  "model": "/private/tmp/claude-501/-Users-emmanuelgyekyeatta-penkra-Penkra-00000000-0000-4000-8000-000000000000/e5f7d47a-7965-45a1-9082-fef30038ae54/scratchpad/models/ornith35",
+  "model": "ornith-ai/Ornith-1.5-35B-A3B-MLX-4bit",
   "base": "http://127.0.0.1:49920/v1",
   "at": "2026-11-18T18:40:40.390Z",
   "basicPassed": 5,
