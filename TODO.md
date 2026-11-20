@@ -418,6 +418,8 @@ Commit `Phone: reconnect to the Mac after a relay reconnect` (or the Mac equival
 
 **Cmd+R reloads the focused App tab (operator, 2026-11-19; not released):** like Cmd+W, only while the panel is focused. An App showing a web page reloads the page; any other App gets a fresh renderer on the same tab, route and state, put back where it was shown. Verified in Penkra Dev: renderer 3 → 5, same tab ID, same bounds, visible. With the panel unfocused the key keeps its old meaning.
 
+**Chat videos expand like photos (operator, 2026-11-19; not released):** native video fullscreen took over the whole window. Videos now drop Chromium's fullscreen control and expand (hover button or double-click) into the same in-window overlay as photos; a gallery steps through photos and videos together; Escape closes. Verified in Penkra Dev with a presented clip: overlay opens, window never goes fullscreen.
+
 **Released 0.14.12 (2026-11-12, `v0.14.12`, origin `4a14948cd`):** carries P57, P58, P18 and P21. Published by `release.yml` run 43269770106. `latest-mac.yml` names 0.14.12, the arm64 zip matches SHA256SUMS, it ships `native/penkra-computer` signed with Developer ID `Q3DX82J2GK`, and its designated requirement matches the installed Penkra. Origin takes one squashed commit per release, made from local main without `docs/qa/`, `TODO.md`, the internal notes and the design files. The installed Production app on this Mac is still 0.14.11.
 
 ### P21. After closing a panel tab, the next tab's close button does not appear until the pointer leaves and re-enters (operator, 2026-10-20)
