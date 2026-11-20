@@ -65,7 +65,8 @@ export function ExpandedImageOverlay({
           <XIcon />
         </Button>
         {expandedImageItem.kind === "video" ? (
-          <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+          // Only the video takes input; a tap beside it reaches the dismiss layer.
+          <div className="!pointer-events-none flex min-h-0 w-full flex-1 items-center justify-center">
             <video
               key={expandedImageItem.src}
               src={expandedImageItem.src}
@@ -75,7 +76,7 @@ export function ExpandedImageOverlay({
               controlsList="nofullscreen"
           data-penkra-video
               disablePictureInPicture
-              className="max-h-full max-w-full rounded-md"
+              className="pointer-events-auto max-h-full max-w-full rounded-md"
               aria-label={expandedImageItem.name}
             />
           </div>
