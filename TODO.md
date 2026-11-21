@@ -1390,6 +1390,17 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 3. **One session.** The window and every account call read the same session, so a lapse shows as signed out in the UI, never as signed in while account calls refuse. A refresh that fails is logged with its reason.
 4. **Live check:** after the fix, `workbase organizations list` and `penkra app status` answer from a thread without a manual sign-out, and still answer after an update and a restart.
 
+**Findings (2026-11-21, steps 1 and 2 done):**
+- **Two sources, confirmed.** The window's "signed in" is the cached user record `penkra-account.local_cache` (`AccountSessionCache.read`, `apps/desktop/src/accountSessionCache.ts:17`, served by `accountAuth.getState` in `apps/desktop/src/accountAuth.ts:263`). Account calls use the Better Auth cookie `signInClient.getCookie()` (`accountAuth.ts:367`), read by `appIdentityToken.ts:22` and `appRegistryClient.ts:652`.
+- **Why they disagree.** Better Auth Electron 1.6.25 `getCookie` drops any cookie whose stored expiry has passed (`@better-auth/electron/dist/client.mjs:479`), so an expired session yields `""`. Both callers refuse on an empty cookie *before sending*, so no request returns 401 and the invalidation in `accountAuth.ts` `fetch` (which needs a 401 with a cookie) never runs. Nothing clears `local_cache`, so the window stays signed in.
+- **Why it lapses.** `penkra-backend/apps/server/src/lib/account-auth.ts` sets no `session` options, so the Better Auth defaults apply: a 7-day session, extended only when `get-session` is called. The desktop calls `get-session` once, at launch (`accountAuth.ts:330`). A run that stays open past expiry, or a week without relaunching, lets it lapse.
+- **Timeline from `desktop.log`.** The first lapse: refusals at 2026-11-11 21:54Z, then 11-12 03:54, 09:23 and 15:23 (the 6-hourly App update retry). The 11-12 18:46Z launch found `session-absent` and cleared the cache ("Session invalidated"), so he saw signed out and signed in again. The second lapse: run `d6592f078c92` launched 2026-11-20 02:16Z, passed the launch check, and was still running when the session expired. The refusals at 11-21 01:50Z and 02:17Z are update retries inside that run, not launches, so no check ran. The update dates (0.14.12-0.14.14) are not the cause.
+
+**Fix (step 3):**
+- Derive "signed in" from the same cookie: when `getCookie()` is empty, or the stored session cookie's expiry has passed, clear `local_cache` and broadcast `userUpdated(null)`. Do this in `getState`, and before the identity-token and registry calls.
+- Keep the session alive while Penkra runs: call `get-session` on a timer (for example every 12 h, and on resume from sleep) so Better Auth's sliding refresh extends the cookie. A failed refresh is logged with its status.
+- Tests: an expired stored cookie makes `getState` unauthenticated and broadcasts null; a refresh with set-cookie extends the expiry.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
