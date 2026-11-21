@@ -111,7 +111,7 @@ import {
   AppFileWatchStore,
   AppSimulatorSurfaceStore,
 } from "./appTabResourceStores";
-import { resolveBackendNodeArgs } from "./backendNodeOptions";
+import { packagedNodeArgs, resolveBackendNodeArgs } from "./backendNodeOptions";
 import { ActiveWorkPowerBlocker } from "./activeWorkPowerBlocker";
 import { DesktopRunningWorkClient } from "./desktopRunningWorkClient";
 import { stripPackagedDiagnosticsQaEnvironment } from "./diagnosticsQaEnvironment";
@@ -5145,11 +5145,14 @@ function backendNodeArgs(): string[] {
     BACKEND_MAX_OLD_SPACE_ENV_KEYS.map((key) => process.env[key]).find(
       (value) => value !== undefined && value.trim().length > 0,
     ) ?? null;
-  return resolveBackendNodeArgs({
-    configuredMaxOldSpaceMb,
-    existingNodeOptions: process.env.NODE_OPTIONS,
-    totalMemoryBytes: OS.totalmem(),
-  });
+  return [
+    ...resolveBackendNodeArgs({
+      configuredMaxOldSpaceMb,
+      existingNodeOptions: process.env.NODE_OPTIONS,
+      totalMemoryBytes: OS.totalmem(),
+    }),
+    ...packagedNodeArgs(app.isPackaged),
+  ];
 }
 
 function backendEnv(): NodeJS.ProcessEnv {
