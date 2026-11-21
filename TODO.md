@@ -1401,6 +1401,11 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 - Keep the session alive while Penkra runs: call `get-session` on a timer (for example every 12 h, and on resume from sleep) so Better Auth's sliding refresh extends the cookie. A failed refresh is logged with its status.
 - Tests: an expired stored cookie makes `getState` unauthenticated and broadcasts null; a refresh with set-cookie extends the expiry.
 
+**Done (2026-11-21):**
+- Backend: sessions last a year and renew daily while in use (`penkra-backend` `ae1149e`, deployed by run 44861986232; CI fixed by setting `HOME` on the h-prod runner, `penkra-backend` follow-up commit). `/health`, `/ready` and unauthenticated `get-session` checked after deploy.
+- Desktop: a saved user whose cookie is missing or expired is signed out (window, `getState`, and every account call), and a running Penkra checks in every 12 h and on wake (`apps/desktop/src/accountAuth.ts`, tests in `accountAuth.test.ts`; all four fail on the old code). Ships with the next desktop release.
+- Remaining live check (step 4): after the next desktop release, `workbase organizations list` and `penkra app status` still answer from a thread after several days open.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
