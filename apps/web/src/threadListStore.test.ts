@@ -12,7 +12,11 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./nativeApi", () => ({
   ensureNativeApi: () => ({
-    cleanCore: { getThread: api.getThread, onSidebarChange: api.onSidebarChange, listThreads: api.listThreads },
+    cleanCore: {
+      getThread: api.getThread,
+      onSidebarChange: api.onSidebarChange,
+      listThreads: api.listThreads,
+    },
   }),
 }));
 
@@ -59,9 +63,15 @@ describe("thread list after a reconnect", () => {
   it("a page read that finds a running row now idle tells the row listeners, so the shell follows", async () => {
     api.getThread.mockResolvedValueOnce(row("running", "2026-11-21T09:11:53.250Z"));
     const seen: Array<{ state: unknown }> = [];
-    const stop = subscribeThreadRowChanges((_change, r) => seen.push({ state: (r as { state: unknown }).state }), () => undefined);
+    const stop = subscribeThreadRowChanges(
+      (_change, r) => seen.push({ state: (r as { state: unknown }).state }),
+      () => undefined,
+    );
     await loadThread("t1" as never);
-    api.listThreads.mockResolvedValueOnce({ threads: [row("idle", "2026-11-21T09:12:21.304Z")], nextCursor: null });
+    api.listThreads.mockResolvedValueOnce({
+      threads: [row("idle", "2026-11-21T09:12:21.304Z")],
+      nextCursor: null,
+    });
     await loadThreadPage({ spaceId: "s" as never, folderId: null });
     expect(getThreadListById().get("t1")).toMatchObject({ state: "idle" });
     expect(seen).toEqual([{ state: "idle" }]);

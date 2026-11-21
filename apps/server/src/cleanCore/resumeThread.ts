@@ -54,7 +54,10 @@ export const resumeThread = (input: {
 export const shouldResumeAfterRestart = (threadId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const [thread] = yield* sql<{ readonly archivedAt: string | null; readonly deletedAt: string | null }>`
+    const [thread] = yield* sql<{
+      readonly archivedAt: string | null;
+      readonly deletedAt: string | null;
+    }>`
       SELECT archived_at AS "archivedAt", deleted_at AS "deletedAt" FROM threads WHERE id = ${threadId}`;
     if (!thread || thread.archivedAt !== null || thread.deletedAt !== null) return false;
     const [last] = yield* sql<{ readonly origin: string | null }>`

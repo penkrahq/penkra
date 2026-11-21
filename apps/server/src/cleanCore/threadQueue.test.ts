@@ -5,7 +5,12 @@ import { Effect } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { enqueueMessage, planSend, readThreadQueue } from "./threadQueue.ts";
-import { createThread, makeThreadPublisher, setThreadArchived, setThreadState } from "./threadStore.ts";
+import {
+  createThread,
+  makeThreadPublisher,
+  setThreadArchived,
+  setThreadState,
+} from "./threadStore.ts";
 import { settleRunningThreadsOnStartup } from "./providerStreamConsumer.ts";
 import { resumeThreadsCutOffByRestart, shouldResumeAfterRestart } from "./resumeThread.ts";
 import { ThreadPublisher } from "./ThreadPublisher.ts";
@@ -93,20 +98,24 @@ it.effect("a restart returns the threads it cut off, and only the right ones res
     Effect.gen(function* () {
       yield* runMigrations();
       yield* seedThreadFolderFixture("core-test-folder", "space-1");
-      for (const id of ["user-turn", "resume-turn", "archived", "idle"]) yield* createThread(thread(id));
+      for (const id of ["user-turn", "resume-turn", "archived", "idle"])
+        yield* createThread(thread(id));
       yield* userItem("user-turn", 1, "user");
       yield* userItem("resume-turn", 1, "user");
       yield* userItem("resume-turn", 2, "recovery");
       yield* userItem("archived", 1, "user");
       yield* setThreadArchived("archived", restartAt, restartAt, null);
-      for (const id of ["user-turn", "resume-turn", "archived"]) yield* setThreadState(id, "running", "turn-1", null, restartAt);
+      for (const id of ["user-turn", "resume-turn", "archived"])
+        yield* setThreadState(id, "running", "turn-1", null, restartAt);
 
-      const publisher = makeThreadPublisher();
+      const base = makeThreadPublisher();
       const notified: Array<{ threadId: string; body: string }> = [];
-      const publishNotification = publisher.publishNotification.bind(publisher);
-      publisher.publishNotification = (notification) => {
-        notified.push({ threadId: notification.threadId, body: notification.body });
-        publishNotification(notification);
+      const publisher: typeof base = {
+        ...base,
+        publishNotification: (notification) => {
+          notified.push({ threadId: notification.threadId, body: notification.body });
+          base.publishNotification(notification);
+        },
       };
       const cutOff = yield* settleRunningThreadsOnStartup(publisher, restartAt);
       assert.deepStrictEqual([...cutOff].sort(), ["archived", "resume-turn", "user-turn"]);
@@ -128,7 +137,9 @@ it.effect("a restart returns the threads it cut off, and only the right ones res
         } as never),
       );
       assert.deepStrictEqual(sent, ["user-turn"]);
-      assert.deepStrictEqual(notified, [{ threadId: "resume-turn", body: "Stopped before finishing" }]);
+      assert.deepStrictEqual(notified, [
+        { threadId: "resume-turn", body: "Stopped before finishing" },
+      ]);
     }),
   ),
 );

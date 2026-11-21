@@ -194,7 +194,8 @@ export async function refreshThreadPage(threadId: ThreadId): Promise<void> {
 function resyncAfterReconnect(): void {
   for (const key of pages.keys()) {
     const [spaceId, folderId] = JSON.parse(key) as [SpaceId, FolderId | null];
-    if (!pendingPages.has(key)) void readThreadPage({ spaceId, folderId }, null).catch(() => undefined);
+    if (!pendingPages.has(key))
+      void readThreadPage({ spaceId, folderId }, null).catch(() => undefined);
   }
   // Pages cover the listed rows; a row read on its own that still says running
   // is the one a missed turn end leaves spinning.
