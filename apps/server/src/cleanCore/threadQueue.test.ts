@@ -7,7 +7,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { enqueueMessage, planSend, readThreadQueue } from "./threadQueue.ts";
 import { createThread, makeThreadPublisher, setThreadArchived, setThreadState } from "./threadStore.ts";
 import { settleRunningThreadsOnStartup } from "./providerStreamConsumer.ts";
-import { shouldResumeAfterRestart } from "./resumeThread.ts";
+import { resumeThreadsCutOffByRestart, shouldResumeAfterRestart } from "./resumeThread.ts";
+import { ThreadPublisher } from "./ThreadPublisher.ts";
+import { ThreadSender } from "./ThreadSender.ts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import * as NodeSqliteClient from "../persistence/NodeSqliteClient.ts";
 
@@ -99,14 +101,34 @@ it.effect("a restart returns the threads it cut off, and only the right ones res
       yield* setThreadArchived("archived", restartAt, restartAt, null);
       for (const id of ["user-turn", "resume-turn", "archived"]) yield* setThreadState(id, "running", "turn-1", null, restartAt);
 
-      const cutOff = yield* settleRunningThreadsOnStartup(makeThreadPublisher(), restartAt);
+      const publisher = makeThreadPublisher();
+      const notified: Array<{ threadId: string; body: string }> = [];
+      const publishNotification = publisher.publishNotification.bind(publisher);
+      publisher.publishNotification = (notification) => {
+        notified.push({ threadId: notification.threadId, body: notification.body });
+        publishNotification(notification);
+      };
+      const cutOff = yield* settleRunningThreadsOnStartup(publisher, restartAt);
       assert.deepStrictEqual([...cutOff].sort(), ["archived", "resume-turn", "user-turn"]);
+      // The cut-off itself notifies nobody: those threads continue on their own.
+      assert.deepStrictEqual(notified, []);
 
       // A turn the user started continues; a cut-off automatic continuation
       // doesn't (no restart loop); archived threads stay put.
       assert.strictEqual(yield* shouldResumeAfterRestart("user-turn"), true);
       assert.strictEqual(yield* shouldResumeAfterRestart("resume-turn"), false);
       assert.strictEqual(yield* shouldResumeAfterRestart("archived"), false);
+
+      // Only a thread that will not continue tells the operator it stopped.
+      const sent: string[] = [];
+      yield* resumeThreadsCutOffByRestart(cutOff).pipe(
+        Effect.provideService(ThreadPublisher, publisher as never),
+        Effect.provideService(ThreadSender, {
+          send: (input: { threadId: string }) => Effect.sync(() => void sent.push(input.threadId)),
+        } as never),
+      );
+      assert.deepStrictEqual(sent, ["user-turn"]);
+      assert.deepStrictEqual(notified, [{ threadId: "resume-turn", body: "Stopped before finishing" }]);
     }),
   ),
 );
