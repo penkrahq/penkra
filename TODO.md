@@ -1406,6 +1406,16 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 - Desktop: a saved user whose cookie is missing or expired is signed out (window, `getState`, and every account call), and a running Penkra checks in every 12 h and on wake (`apps/desktop/src/accountAuth.ts`, tests in `accountAuth.test.ts`; all four fail on the old code). Ships with the next desktop release.
 - Remaining live check (step 4): after the next desktop release, `workbase organizations list` and `penkra app status` still answer from a thread after several days open.
 
+### P60. Sidebar spinner stays on after a turn ends (operator, 2026-11-21; fixed in `d0766fa07`, not released)
+
+**Cause, from the live window:** Strategy's turn ended at 09:12:21Z, but the turn-end change was pushed while the window was reconnecting (streams cut at 09:12:29.8Z), and the sidebar stream does not replay. A later page read made the thread list idle, but page reads did not reach the row listeners, so the thread shell kept its running session from 09:11:53Z. The pill shows Working when the session says running, so the spinner stayed until a visit pushed a real change at 09:29:30Z.
+
+**Fix:** `apps/web/src/threadListStore.ts` re-reads loaded pages and running rows when the transport reopens, and page reads pass changed rows to the row listeners. Tests in `threadListStore.test.ts` (two of three fail on the old code).
+
+**Open, not scheduled:**
+- The turn-end write held the SQLite connection for 8254 ms (`sqlite transaction held connection`, 09:12:21.307Z to 09:12:29.562Z). Find what in the `turn.ended` transaction takes 8 s; that stall is what made the missed push possible.
+- Production builds accept `SIGUSR1` and open a Node inspector on 127.0.0.1:9229 (checked 2026-11-21 on 0.14.16). Turn off the Electron `EnableNodeCliInspectArguments` fuse (and check the related inspect fuses) for release builds.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
