@@ -1375,6 +1375,21 @@ Done when the three providers pass and OpenAI's plugin is no longer needed for C
 
 **Live check on Dev 2:** grant once, update a provider, open a new thread, and repeat the task. No prompt appears. Record it in `docs/qa/`.
 
+### P59. Signed in on screen, but Penkra's account calls say "Sign in" (operator, 2026-11-21; desktop, now; investigate first)
+
+**What the operator saw:** he is signed in to Penkra and working in it, yet App commands that need his Penkra account fail. WorkBase on Production answers "Sign in to request an Account identity token." for every read (`workbase organizations list`, `workbase compute facts`), and `penkra app status` answers "Sign in to use the Penkra App registry." He is signing out and in again as a one-time recovery; the defect stays open until the cause is known.
+
+**Evidence (2026-11-21):**
+- `desktop.log`: App registry automatic updates fail with "Sign in to use the Penkra App registry" from 2026-11-11 21:54Z to 2026-11-21 02:17Z (28 lines in the current log, 16 in the rotated one), in Spaces `penkra-personal`, `0b7995fe-…` and `3de7af8b-…`. The working installs stay active, so nothing visible broke.
+- Before 2026-11-11 the same WorkBase reads worked from threads. The first refusals seen in threads were on 2026-11-20.
+- The window shows him signed in throughout, so the session the UI reads and the one used for account tokens and the registry are different, or the second expired without the UI knowing. [UNVERIFIED: which.]
+
+**Steps:**
+1. **Find the two sources.** Name the code that decides "signed in" for the window and the code that issues the Account identity token and the registry credential. Cite file:line for each.
+2. **Find why the second lapsed on 2026-11-11.** Expiry, a failed refresh, an update (0.14.12 was installed 2026-11-12, 0.14.13 on 11-14, 0.14.14 on 11-16), or the Space. Read the server and desktop logs around 2026-11-11 21:54Z.
+3. **One session.** The window and every account call read the same session, so a lapse shows as signed out in the UI, never as signed in while account calls refuse. A refresh that fails is logged with its reason.
+4. **Live check:** after the fix, `workbase organizations list` and `penkra app status` answer from a thread without a manual sign-out, and still answer after an update and a restart.
+
 ## 2. Rules the built design must keep true
 
 These are built. Step C and later must not reintroduce anything they forbid; the final checks (F, G, 6) verify them.
