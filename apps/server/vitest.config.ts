@@ -12,6 +12,7 @@ export default mergeConfig(
         "src/cleanCore/threadQueue.test.ts",
         "src/cleanCore/deliverMessageStop.test.ts",
         "src/persistence/SqliteSafety.test.ts",
+        "src/persistence/diskFullMessage.test.ts",
         "src/provider/providerConnectionManifests.test.ts",
         "src/provider/providerCredentialBroker.test.ts",
         "src/remoteLink/relaySessions.test.ts",

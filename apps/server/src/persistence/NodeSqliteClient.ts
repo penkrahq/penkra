@@ -28,6 +28,16 @@ import {
   isSqliteIoError,
 } from "./SqliteSafety.ts";
 
+export const DISK_FULL_MESSAGE =
+  "The disk is full. Free up space and Penkra will continue automatically; nothing is lost.";
+const DISK_FULL_PATTERN = /database or disk is full|SQLITE_FULL|ENOSPC|no space left on device/i;
+export const isDiskFullError = (cause: unknown): boolean =>
+  DISK_FULL_PATTERN.test(
+    cause instanceof Error
+      ? `${cause.message} ${(cause as { code?: string }).code ?? ""}`
+      : String(cause),
+  );
+
 export { isSqliteCorruptionError, isSqliteIoError } from "./SqliteSafety.ts";
 
 const ATTR_DB_SYSTEM_NAME = "db.system.name";
@@ -111,8 +121,11 @@ const makeWithDatabase = (
 
       const statementReaderCache = new WeakMap<StatementSync, boolean>();
       let fatalSqlError: SqlError | null = null;
-      const makeSqlError = (cause: unknown, message: string): SqlError => {
+      const makeSqlError = (cause: unknown, rawMessage: string): SqlError => {
         if (fatalSqlError !== null) return fatalSqlError;
+        // A full disk is something the user can fix and the app recovers from:
+        // say that instead of showing the raw statement.
+        const message = isDiskFullError(cause) ? DISK_FULL_MESSAGE : rawMessage;
         const error = new SqlError({ reason: classifySqliteError(cause, { message }) });
         if (isFatalSqliteDatabaseError(cause)) {
           fatalSqlError = error;
