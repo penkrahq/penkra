@@ -39,7 +39,11 @@ for (const type of ["mousedown", "keydown"] as const) {
       ipcRenderer.send(IPC.panelFocus.shellInteraction, context.insidePanel);
       const command =
         type === "keydown"
-          ? shouldRouteShellPanelClose(process.platform, event as KeyboardEvent, context.insidePanel)
+          ? shouldRouteShellPanelClose(
+              process.platform,
+              event as KeyboardEvent,
+              context.insidePanel,
+            )
           : null;
       if (command) {
         event.preventDefault();
