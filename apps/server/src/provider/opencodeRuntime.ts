@@ -52,6 +52,7 @@ import {
   teardownEffectProcessTree,
   teardownProviderProcessTree,
 } from "./supervisedProcessTeardown.ts";
+import { trackOpenCodeServer } from "./orphanedOpenCodeServers.ts";
 import { isWindowsShellCommandMissingResult } from "../shell-command-detection.ts";
 
 const DEFAULT_OPENCODE_SERVER_TIMEOUT_MS = 20_000;
@@ -674,6 +675,7 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
                 }),
             ),
           );
+        const untrackServer = trackOpenCodeServer(Number(child.pid));
         let requestedStop = false;
         let exitCause: string | null = null;
         const diagnostics = makeProviderProcessDiagnostics({
@@ -685,6 +687,7 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
         // Observe native completion independently of the stream-reader scope: that
         // scope is interrupted before its process teardown finalizer runs.
         void Effect.runPromise(Effect.exit(child.exitCode)).then((exit) => {
+          untrackServer();
           if (Exit.isSuccess(exit)) diagnostics.recordExit(Number(exit.value), null);
           else {
             exitCause = redactProviderProcessOutput(Cause.pretty(exit.cause));

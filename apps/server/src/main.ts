@@ -36,6 +36,7 @@ import { makeServerApplicationLayers } from "./serverLayers";
 import { startThreadRetentionJob } from "./threadRetention.ts";
 import { ThreadReads } from "./cleanCore/ThreadReads";
 import { ThreadPublisher, ThreadPublisherLive } from "./cleanCore/ThreadPublisher.ts";
+import { stopOrphanedOpenCodeServers } from "./provider/orphanedOpenCodeServers.ts";
 import { ensurePinnedProviderRuntimes } from "./provider/ensurePinnedProviderRuntimes";
 import { ProviderAdapterRegistry } from "./provider/Services/ProviderAdapterRegistry";
 import { ProviderInstallationRepository } from "./persistence/Services/ProviderInstallations";
@@ -406,6 +407,13 @@ const makeServerProgram = (input: CliInput) => {
 
     yield* serverSettings.start;
     const providerAdapters = yield* ProviderAdapterRegistry;
+    yield* Effect.promise(() => stopOrphanedOpenCodeServers({ stateDir: config.stateDir })).pipe(
+      Effect.tap((pids) =>
+        pids.length === 0
+          ? Effect.void
+          : Effect.logWarning("stopped OpenCode servers left by an earlier run", { pids }),
+      ),
+    );
     yield* runStartupStage(
       "provider-runtimes.ensure-pinned",
       ensurePinnedProviderRuntimes({

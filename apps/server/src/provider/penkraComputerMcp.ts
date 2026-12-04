@@ -97,7 +97,12 @@ process.stdin.on("data", (chunk) => {
     child.stdin.write(line);
   }
 });
-process.stdin.on("end", () => { if (buffer) child.stdin.write(buffer); child.stdin.end(); });
+process.stdin.on("end", () => {
+  if (buffer) child.stdin.write(buffer);
+  child.stdin.end();
+  // The provider is gone. A driver that ignores the closed pipe must not outlive it.
+  setTimeout(() => child.kill("SIGKILL"), 3000).unref();
+});
 `;
 
 // macOS 27 (Darwin 26) renamed the Accessibility pane.
