@@ -26,4 +26,8 @@ export type FsGetMetadataResponse = {
    * File modification time in Unix milliseconds when available, otherwise `0`.
    */
   modifiedAtMs: number;
+  /**
+   * Size in bytes if the path resolves to a regular file, otherwise null. Older servers omit this field.
+   */
+  sizeBytes?: number | null;
 };

@@ -12,6 +12,7 @@ import type { InitializeParams } from "./InitializeParams";
 import type { RequestId } from "./RequestId";
 import type { AccountSessionsListParams } from "./v2/AccountSessionsListParams";
 import type { AccountSessionsSwitchParams } from "./v2/AccountSessionsSwitchParams";
+import type { AccountVoiceSettingsWriteParams } from "./v2/AccountVoiceSettingsWriteParams";
 import type { AppsInstalledParams } from "./v2/AppsInstalledParams";
 import type { AppsListParams } from "./v2/AppsListParams";
 import type { AppsReadParams } from "./v2/AppsReadParams";
@@ -430,6 +431,12 @@ export type ClientRequest =
       params: ConsumeAccountRateLimitResetCreditParams;
     }
   | { method: "account/usage/read"; id: RequestId; params?: GetAccountTokenUsageParams | undefined }
+  | { method: "account/voiceSettings/read"; id: RequestId; params: undefined }
+  | {
+      method: "account/voiceSettings/write";
+      id: RequestId;
+      params: AccountVoiceSettingsWriteParams;
+    }
   | { method: "account/workspaceMessages/read"; id: RequestId; params: undefined }
   | {
       method: "account/sendAddCreditsNudgeEmail";

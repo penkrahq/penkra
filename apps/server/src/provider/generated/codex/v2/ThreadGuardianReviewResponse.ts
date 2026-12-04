@@ -4,9 +4,10 @@
 import type { ThreadGuardianAssessment } from "./ThreadGuardianAssessment";
 
 export type ThreadGuardianReviewResponse = {
-  callId: string;
   /**
-   * Null when current policy or a remembered approval skips review.
+   * True if Codex used the supplied root evidence.
    */
-  assessment: ThreadGuardianAssessment | null;
+  usedRootEvidence?: boolean;
+  callId: string;
+  assessment: ThreadGuardianAssessment;
 };

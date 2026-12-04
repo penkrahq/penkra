@@ -23,6 +23,11 @@ export type ListMcpServerStatusParams = {
    */
   serverName?: string | null;
   /**
+   * Return only tools whose `_meta.connector_id` or `_meta.connectorId` equals this ID.
+   * Selected servers with no matching tools still appear on the page.
+   */
+  connectorId?: string | null;
+  /**
    * Select this environment's registration. Requires `serverName` and `threadId`.
    * When omitted, a named request uses the same server as older clients.
    */
