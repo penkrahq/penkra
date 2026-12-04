@@ -35,15 +35,11 @@ locally during the bump; hash verification is not a substitute for cross-platfor
 Pins only move when someone bumps them, and 0.14.x through 0.15.1 shipped five weeks behind
 (Codex 0.163.0 while 0.172.0 was out, which hid GPT-6.2: it needs client 0.166.0). So:
 
-- The weekly **Provider runtime updates** workflow (`.github/workflows/provider-runtimes.yml`)
-  runs `providers:check`, runs `providers:bump` (the real-binary contract gate) for each
-  provider with a newer stable version, and opens one pull request per provider that passes.
-  A failing gate opens an issue and leaves the pin alone. It never publishes or activates
-  anything; a person merges the pull request and cuts the release.
-- Before every release, run `bun run providers:check` and merge or consciously skip each open
-  `provider-bump/*` pull request. "Unchanged" in the release notes must be a decision.
-- **OpenCode 2.x is not proposed automatically.** Upstream still publishes 1.x as `latest`
-  (npm and GitHub); 2.x ships only as GitHub binaries with no matching `@opencode-ai/sdk`.
+- Before every release, run `bun run providers:check`, then bump or consciously skip each provider
+  with a newer version. "Unchanged" in the release notes must be a decision. Nothing checks or
+  bumps on a schedule.
+- **OpenCode 2.x is skipped for now.** `providers:check` reports 2.x because it
+  is GitHub's latest, but npm `latest` is still 1.x and there is no matching `@opencode-ai/sdk`.
   `providers:bump opencode 2.4.2 --sdk-version=1.19.6` runs the contract gate against it and
   fails: 2.x removes `--pure` and the `export`/`import` commands the adapter uses, serves from
   a background service with a server password, and the session-routing and
