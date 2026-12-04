@@ -2024,6 +2024,7 @@ export class AppTabViewHost implements AppTabHost {
     record: AppTabRecord,
     url: string,
     chromiumWebContents?: WebContents,
+    inheritedPreferences?: Electron.WebPreferences,
   ): HostedPage {
     const partition = this.#browserPartition(record);
     this.#browserSessionPolicy.ensureConfigured(partition);
@@ -2031,6 +2032,8 @@ export class AppTabViewHost implements AppTabHost {
       ? new WebContentsView({ webContents: chromiumWebContents })
       : new WebContentsView({
           webPreferences: {
+            // Carries the opener frame's sandbox restrictions into the new page.
+            ...inheritedPreferences,
             partition,
             contextIsolation: true,
             nodeIntegration: false,
@@ -2247,8 +2250,34 @@ export class AppTabViewHost implements AppTabHost {
               webContents?: WebContents;
             }
           ).webContents;
-          if (!popupContents) throw new Error("Chromium did not provide popup WebContents.");
-          return this.#adoptHostedPopup(record, page, details.url, popupContents).view.webContents;
+          if (popupContents) {
+            return this.#adoptHostedPopup(record, page, details.url, popupContents).contents;
+          }
+          // Cmd/Shift-clicked links and form buttons have no opener handshake, so Chromium
+          // creates no WebContents and leaves the navigation to us. Electron ignores the
+          // returned contents in this case.
+          const { postBody } = details;
+          if (!postBody) {
+            void this.openSibling(record.descriptor.id, {
+              route: "/",
+              state: { url: details.url },
+            });
+            return contents;
+          }
+          const popup = this.#adoptHostedPopup(
+            record,
+            page,
+            details.url,
+            undefined,
+            options.webPreferences,
+          );
+          const boundary = postBody.boundary ? `; boundary=${postBody.boundary}` : "";
+          void this.#loadHostedPage(record, popup, details.url, {
+            httpReferrer: details.referrer,
+            postData: postBody.data as NonNullable<Electron.LoadURLOptions["postData"]>,
+            extraHeaders: `content-type: ${postBody.contentType}${boundary}`,
+          });
+          return popup.contents;
         },
       };
     });
@@ -2258,9 +2287,11 @@ export class AppTabViewHost implements AppTabHost {
     record: AppTabRecord,
     opener: HostedPage,
     url: string,
-    contents: WebContents,
+    contents: WebContents | undefined,
+    inheritedPreferences?: Electron.WebPreferences,
   ): HostedPage {
-    const popup = this.#createHostedPage(record, url, contents);
+    const popup = this.#createHostedPage(record, url, contents, inheritedPreferences);
+    popup.isPopup = true;
     popup.id = opener.id;
     popup.state = { ...popup.state, id: opener.id };
     const window = record.ownerWindowId === null ? null : this.#windowById(record.ownerWindowId);
@@ -2331,7 +2362,12 @@ export class AppTabViewHost implements AppTabHost {
     }
   }
 
-  async #loadHostedPage(record: AppTabRecord, page: HostedPage, url: string): Promise<void> {
+  async #loadHostedPage(
+    record: AppTabRecord,
+    page: HostedPage,
+    url: string,
+    options?: Electron.LoadURLOptions,
+  ): Promise<void> {
     traceAppTabHost("hosted-page-load-queued", {
       tabId: record.descriptor.id,
       pageId: page.id,
@@ -2357,7 +2393,7 @@ export class AppTabViewHost implements AppTabHost {
         });
         this.#browserSessionPolicy.applyUserAgent(page.contents, url);
         try {
-          await page.contents.loadURL(url);
+          await page.contents.loadURL(url, options);
           traceAppTabHost("hosted-page-load-resolved", {
             tabId: record.descriptor.id,
             pageId: page.id,
