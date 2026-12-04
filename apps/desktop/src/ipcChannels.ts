@@ -72,9 +72,9 @@ export const DESKTOP_IPC_CHANNELS = {
     getState: "desktop:remote-access-get-state",
     setEnabled: "desktop:remote-access-set-enabled",
   },
-  zoomFactor: "desktop:zoom-factor",
   zoomFactorChanged: "desktop:zoom-factor-changed",
   wsUrl: "desktop:get-ws-url",
+  wsUrlChanged: "desktop:ws-url-changed",
   voice: {
     capabilities: "desktop:voice-capabilities",
     transcribeWithApple: "desktop:voice-transcribe-with-apple",

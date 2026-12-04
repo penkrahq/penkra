@@ -2575,6 +2575,17 @@ function cancelBackendReadinessWait(): void {
   backendListeningDetector?.fail(new BackendReadinessAbortedError());
 }
 
+/** The backend address a shell renderer connects to, carrying its own token. */
+function rendererWsUrl(): string | null {
+  const wsUrl =
+    normalizeDesktopWsUrl(backendWsUrl) ??
+    resolveDesktopWsUrlFromEnv(process.env);
+  if (!wsUrl || !backendRendererToken) return wsUrl;
+  const rendererUrl = new URL(wsUrl);
+  rendererUrl.searchParams.set("rendererToken", backendRendererToken);
+  return rendererUrl.toString();
+}
+
 async function reserveBackendEndpoint(reason: string): Promise<void> {
   backendPort = await Effect.service(NetService).pipe(
     Effect.flatMap((net) => net.reserveLoopbackPort()),
@@ -5481,6 +5492,7 @@ async function restartBackendAfterCrash(
   cancelBackendReadinessWait();
   try {
     await reserveBackendEndpoint("backend restart");
+    broadcastToShellWindows(IPC.wsUrlChanged, rendererWsUrl());
   } catch (error) {
     scheduleBackendRestart(
       `failed to reserve restart port after ${reason}: ${formatErrorMessage(error)}`,
@@ -5882,7 +5894,6 @@ function registerIpcHandlers(): void {
     if (window && typeof insidePanel === "boolean") {
       recordPanelInteraction(window.id, insidePanel, "shell-input");
     }
-    event.returnValue = true;
   });
   ipcMain.removeAllListeners(IPC.panelFocus.resolveShellShortcut);
   ipcMain.on(IPC.panelFocus.resolveShellShortcut, (event, input: unknown) => {
@@ -7920,15 +7931,10 @@ function registerIpcHandlers(): void {
     }
   });
   ipcMain.on(IPC.appTabs.overlayActive, (event, active: unknown) => {
-    if (typeof active !== "boolean") return;
-    const tabs = requireShellAppTabs(event.sender.id);
-    const tabId = tabs.tabForWindow(event.sender.id)?.id;
-    if (!tabId) {
-      event.returnValue = null;
-      return;
-    }
-    tabs.setOverlayActive(event.sender.id, active);
-    event.returnValue = null;
+    // A closing window's last message can arrive after it is unregistered; nothing catches a
+    // throw here, so it would end the app.
+    if (typeof active !== "boolean" || !isShellRendererId(event.sender.id)) return;
+    desktopAppRuntime?.appTabs.setOverlayActive(event.sender.id, active);
   });
   ipcMain.handle(IPC.appTabs.navigate, async (event, input: unknown) => {
     const { tabId, route, state } = parseNavigateAppTabRequest(input);
@@ -8061,22 +8067,7 @@ function registerIpcHandlers(): void {
     }
     // The backend port is reserved at runtime, so preload asks main for the
     // live URL instead of trusting build-time or inherited renderer env.
-    const wsUrl =
-      normalizeDesktopWsUrl(backendWsUrl) ??
-      resolveDesktopWsUrlFromEnv(process.env);
-    if (wsUrl && backendRendererToken) {
-      const rendererUrl = new URL(wsUrl);
-      rendererUrl.searchParams.set("rendererToken", backendRendererToken);
-      event.returnValue = rendererUrl.toString();
-      return;
-    }
-    // sendSync receives the first returnValue assignment immediately.
-    event.returnValue = wsUrl;
-  });
-
-  ipcMain.removeAllListeners(IPC.zoomFactor);
-  ipcMain.on(IPC.zoomFactor, (event: IpcMainEvent) => {
-    event.returnValue = event.sender.getZoomFactor();
+    event.returnValue = rendererWsUrl();
   });
 
   ipcMain.removeHandler(IPC.pickFolder);

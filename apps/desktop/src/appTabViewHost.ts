@@ -869,7 +869,10 @@ export class AppTabViewHost implements AppTabHost {
     });
     if (active) {
       this.#overlayDepthByWindowId.set(windowId, depth + 1);
-      if (depth === 0) void this.freeze(tabId);
+      if (depth === 0)
+        this.freeze(tabId).catch((error: unknown) =>
+          console.warn("[app-tab-host] overlay frame capture failed", error),
+        );
       return;
     }
     const next = Math.max(0, depth - 1);

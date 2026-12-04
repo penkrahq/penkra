@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import type {
   DesktopAppTabClosed,
   DesktopAppTabDescriptor,
@@ -36,7 +36,7 @@ for (const type of ["mousedown", "keydown"] as const) {
     (event) => {
       if (!event.isTrusted) return;
       const context = shellPanelContext(event.target);
-      ipcRenderer.sendSync(IPC.panelFocus.shellInteraction, context.insidePanel);
+      ipcRenderer.send(IPC.panelFocus.shellInteraction, context.insidePanel);
       const command =
         type === "keydown"
           ? shouldRouteShellPanelClose(process.platform, event as KeyboardEvent, context.insidePanel)
@@ -76,10 +76,19 @@ ipcRenderer.on(IPC.appTabs.presentation, (_event, presentation: DesktopAppTabPre
   appTabPresentation.publish(presentation),
 );
 
+// Every attachment and image URL asks for this, so only the first read may block on the main
+// process: a blocked page cannot repaint or take input until the reply arrives. Main announces a
+// new address when the backend restarts on another port.
+let knownWsUrl: string | null = null;
+ipcRenderer.on(IPC.wsUrlChanged, (_event, wsUrl: unknown) => {
+  knownWsUrl = normalizeDesktopWsUrl(wsUrl) ?? knownWsUrl;
+});
+
 function getDesktopWsUrl(): string | null {
+  if (knownWsUrl) return knownWsUrl;
   try {
-    const ipcWsUrl = normalizeDesktopWsUrl(ipcRenderer.sendSync(IPC.wsUrl));
-    return ipcWsUrl ?? resolveDesktopWsUrlFromEnv(process.env);
+    knownWsUrl = normalizeDesktopWsUrl(ipcRenderer.sendSync(IPC.wsUrl));
+    return knownWsUrl ?? resolveDesktopWsUrlFromEnv(process.env);
   } catch {
     return resolveDesktopWsUrlFromEnv(process.env);
   }
@@ -162,7 +171,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     },
   },
   getZoomFactor: () => {
-    const factor = ipcRenderer.sendSync(IPC.zoomFactor);
+    const factor = webFrame.getZoomFactor();
     return typeof factor === "number" && Number.isFinite(factor) && factor > 0 ? factor : 1;
   },
   onZoomFactorChange: (listener) => {
@@ -315,7 +324,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     present: (input) => ipcRenderer.invoke(IPC.appTabs.present, input),
     hide: (input) => ipcRenderer.invoke(IPC.appTabs.hide, input),
     trace: (input) => ipcRenderer.send(IPC.appTabs.trace, input),
-    overlayActive: (active) => ipcRenderer.sendSync(IPC.appTabs.overlayActive, active),
+    overlayActive: (active) => ipcRenderer.send(IPC.appTabs.overlayActive, active),
     setContext: (input) => ipcRenderer.invoke(IPC.appTabs.setContext, input),
     navigate: (input) => ipcRenderer.invoke(IPC.appTabs.navigate, input),
     close: (input) => ipcRenderer.invoke(IPC.appTabs.close, input),
