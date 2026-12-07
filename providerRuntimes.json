@@ -333,7 +333,8 @@
           "metadataUrl": "https://api.github.com/repos/anomalyco/opencode/releases/tags/v2.4.5",
           "source": "github-release"
         }
-      }
+      },
+      "sdkVersion": "1.19.6"
     }
   }
 }
