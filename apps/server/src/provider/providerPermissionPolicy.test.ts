@@ -21,11 +21,11 @@ describe("provider permission policy", () => {
     expect(openCodeSessionRulesEnforce([allow], ask)).toBe(false);
     expect(openCodeSessionRulesEnforce([ask[1]!], [ask[1]!])).toBe(false);
     for (const mode of ["approval-required", "full-access"] as const) {
-      expect(buildOpenCodePermissionRules(mode).at(-1)).toEqual({
-        permission: "task",
-        pattern: "*",
-        action: "deny",
-      });
+      // Delegation is denied under both its 1.x (`task`) and 2.x (`subagent`) names.
+      expect(buildOpenCodePermissionRules(mode).slice(-2)).toEqual([
+        { permission: "task", pattern: "*", action: "deny" },
+        { permission: "subagent", pattern: "*", action: "deny" },
+      ]);
     }
   });
 });

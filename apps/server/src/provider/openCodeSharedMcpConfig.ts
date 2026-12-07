@@ -59,7 +59,7 @@ export async function loadOpenCodeConfigContent(homeDir: string): Promise<string
   const pluginPath = await ensureOpenCodeImageTransformPlugin(homeDir);
   return JSON.stringify({
     ...(Object.keys(shared).length > 0 ? { mcp: shared } : {}),
-    plugin: [pluginPath],
+    plugins: [pluginPath],
     tool_output: { max_bytes: INLINE_TOOL_RESULT_BYTES, max_lines: INLINE_TOOL_RESULT_BYTES },
   });
 }

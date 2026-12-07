@@ -1155,13 +1155,13 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               ) as Record<string, unknown>;
               if (!config || typeof config !== "object" || Array.isArray(config))
                 throw new Error("OpenCode configuration must be an object.");
-              const plugins = config.plugin ?? [];
+              const plugins = config.plugins ?? [];
               if (!Array.isArray(plugins) || !plugins.every((plugin) => typeof plugin === "string"))
-                throw new Error("OpenCode plugin configuration must contain file paths.");
+                throw new Error("OpenCode plugin configuration must contain directory paths.");
               const local = options?.localModels
                 ? await buildLocalOpenCodeProviderConfig(options.localModels)
                 : {};
-              return JSON.stringify({ ...config, ...local, plugin: [...plugins, pluginPath] });
+              return JSON.stringify({ ...config, ...local, plugins: [...plugins, pluginPath] });
             },
             catch: (cause) =>
               new OpenCodeRuntimeError({
