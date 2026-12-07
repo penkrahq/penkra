@@ -1167,51 +1167,13 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
         ),
       );
 
-    const loadOpenCodePaths = (client: OpencodeClient) =>
-      runOpenCodeSdk("path.get", () => client.path.get()).pipe(
-        Effect.filterMapOrFail(
-          (response) =>
-            response.data
-              ? Result.succeed(response.data as OpenCodePathInfo)
-              : Result.fail(
-                  new OpenCodeRuntimeError({
-                    operation: "path.get",
-                    detail: "OpenCode path.get returned no path payload.",
-                  }),
-                ),
-          (result) => result,
-        ),
-      );
-
     const loadOpenCodeCredentialProviderIDs: OpenCodeRuntimeShape["loadOpenCodeCredentialProviderIDs"] =
-      (client, cliSpec = OPENCODE_CLI_SPEC) =>
-        loadOpenCodePaths(client).pipe(
-          Effect.flatMap((pathInfo) =>
-            Effect.tryPromise({
-              try: () => readFile(resolveOpenCodeAuthFilePath(pathInfo, cliSpec), "utf8"),
-              catch: (cause) =>
-                new OpenCodeRuntimeError({
-                  operation: "readOpenCodeCredentialProviderIDs",
-                  detail: openCodeRuntimeErrorDetail(cause),
-                  cause,
-                }),
-            }),
-          ),
-          Effect.flatMap((content) =>
-            Effect.try({
-              try: () => parseOpenCodeCredentialProviderIDs(content),
-              catch: (cause) =>
-                new OpenCodeRuntimeError({
-                  operation: "parseOpenCodeCredentialProviderIDs",
-                  detail: openCodeRuntimeErrorDetail(cause),
-                  cause,
-                }),
-            }),
-          ),
-          // Explicit credential metadata is optional. Discovery should still work when
-          // the auth file does not exist, is unreadable, or belongs to another machine.
-          Effect.catch(() => Effect.succeed([])),
-        );
+      (client) =>
+        // OpenCode 2 keeps credentials behind its integration API instead of a
+        // readable auth file. Credential metadata is optional, so failures degrade to none.
+        runOpenCodeSdk("integration.list", () =>
+          (client as unknown as ReturnType<typeof createOpenCodeV2Client>).integration.connectedProviderIDs(),
+        ).pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<string>)));
 
     return {
       startOpenCodeServerProcess,
