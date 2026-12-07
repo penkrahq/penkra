@@ -118,9 +118,11 @@ export const sendMessage = (
         const state = thread.state === "running" ||
           (pending.length === 0 && (yield* driver.isRunning(input.threadId)))
           ? "running" : thread.state;
+        // With the setting on, a message that arrives while a turn runs takes the one steer path
+        // every explicit steer takes: it joins the turn when the provider can steer natively,
+        // and interrupts and delivers when it cannot. It never waits behind other messages.
         const automatic = (input.dispatchMode === undefined || input.dispatchMode === "auto") &&
-          input.autoSteer === true && state === "running" && input.supportsSteer &&
-          queue.length + pending.length === 0;
+          input.autoSteer === true && state === "running";
         const plan = planSend({
           state,
           dispatchMode: input.dispatchMode === "steer" || input.dispatchMode === "queue"
@@ -128,7 +130,7 @@ export const sendMessage = (
           supportsSteer: input.supportsSteer,
           queueLength: queue.length + pending.length,
         });
-        if (automatic && plan === "steer") yield* encodeUserItemAdmission(input, true);
+        if (automatic && plan !== "queue") yield* encodeUserItemAdmission(input, true);
         yield* driver.claimAttachments(input);
         if (plan === "queue") {
           const queued = yield* enqueueMessage(
