@@ -2882,6 +2882,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                       baseUrl: server.url,
                       directory,
                       cliSpec: adapterConfig.cliSpec,
+                      ...(server.password ? { serverPassword: server.password } : {}),
                     });
                     if (server.gatewayProcessToken === undefined)
                       return yield* new OpenCodeRuntimeError({
@@ -3281,6 +3282,51 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         };
       });
 
+      /**
+       * Native steering (OpenCode 2): the message joins the running turn's inbox and is
+       * consumed at the next step boundary. It never starts a second turn or queues behind
+       * the running one, so the active turn id is returned unchanged.
+       */
+      const steerTurn: NonNullable<OpenCodeAdapterShape["steerTurn"]> = Effect.fn("steerTurn")(
+        function* (input) {
+          const context = ensureAdapterSessionContext(input.threadId);
+          const activeTurnId = context.activeTurnId;
+          if (activeTurnId === undefined) return yield* sendTurn(input);
+          const text =
+            appendFileAttachmentsPromptBlock({
+              text: input.input?.trim() ?? "",
+              attachments: input.attachments,
+              attachmentsDir: serverConfig.attachmentsDir,
+              include: "all-files",
+            })?.trim() ?? "";
+          if (text.length === 0) {
+            return yield* new ProviderAdapterValidationError({
+              provider,
+              operation: "steerTurn",
+              issue: `${adapterConfig.displayName} steering requires text input or at least one attachment.`,
+            });
+          }
+          yield* runOpenCodeSdk("session.promptAsync", () =>
+            context.client.session.promptAsync({
+              sessionID: context.openCodeSessionId,
+              messageID: `msg_${randomUUID()}`,
+              delivery: "steer",
+              parts: [{ type: "text" as const, text }],
+            } as Parameters<typeof context.client.session.promptAsync>[0]),
+          ).pipe(Effect.mapError(toAdapterRequestError));
+          yield* emit(context, {
+            ...buildEventBase({ threadId: input.threadId, turnId: activeTurnId }),
+            type: "turn.steered",
+            payload: { message: text },
+          });
+          return {
+            threadId: input.threadId,
+            turnId: activeTurnId,
+            resumeCursor: { openCodeSessionId: context.openCodeSessionId, cwd: context.directory },
+          };
+        },
+      );
+
       const interruptTurn: OpenCodeAdapterShape["interruptTurn"] = Effect.fn("interruptTurn")(
         function* (threadId, turnId) {
           const context = ensureAdapterSessionContext(threadId);
@@ -3509,6 +3555,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               baseUrl: server.url,
               directory: input.cwd,
               cliSpec: adapterConfig.cliSpec,
+              ...(server.password ? { serverPassword: server.password } : {}),
             });
             return yield* fn({ client, server });
           }),
@@ -3732,6 +3779,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                     baseUrl: server.url,
                     directory: store.root,
                     cliSpec,
+                    serverPassword: server.password,
                   });
                   yield* runOpenCodeSdk("session.delete", async () => {
                     const current = await client.session.get(
@@ -3998,11 +4046,13 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         provider,
         capabilities: {
           sessionModelSwitch: "in-session",
+          supportsTurnSteering: true,
           supportsRuntimeModelList: true,
           supportsNativeSlashCommandDiscovery: provider === "opencode",
         },
         startSession,
         sendTurn,
+        steerTurn,
         interruptTurn,
         respondToUserInput,
         stopSession,

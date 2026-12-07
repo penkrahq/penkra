@@ -39,14 +39,14 @@ export const PROVIDER_DESCRIPTORS = [
     kind: "opencode",
     displayName: PROVIDER_DISPLAY_NAMES.opencode,
     adapterImplemented: true,
-    supportsNativeTurnSteering: false,
+    supportsNativeTurnSteering: true,
     usage: null,
   },
   {
     kind: "local",
     displayName: PROVIDER_DISPLAY_NAMES.local,
     adapterImplemented: true,
-    supportsNativeTurnSteering: false,
+    supportsNativeTurnSteering: true,
     usage: null,
   },
 ] as const satisfies readonly ProviderDescriptor[];
