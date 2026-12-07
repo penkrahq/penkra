@@ -9,7 +9,14 @@ export interface V1MessageEntry {
   readonly parts: ReadonlyArray<Record<string, any>>;
 }
 
-const toolStatus = (status: string) => (status === "completed" ? "completed" : status === "failed" || status === "error" ? "error" : status === "running" ? "running" : "pending");
+const toolStatus = (status: string) =>
+  status === "completed"
+    ? "completed"
+    : status === "failed" || status === "error"
+      ? "error"
+      : status === "running"
+        ? "running"
+        : "pending";
 
 const contentText = (content: unknown): string =>
   Array.isArray(content)
@@ -31,16 +38,32 @@ export function mapOpenCodeV2Messages(
       lastUserId = m.id;
       out.push({
         info: { id: m.id, sessionID, role: "user", time: { created: m.time?.created ?? 0 } },
-        parts: [{ id: `${m.id}:text`, sessionID, messageID: m.id, type: "text", text: m.text ?? "" }],
+        parts: [
+          { id: `${m.id}:text`, sessionID, messageID: m.id, type: "text", text: m.text ?? "" },
+        ],
       });
     } else if (m.type === "assistant") {
       const parts: Record<string, any>[] = [];
       (m.content ?? []).forEach((c: Record<string, any>, index: number) => {
         const id = `${m.id}:${index}`;
         if (c.type === "text") {
-          parts.push({ id, sessionID, messageID: m.id, type: "text", text: c.text ?? "", time: { start: m.time?.created, end: m.time?.completed } });
+          parts.push({
+            id,
+            sessionID,
+            messageID: m.id,
+            type: "text",
+            text: c.text ?? "",
+            time: { start: m.time?.created, end: m.time?.completed },
+          });
         } else if (c.type === "reasoning") {
-          parts.push({ id, sessionID, messageID: m.id, type: "reasoning", text: c.text ?? "", time: { start: m.time?.created, end: m.time?.completed } });
+          parts.push({
+            id,
+            sessionID,
+            messageID: m.id,
+            type: "reasoning",
+            text: c.text ?? "",
+            time: { start: m.time?.created, end: m.time?.completed },
+          });
         } else if (c.type === "tool") {
           parts.push({
             id,
@@ -72,8 +95,13 @@ export function mapOpenCodeV2Messages(
           finish: m.finish,
           cost: m.cost,
           tokens: m.tokens,
-          time: { created: m.time?.created ?? 0, ...(m.time?.completed !== undefined ? { completed: m.time.completed } : {}) },
-          ...(m.error ? { error: { name: m.error.type ?? "Error", data: { message: m.error.message } } } : {}),
+          time: {
+            created: m.time?.created ?? 0,
+            ...(m.time?.completed !== undefined ? { completed: m.time.completed } : {}),
+          },
+          ...(m.error
+            ? { error: { name: m.error.type ?? "Error", data: { message: m.error.message } } }
+            : {}),
         },
         parts,
       });
@@ -86,10 +114,22 @@ export function mapOpenCodeV2Messages(
           role: "assistant",
           summary: true,
           ...(lastUserId ? { parentID: lastUserId } : {}),
-          time: { created: m.time?.created ?? 0, ...(completed ? { completed: m.time?.completed ?? m.time?.created ?? 0 } : {}) },
-          ...(m.status === "failed" ? { error: { name: m.error?.type ?? "CompactionError", data: { message: m.error?.message ?? "Compaction failed" } } } : {}),
+          time: {
+            created: m.time?.created ?? 0,
+            ...(completed ? { completed: m.time?.completed ?? m.time?.created ?? 0 } : {}),
+          },
+          ...(m.status === "failed"
+            ? {
+                error: {
+                  name: m.error?.type ?? "CompactionError",
+                  data: { message: m.error?.message ?? "Compaction failed" },
+                },
+              }
+            : {}),
         },
-        parts: m.summary ? [{ id: `${m.id}:text`, sessionID, messageID: m.id, type: "text", text: m.summary }] : [],
+        parts: m.summary
+          ? [{ id: `${m.id}:text`, sessionID, messageID: m.id, type: "text", text: m.summary }]
+          : [],
       });
     }
   }

@@ -7,7 +7,11 @@ import {
 } from "./eventTranslator.ts";
 
 const load = (name: string) =>
-  (JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8")) as { events: OpenCodeV2Frame[] }).events;
+  (
+    JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8")) as {
+      events: OpenCodeV2Frame[];
+    }
+  ).events;
 const run = (name: string) => {
   const state = makeOpenCodeV2TranslatorState();
   return load(name).flatMap((frame) => translateOpenCodeV2Frame(state, frame));

@@ -11,45 +11,107 @@ import * as NodeSqliteClient from "../../src/persistence/NodeSqliteClient.ts";
 import { runMigrations } from "../../src/persistence/Migrations.ts";
 import { makeAgentGatewaySessionRegistry } from "../../src/agentGateway/Layers/AgentGatewaySessionRegistry.ts";
 import { AgentGatewayToolBridge } from "../../src/agentGateway/Services/AgentGatewayToolBridge.ts";
-import { PENKRA_EXEC_COMMAND_NAME, PENKRA_EXEC_COMMAND_DESCRIPTION, PENKRA_EXEC_COMMAND_INPUT_SCHEMA } from "../../src/agentGateway/hostToolContract.ts";
+import {
+  PENKRA_EXEC_COMMAND_NAME,
+  PENKRA_EXEC_COMMAND_DESCRIPTION,
+  PENKRA_EXEC_COMMAND_INPUT_SCHEMA,
+} from "../../src/agentGateway/hostToolContract.ts";
 import { PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER } from "../../src/agentGateway/harnessPolicy.ts";
 import type { AgentGatewayCredentialsShape } from "../../src/agentGateway/Services/AgentGatewayCredentials.ts";
 import { OpenCodeAdapter } from "../../src/provider/Services/OpenCodeAdapter.ts";
 import { makeOpenCodeAdapterLive } from "../../src/provider/Layers/OpenCodeAdapter.ts";
 
 export const BIN = process.env.PENKRA_CONTRACT_BINARY ?? "";
-export const chunk = (delta: unknown, fin?: string, usage?: unknown) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "contract", choices: [{ index: 0, delta, finish_reason: fin ?? null }], ...(usage ? { usage } : {}) })}\n\n`;
+export const chunk = (delta: unknown, fin?: string, usage?: unknown) =>
+  `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "contract", choices: [{ index: 0, delta, finish_reason: fin ?? null }], ...(usage ? { usage } : {}) })}\n\n`;
 export const usage = { prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 };
 export const toolCall = (res: http.ServerResponse, name: string, args: unknown) => {
   res.write(chunk({ role: "assistant", content: "" }));
-  res.write(chunk({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } }] }));
-  res.write(chunk({}, "tool_calls", usage)); res.end("data: [DONE]\n\n");
+  res.write(
+    chunk({
+      tool_calls: [
+        {
+          index: 0,
+          id: "call_1",
+          type: "function",
+          function: { name, arguments: JSON.stringify(args) },
+        },
+      ],
+    }),
+  );
+  res.write(chunk({}, "tool_calls", usage));
+  res.end("data: [DONE]\n\n");
 };
-export const say = (res: http.ServerResponse, text: string) => { res.write(chunk({ role: "assistant", content: "" })); res.write(chunk({ content: text })); res.write(chunk({}, "stop", usage)); res.end("data: [DONE]\n\n"); };
+export const say = (res: http.ServerResponse, text: string) => {
+  res.write(chunk({ role: "assistant", content: "" }));
+  res.write(chunk({ content: text }));
+  res.write(chunk({}, "stop", usage));
+  res.end("data: [DONE]\n\n");
+};
 
 function gatewayCredentials(url: string): AgentGatewayCredentialsShape {
   const registry = makeAgentGatewaySessionRegistry();
   const owner = new Map<string, string>();
   const credentials: AgentGatewayCredentialsShape = {
-    mcpEndpointUrl: url, processes: registry.processes, setListeningPort: () => undefined,
-    issueSessionToken: (threadId, provider, generation) => { const t = registry.issue(threadId, provider, generation).token; owner.set(t, threadId); return t; },
-    verifySessionToken: (t) => owner.get(t) ?? null, verifySession: registry.verify, bindWriteAuthority: registry.bindWriteAuthority,
-    beginTurn: registry.beginTurn, endTurn: registry.endTurn, endSession: registry.endSession, verifyWriteAuthority: registry.verifyWriteAuthority,
-    revokeSessionToken: (t) => { owner.delete(t); registry.revoke(t); },
-    connectionForThread: (threadId, provider, generation) => ({ url: credentials.mcpEndpointUrl, bearerToken: credentials.issueSessionToken(threadId, provider, generation) }),
+    mcpEndpointUrl: url,
+    processes: registry.processes,
+    setListeningPort: () => undefined,
+    issueSessionToken: (threadId, provider, generation) => {
+      const t = registry.issue(threadId, provider, generation).token;
+      owner.set(t, threadId);
+      return t;
+    },
+    verifySessionToken: (t) => owner.get(t) ?? null,
+    verifySession: registry.verify,
+    bindWriteAuthority: registry.bindWriteAuthority,
+    beginTurn: registry.beginTurn,
+    endTurn: registry.endTurn,
+    endSession: registry.endSession,
+    verifyWriteAuthority: registry.verifyWriteAuthority,
+    revokeSessionToken: (t) => {
+      owner.delete(t);
+      registry.revoke(t);
+    },
+    connectionForThread: (threadId, provider, generation) => ({
+      url: credentials.mcpEndpointUrl,
+      bearerToken: credentials.issueSessionToken(threadId, provider, generation),
+    }),
     stdioProxy: { command: process.execPath, args: [] },
   };
   return credentials;
 }
 
-export async function makeHarness(respond: (ctx: { users: string[]; last: any; res: http.ServerResponse }) => void) {
-  const gateway = http.createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { const j = JSON.parse(b || "{}"); res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ jsonrpc: "2.0", id: j.id, result: j.method === "initialize" ? { instructions: PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER + " fake" } : { content: [{ type: "text", text: "ok" }] } })); }); });
+export async function makeHarness(
+  respond: (ctx: { users: string[]; last: any; res: http.ServerResponse }) => void,
+) {
+  const gateway = http.createServer((req, res) => {
+    let b = "";
+    req.on("data", (c) => (b += c));
+    req.on("end", () => {
+      const j = JSON.parse(b || "{}");
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: j.id,
+          result:
+            j.method === "initialize"
+              ? { instructions: PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER + " fake" }
+              : { content: [{ type: "text", text: "ok" }] },
+        }),
+      );
+    });
+  });
   await new Promise<void>((r) => gateway.listen(0, "127.0.0.1", r));
   const gatewayUrl = `http://127.0.0.1:${(gateway.address() as any).port}/gateway`;
   const model = http.createServer((req, res) => {
-    let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
+    let b = "";
+    req.on("data", (c) => (b += c));
+    req.on("end", () => {
       const j = JSON.parse(b || "{}");
-      const users = (j.messages ?? []).filter((m: any) => m.role === "user").map((m: any) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
+      const users = (j.messages ?? [])
+        .filter((m: any) => m.role === "user")
+        .map((m: any) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
       res.writeHead(200, { "content-type": "text/event-stream" });
       respond({ users, last: (j.messages ?? []).at(-1) ?? {}, res });
     });
@@ -57,30 +119,108 @@ export async function makeHarness(respond: (ctx: { users: string[]; last: any; r
   await new Promise<void>((r) => model.listen(0, "127.0.0.1", r));
   const up = `http://127.0.0.1:${(model.address() as any).port}`;
   const root = mkdtempSync(path.join(os.tmpdir(), "oc2-adapter-"));
-  const work = path.join(root, "work"); mkdirSync(work);
-  const profileRoot = path.join(root, "profile"); mkdirSync(profileRoot);
-  const providerConfig = JSON.stringify({ model: "contract/contract", provider: { contract: { npm: "@ai-sdk/openai-compatible", name: "Contract", options: { baseURL: up + "/v1", apiKey: "x" }, models: { contract: { name: "contract", limit: { context: 32000, output: 4096 } } } } } });
+  const work = path.join(root, "work");
+  mkdirSync(work);
+  const profileRoot = path.join(root, "profile");
+  mkdirSync(profileRoot);
+  const providerConfig = JSON.stringify({
+    model: "contract/contract",
+    provider: {
+      contract: {
+        npm: "@ai-sdk/openai-compatible",
+        name: "Contract",
+        options: { baseURL: up + "/v1", apiKey: "x" },
+        models: { contract: { name: "contract", limit: { context: 32000, output: 4096 } } },
+      },
+    },
+  });
   const managedLaunch = {
-    binaryPath: BIN, profileRoot, nativeStateRoot: path.join(root, "native"), assertCurrentCredentials: Effect.void, isolationKey: "e2e", connectionId: null,
-    childEnvironment: (base: NodeJS.ProcessEnv) => ({ ...base, HOME: path.join(root, "home"), XDG_CONFIG_HOME: path.join(profileRoot, "xdg-config"), XDG_DATA_HOME: path.join(profileRoot, "xdg-data"), XDG_STATE_HOME: path.join(profileRoot, "xdg-state"), XDG_CACHE_HOME: path.join(profileRoot, "xdg-cache"), OPENCODE_DB: path.join(profileRoot, "opencode.db") }),
+    binaryPath: BIN,
+    profileRoot,
+    nativeStateRoot: path.join(root, "native"),
+    assertCurrentCredentials: Effect.void,
+    isolationKey: "e2e",
+    connectionId: null,
+    childEnvironment: (base: NodeJS.ProcessEnv) => ({
+      ...base,
+      HOME: path.join(root, "home"),
+      XDG_CONFIG_HOME: path.join(profileRoot, "xdg-config"),
+      XDG_DATA_HOME: path.join(profileRoot, "xdg-data"),
+      XDG_STATE_HOME: path.join(profileRoot, "xdg-state"),
+      XDG_CACHE_HOME: path.join(profileRoot, "xdg-cache"),
+      OPENCODE_DB: path.join(profileRoot, "opencode.db"),
+    }),
   };
-  const layer = makeOpenCodeAdapterLive({ agentGatewayCredentials: gatewayCredentials(gatewayUrl), loadSharedMcpConfig: async () => providerConfig }).pipe(
-    Layer.provide(Layer.succeed(AgentGatewayToolBridge, { install: () => undefined, requireSurface: () => ({ definitions: [{ name: PENKRA_EXEC_COMMAND_NAME, description: PENKRA_EXEC_COMMAND_DESCRIPTION, inputSchema: PENKRA_EXEC_COMMAND_INPUT_SCHEMA }], invoke: async () => { throw new Error("unused"); } }) })),
+  const layer = makeOpenCodeAdapterLive({
+    agentGatewayCredentials: gatewayCredentials(gatewayUrl),
+    loadSharedMcpConfig: async () => providerConfig,
+  }).pipe(
+    Layer.provide(
+      Layer.succeed(AgentGatewayToolBridge, {
+        install: () => undefined,
+        requireSurface: () => ({
+          definitions: [
+            {
+              name: PENKRA_EXEC_COMMAND_NAME,
+              description: PENKRA_EXEC_COMMAND_DESCRIPTION,
+              inputSchema: PENKRA_EXEC_COMMAND_INPUT_SCHEMA,
+            },
+          ],
+          invoke: async () => {
+            throw new Error("unused");
+          },
+        }),
+      }),
+    ),
     Layer.provideMerge(NodeSqliteClient.layerMemory()),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "oc2-adapter-e2e-" })),
     Layer.provideMerge(NodeServices.layer),
   );
   const events: any[] = [];
   const run = (fn: (adapter: any) => Effect.Effect<any, any, any>) =>
-    Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-      yield* runMigrations();
-      const adapter = yield* OpenCodeAdapter;
-      yield* Stream.runForEach(adapter.streamEvents, (e) => Effect.sync(() => { events.push(e); })).pipe(Effect.forkScoped);
-      return yield* fn(adapter);
-    })).pipe(Effect.provide(layer as any)) as Effect.Effect<any, any, never>);
-  const start = (adapter: any, threadId: ThreadId, runtimeMode: "full-access" | "approval-required") =>
-    adapter.startSession({ provider: "opencode", threadId, runtimeMode, cwd: work, managedLaunch, modelSelection: { provider: "opencode", model: "contract/contract" } });
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* runMigrations();
+          const adapter = yield* OpenCodeAdapter;
+          yield* Stream.runForEach(adapter.streamEvents, (e) =>
+            Effect.sync(() => {
+              events.push(e);
+            }),
+          ).pipe(Effect.forkScoped);
+          return yield* fn(adapter);
+        }),
+      ).pipe(Effect.provide(layer as any)) as Effect.Effect<any, any, never>,
+    );
+  const start = (
+    adapter: any,
+    threadId: ThreadId,
+    runtimeMode: "full-access" | "approval-required",
+  ) =>
+    adapter.startSession({
+      provider: "opencode",
+      threadId,
+      runtimeMode,
+      cwd: work,
+      managedLaunch,
+      modelSelection: { provider: "opencode", model: "contract/contract" },
+    });
   const turn = (adapter: any, threadId: ThreadId, input: string) =>
-    adapter.sendTurn({ threadId, input, attachments: [], modelSelection: { provider: "opencode", model: "contract/contract" } });
-  return { run, events, start, turn, managedLaunch, close: () => { model.close(); gateway.close(); } };
+    adapter.sendTurn({
+      threadId,
+      input,
+      attachments: [],
+      modelSelection: { provider: "opencode", model: "contract/contract" },
+    });
+  return {
+    run,
+    events,
+    start,
+    turn,
+    managedLaunch,
+    close: () => {
+      model.close();
+      gateway.close();
+    },
+  };
 }

@@ -14,25 +14,40 @@ it("copyNativeConversation round-trips a conversation into another profile, then
   const target = path.join(targetRoot, "profile");
   mkdirSync(target, { recursive: true });
   let sessionId = "";
-  await h.run((adapter) => Effect.gen(function* () {
-    const session = yield* h.start(adapter, threadId, "full-access");
-    sessionId = (session.resumeCursor as any).openCodeSessionId;
-    yield* h.turn(adapter, threadId, "hello transfer");
-    yield* Effect.sleep("3000 millis");
-    yield* adapter.stopAll();
-    console.log("XFER session", sessionId, JSON.stringify(session.resumeCursor));
-    const launch = (yield* Effect.promise(async () => h.managedLaunch)) as any;
-    const targetLaunch = {
-      ...launch,
-      profileRoot: target,
-      nativeStateRoot: undefined,
-      childEnvironment: (base: NodeJS.ProcessEnv) => ({ ...launch.childEnvironment(base), XDG_DATA_HOME: path.join(target, "xdg-data"), XDG_STATE_HOME: path.join(target, "xdg-state"), OPENCODE_DB: path.join(target, "opencode.db") }),
-    };
-    const copied = yield* adapter.copyNativeConversation({
-      providerSessionId: sessionId, sourceProfileRoot: launch.profileRoot, managedLaunch: targetLaunch, runtimeMode: "full-access", assertNoPeers: async () => {},
-    });
-    expect(copied).toBe(sessionId);
-    yield* adapter.deleteNativeConversation({ providerSessionId: sessionId, profileRoot: target, binaryPath: launch.binaryPath });
-  }));
+  await h.run((adapter) =>
+    Effect.gen(function* () {
+      const session = yield* h.start(adapter, threadId, "full-access");
+      sessionId = (session.resumeCursor as any).openCodeSessionId;
+      yield* h.turn(adapter, threadId, "hello transfer");
+      yield* Effect.sleep("3000 millis");
+      yield* adapter.stopAll();
+      console.log("XFER session", sessionId, JSON.stringify(session.resumeCursor));
+      const launch = (yield* Effect.promise(async () => h.managedLaunch)) as any;
+      const targetLaunch = {
+        ...launch,
+        profileRoot: target,
+        nativeStateRoot: undefined,
+        childEnvironment: (base: NodeJS.ProcessEnv) => ({
+          ...launch.childEnvironment(base),
+          XDG_DATA_HOME: path.join(target, "xdg-data"),
+          XDG_STATE_HOME: path.join(target, "xdg-state"),
+          OPENCODE_DB: path.join(target, "opencode.db"),
+        }),
+      };
+      const copied = yield* adapter.copyNativeConversation({
+        providerSessionId: sessionId,
+        sourceProfileRoot: launch.profileRoot,
+        managedLaunch: targetLaunch,
+        runtimeMode: "full-access",
+        assertNoPeers: async () => {},
+      });
+      expect(copied).toBe(sessionId);
+      yield* adapter.deleteNativeConversation({
+        providerSessionId: sessionId,
+        profileRoot: target,
+        binaryPath: launch.binaryPath,
+      });
+    }),
+  );
   h.close();
 });

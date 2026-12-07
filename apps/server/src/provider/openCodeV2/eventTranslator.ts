@@ -85,7 +85,10 @@ export function translateOpenCodeV2Frame(
       return [
         out("session.error", {
           sessionID: d.sessionID,
-          error: { name: String(d.error?.type ?? "UnknownError"), data: { message: d.error?.message ?? "" } },
+          error: {
+            name: String(d.error?.type ?? "UnknownError"),
+            data: { message: d.error?.message ?? "" },
+          },
         }),
       ];
 
@@ -100,7 +103,12 @@ export function translateOpenCodeV2Frame(
       return [
         out("message.updated", {
           sessionID: d.sessionID,
-          info: { id: d.inboxID, sessionID: d.sessionID, role: "user", time: { created: timestamp ?? 0 } },
+          info: {
+            id: d.inboxID,
+            sessionID: d.sessionID,
+            role: "user",
+            time: { created: timestamp ?? 0 },
+          },
         }),
       ];
 
@@ -166,14 +174,19 @@ export function translateOpenCodeV2Frame(
     case "session.tool.progress":
     case "session.tool.success":
       return [
-        out(frame.type === "session.tool.success" ? "session.next.tool.success" : "session.next.tool.progress", {
-          sessionID: d.sessionID,
-          assistantMessageID: d.assistantMessageID,
-          callID: d.id,
-          content: d.content ?? [],
-          structured: d.structured ?? d.metadata ?? {},
-          timestamp,
-        }),
+        out(
+          frame.type === "session.tool.success"
+            ? "session.next.tool.success"
+            : "session.next.tool.progress",
+          {
+            sessionID: d.sessionID,
+            assistantMessageID: d.assistantMessageID,
+            callID: d.id,
+            content: d.content ?? [],
+            structured: d.structured ?? d.metadata ?? {},
+            timestamp,
+          },
+        ),
       ];
 
     case "session.tool.failed":
@@ -255,12 +268,21 @@ export function translateOpenCodeV2Frame(
           patterns: d.resources ?? [],
           always: d.save ?? [],
           metadata: {},
-          tool: d.source?.type === "tool" ? { messageID: d.source.messageID, callID: d.source.id } : undefined,
+          tool:
+            d.source?.type === "tool"
+              ? { messageID: d.source.messageID, callID: d.source.id }
+              : undefined,
         }),
       ];
 
     case "permission.replied":
-      return [out("permission.replied", { sessionID: d.sessionID, requestID: d.id, reply: d.decision ?? d.reply })];
+      return [
+        out("permission.replied", {
+          sessionID: d.sessionID,
+          requestID: d.id,
+          reply: d.decision ?? d.reply,
+        }),
+      ];
 
     case "form.created": {
       const form = d.form ?? {};
@@ -289,7 +311,11 @@ export function translateOpenCodeV2Frame(
           requestID: d.id,
           answers: fields.map((field) => {
             const value = answer[field.key];
-            return Array.isArray(value) ? value.map(String) : value === undefined ? [] : [String(value)];
+            return Array.isArray(value)
+              ? value.map(String)
+              : value === undefined
+                ? []
+                : [String(value)];
           }),
         }),
       ];

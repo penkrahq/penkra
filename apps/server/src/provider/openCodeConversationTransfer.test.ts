@@ -5,7 +5,13 @@ import {
 } from "./openCodeConversationTransfer.ts";
 
 const source: OpenCodeConversationExport = {
-  info: { id: "ses_1", projectID: "a", location: { directory: "/w" }, time: { created: 1, updated: 2 }, title: "t" },
+  info: {
+    id: "ses_1",
+    projectID: "a",
+    location: { directory: "/w" },
+    time: { created: 1, updated: 2 },
+    title: "t",
+  },
   messages: [{ id: "m1", type: "user", text: "hi" }],
 };
 
@@ -27,7 +33,10 @@ const run = (overrides: Partial<Parameters<typeof importOpenCodeConversation>[0]
       },
       importConversation: async (c) => {
         calls.push("import");
-        stored = { info: { ...c.info, projectID: "b", time: { created: 1, updated: 99 } }, messages: c.messages };
+        stored = {
+          info: { ...c.info, projectID: "b", time: { created: 1, updated: 99 } },
+          messages: c.messages,
+        };
       },
       exportConversation: async () => stored!,
       ...overrides,
