@@ -58,6 +58,18 @@ if (idles !== 1) fail("expected ONE run (steered inside it), saw idles=" + idles
 if (!text.includes("saw steer")) fail("model did not see steered message");
 const msgs = await client.session.messages({ sessionID });
 console.log("messages", msgs.data.map((m) => m.info.role + ":" + m.info.type).join(","));
+import("../../src/provider/opencodeRuntime.ts").then(() => {});
+const { buildOpenCodePermissionRules } = await import("../../src/provider/opencodeRuntime.ts");
+const { openCodeSessionRulesEnforce } = await import("../../src/provider/opencodeRuntime.ts").catch(() => ({}));
+for (const mode of ["full-access", "approval-required"]) {
+  const expected = buildOpenCodePermissionRules(mode);
+  const s2 = await client.session.create({ title: "rules " + mode });
+  await client.session.update({ sessionID: s2.data.id, permission: expected });
+  const back = await client.session.get({ sessionID: s2.data.id });
+  console.log(mode, "expected", expected.length, "actual", back.data.permission?.length, JSON.stringify(back.data.permission?.slice(-3)));
+  const norm = (r) => JSON.stringify(r.map((x) => [x.permission, x.pattern, x.action]));
+  if (norm(expected) !== norm(back.data.permission ?? []) && !norm(back.data.permission ?? []).includes(norm(expected).slice(1, -1))) fail("rules not round-tripped for " + mode);
+}
 const list = await client.provider.list();
 const contract = list.data.all.find((p) => p.id === "contract");
 if (!contract?.models?.contract?.limit?.context) fail("provider.list missing contract model " + JSON.stringify(list.data.all.map((p) => p.id)));

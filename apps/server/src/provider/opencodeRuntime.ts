@@ -461,6 +461,7 @@ export function buildOpenCodePermissionRules(runtimeMode: RuntimeMode): Permissi
       : [
           { permission: "*", pattern: "*", action: "ask" },
           { permission: "bash", pattern: "*", action: "ask" },
+          { permission: "shell", pattern: "*", action: "ask" },
           { permission: "edit", pattern: "*", action: "ask" },
           { permission: "webfetch", pattern: "*", action: "ask" },
           { permission: "websearch", pattern: "*", action: "ask" },
@@ -470,7 +471,13 @@ export function buildOpenCodePermissionRules(runtimeMode: RuntimeMode): Permissi
           { permission: "question", pattern: "*", action: "allow" },
         ];
 
-  return [...runtimeRules, { permission: "task", pattern: "*", action: "deny" }];
+  // Penkra delegates through its own gateway. OpenCode 2 names the delegation
+  // permission `subagent` (1.x called it `task`); deny both.
+  return [
+    ...runtimeRules,
+    { permission: "task", pattern: "*", action: "deny" },
+    { permission: "subagent", pattern: "*", action: "deny" },
+  ];
 }
 
 export function buildOpenCodeServerProcessEnv(input: {

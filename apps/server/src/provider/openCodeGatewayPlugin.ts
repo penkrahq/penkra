@@ -17,73 +17,85 @@ export function openCodeGatewayPluginSource(definitions: ReadonlyArray<McpToolDe
   const command = PENKRA_EXEC_COMMAND_ZOD_SHAPE.command;
   if (command.minLength === null)
     throw new Error("The canonical host command requires a length constraint.");
-  const args = `{command:s.string().min(${command.minLength}).describe(${JSON.stringify(command.description)})}`;
-  const tool = `${JSON.stringify(definition.name)}:{description:${JSON.stringify(definition.description)},args:${args},execute:(args,context)=>invoke(${JSON.stringify(definition.name)},args,context)}`;
-  return `import {tool} from '@opencode-ai/plugin';
-import {randomUUID} from 'node:crypto';
-const s=tool.schema;
-async function request(method,params,context){
-  if(!context.sessionID)throw new Error('The native session is unavailable.');
+  const input = {
+    type: "object",
+    properties: { command: { type: "string", minLength: command.minLength, description: command.description } },
+    required: ["command"],
+    additionalProperties: false,
+  };
+  // OpenCode 2 plugin: a default export with an id and an async setup(ctx). `codemode: false`
+  // keeps the tool directly callable instead of reachable only through Code Mode's `execute`.
+  return `import {randomUUID} from 'node:crypto';
+async function request(method,params,sessionID,signal){
+  if(!sessionID)throw new Error('The native session is unavailable.');
   const response=await fetch(process.env.PENKRA_GATEWAY_URL,{
-    method:'POST',signal:context.abort,
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.PENKRA_GATEWAY_PROCESS_TOKEN,'x-penkra-native-session-id':context.sessionID},
+    method:'POST',signal,
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.PENKRA_GATEWAY_PROCESS_TOKEN,'x-penkra-native-session-id':sessionID},
     body:JSON.stringify({jsonrpc:'2.0',id:randomUUID(),method,params})
   });
   const body=await response.json();
   if(!response.ok||body.error)throw new Error(body.error?.message||'Penkra gateway request failed ('+response.status+').');
   return body.result;
 }
-
-async function invoke(name,args,context){
-  const result=await request('tools/call',{name,arguments:args},context);
-  const body={result};
-  if(!Array.isArray(body.result?.content))throw new Error('Penkra gateway returned an invalid tool result.');
-  const output=body.result.content.filter(part=>part.type==='text').map(part=>part.text).join('\\n');
-  if(body.result.isError)throw new Error(output);
-  const attachments=body.result.content.flatMap(part=>{
-    if(part.type==='text')return [];
-    if(part.type==='image')return [{type:'file',mime:part.mimeType,url:'data:'+part.mimeType+';base64,'+part.data}];
+async function invoke(name,args,call){
+  const result=await request('tools/call',{name,arguments:args},call.sessionID,call.signal);
+  if(!Array.isArray(result?.content))throw new Error('Penkra gateway returned an invalid tool result.');
+  const content=result.content.map(part=>{
+    if(part.type==='text')return {type:'text',text:part.text};
+    if(part.type==='image')return {type:'file',uri:'data:'+part.mimeType+';base64,'+part.data,mime:part.mimeType};
     if(part.type==='resource'){
       const mime=part.resource.mimeType||'application/octet-stream';
-      return [{type:'file',mime,url:'data:'+mime+';base64,'+part.resource.blob,...(part.resource.name?{filename:part.resource.name}:{})}];
+      return {type:'file',uri:'data:'+mime+';base64,'+part.resource.blob,mime,...(part.resource.name?{name:part.resource.name}:{})};
     }
     throw new Error('Penkra gateway returned an unsupported content block.');
   });
-  return {title:name,output,metadata:{},attachments};
+  if(result.isError)throw new Error(content.filter(part=>part.type==='text').map(part=>part.text).join('\\n'));
+  return {content};
 }
-export const PenkraGateway=async()=>({
-  tool:{${tool}},
-  'experimental.chat.system.transform':async(input,output)=>{
-    if(input.sessionID===undefined)return;
-    // OpenCode can run this hook more than once for one prompt; add the block once.
-    if(output.system.some(part=>typeof part==='string'&&part.includes(${JSON.stringify(PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER)})))return;
-    const result=await request('initialize',{protocolVersion:${JSON.stringify(MCP_DEFAULT_PROTOCOL_VERSION)}},input);
-    if(typeof result?.instructions!=='string')throw new Error('Penkra gateway returned no tool instructions.');
-    output.system.push(result.instructions);
+export default {
+  id:'penkra-gateway',
+  async setup(ctx){
+    ctx.tool.transform(editor=>{
+      editor.add({name:${JSON.stringify(definition.name)},options:{codemode:false},description:${JSON.stringify(definition.description)},input:${JSON.stringify(input)},execute:(args,call)=>invoke(${JSON.stringify(definition.name)},args,call)});
+    });
+    ctx.session.hook('context',async event=>{
+      if(event.sessionID===undefined)return;
+      // The hook can run more than once for one prompt; add the block once.
+      if(event.system.some(part=>typeof part?.text==='string'&&part.text.includes(${JSON.stringify(PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER)})))return;
+      const result=await request('initialize',{protocolVersion:${JSON.stringify(MCP_DEFAULT_PROTOCOL_VERSION)}},event.sessionID);
+      if(typeof result?.instructions!=='string')throw new Error('Penkra gateway returned no tool instructions.');
+      event.system.push({type:'text',text:result.instructions});
+    });
   }
-});
+};
 `;
 }
 
-/** Atomic installation in the managed profile's native plugin/dependency tree. */
+/** Atomic installation as an OpenCode 2 directory plugin in the managed profile. */
 export async function ensureOpenCodeGatewayPlugin(
   profileRoot: string,
   definitions: ReadonlyArray<McpToolDefinition>,
 ): Promise<string> {
-  const target = path.join(profileRoot, "xdg-config", "opencode", "plugins", "penkra-gateway.js");
-  const source = openCodeGatewayPluginSource(definitions);
-  const previous = await readFile(target, "utf8").catch((cause: NodeJS.ErrnoException) => {
-    if (cause.code === "ENOENT") return null;
-    throw cause;
-  });
-  if (previous === source) return target;
-  await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-  const temporary = `${target}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, source, { mode: 0o600 });
-    await rename(temporary, target);
-  } finally {
-    await rm(temporary, { force: true });
+  const directory = path.join(profileRoot, "xdg-config", "opencode", "plugins", "penkra-gateway");
+  const files = [
+    ["index.js", openCodeGatewayPluginSource(definitions)],
+    ["package.json", JSON.stringify({ name: "penkra-gateway", type: "module", main: "index.js", exports: { ".": "./index.js" } })],
+  ] as const;
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  for (const [name, source] of files) {
+    const target = path.join(directory, name);
+    const previous = await readFile(target, "utf8").catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === "ENOENT") return null;
+      throw cause;
+    });
+    if (previous === source) continue;
+    const temporary = `${target}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temporary, source, { mode: 0o600 });
+      await rename(temporary, target);
+    } finally {
+      await rm(temporary, { force: true });
+    }
   }
-  return target;
+  return directory;
 }

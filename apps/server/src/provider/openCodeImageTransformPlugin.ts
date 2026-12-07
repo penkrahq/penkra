@@ -7,15 +7,15 @@
 // Exports: OPENCODE_IMAGE_TRANSFORM_PLUGIN_SOURCE,
 //          openCodeImageTransformPluginPath, ensureOpenCodeImageTransformPlugin
 //
-// OpenCode loads a plugin from a file path listed in the `plugin` array of its
-// config. Penkra writes this file into its own directory and injects the path
+// OpenCode 2 loads a plugin from a directory listed in the `plugins` array of its
+// config. Penkra writes this directory into its own home and injects the path
 // through OPENCODE_CONFIG_CONTENT (see openCodeSharedMcpConfig.ts). The file is
 // self-contained: it must not import from the Penkra server bundle.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export const OPENCODE_IMAGE_TRANSFORM_PLUGIN_FILE_NAME = "penkra-image-transform.js";
+export const OPENCODE_IMAGE_TRANSFORM_PLUGIN_FILE_NAME = "index.js";
 
 /**
  * A standalone OpenCode plugin. `output.messages` is `{ info, parts }[]`. The
@@ -28,99 +28,100 @@ export const OPENCODE_IMAGE_TRANSFORM_PLUGIN_SOURCE = `// The smallest observed 
 const IMAGE_BUDGET = 4;
 const IMAGE_MIME_PREFIX = "image/";
 
-// Match only the SDK FilePartInput shape: type "file" with an image/ mime.
+// OpenCode 2 model messages carry images as { type: "media", media: { mediaType, source }, filename }.
 const isImagePart = (value) =>
   value !== null &&
   typeof value === "object" &&
   !Array.isArray(value) &&
-  value.type === "file" &&
-  typeof value.mime === "string" &&
-  value.mime.startsWith(IMAGE_MIME_PREFIX);
+  value.type === "media" &&
+  typeof value.media?.mediaType === "string" &&
+  value.media.mediaType.startsWith(IMAGE_MIME_PREFIX);
 
 const imageLabel = (part) => {
-  const url = part.url;
-  if (typeof url === "string" && url.startsWith("file:")) {
+  if (typeof part.filename === "string" && part.filename.length > 0) return part.filename;
+  const source = part.media?.source;
+  if (source?.type === "url" && typeof source.url === "string" && source.url.startsWith("file:")) {
     try {
-      return decodeURIComponent(new URL(url).pathname);
+      return decodeURIComponent(new URL(source.url).pathname);
     } catch {
-      // Fall through to the filename/mime label.
+      // Fall through to the mime label.
     }
   }
-  if (typeof part.filename === "string" && part.filename.length > 0) return part.filename;
-  return typeof part.mime === "string" && part.mime.length > 0 ? part.mime : "image";
+  return part.media?.mediaType ?? "image";
 };
 
-const toTextPart = (part) => {
-  const { url: _url, mime: _mime, filename: _filename, source: _source, type: _type, ...rest } = part;
-  return { ...rest, type: "text", text: "[image: " + imageLabel(part) + "]" };
+const toTextPart = (part) => ({ type: "text", text: "[image: " + imageLabel(part) + "]" });
+
+// Images inside tool results sit in a content array on the tool-result block.
+const toolResultContents = (part) => {
+  if (part?.type !== "tool-result") return [];
+  const candidates = [part.content, part.result?.content, part.output?.content];
+  return candidates.filter(Array.isArray);
 };
 
-export const PenkraOpenCodeImageTransform = async () => ({
-  "experimental.chat.messages.transform": async (_input, output) => {
-    const messages = output?.messages;
-    if (!Array.isArray(messages)) return;
-    let newestUserIndex = -1;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (messages[index]?.info?.role === "user") {
-        newestUserIndex = index;
-        break;
-      }
+export const transformImages = (messages) => {
+  if (!Array.isArray(messages)) return messages;
+  let newestUserIndex = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === "user") {
+      newestUserIndex = index;
+      break;
     }
-    const occurrences = [];
-    for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
-      const parts = messages[messageIndex]?.parts;
-      if (!Array.isArray(parts)) continue;
-      for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
-        const part = parts[partIndex];
-        if (isImagePart(part)) occurrences.push({ messageIndex, parts, partIndex, image: part });
-        else if (part?.type === "tool" && Array.isArray(part.state?.attachments)) {
-          for (let attachmentIndex = 0; attachmentIndex < part.state.attachments.length; attachmentIndex += 1) {
-            const image = part.state.attachments[attachmentIndex];
-            if (isImagePart(image)) occurrences.push({ messageIndex, tool: part, attachmentIndex, image });
+  }
+  const occurrences = [];
+  for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
+    const content = messages[messageIndex]?.content;
+    if (!Array.isArray(content)) continue;
+    for (let partIndex = 0; partIndex < content.length; partIndex += 1) {
+      const part = content[partIndex];
+      if (isImagePart(part)) occurrences.push({ messageIndex, list: content, partIndex, image: part });
+      else {
+        for (const list of toolResultContents(part)) {
+          for (let nestedIndex = 0; nestedIndex < list.length; nestedIndex += 1) {
+            if (isImagePart(list[nestedIndex])) {
+              occurrences.push({ messageIndex, list, partIndex: nestedIndex, image: list[nestedIndex], nested: true });
+            }
           }
         }
       }
     }
-    const kept = new Set(occurrences.filter((entry) => entry.messageIndex === newestUserIndex));
-    for (let index = occurrences.length - 1; index >= 0 && kept.size < IMAGE_BUDGET; index -= 1) {
-      kept.add(occurrences[index]);
-    }
-    const removedByTool = new Map();
-    for (const entry of occurrences) {
-      if (kept.has(entry)) continue;
-      if (!entry.tool) entry.parts[entry.partIndex] = toTextPart(entry.image);
-      else {
-        let removed = removedByTool.get(entry.tool);
-        if (!removed) removedByTool.set(entry.tool, removed = new Set());
-        removed.add(entry.attachmentIndex);
-        if (typeof entry.tool.state.output === "string") {
-          entry.tool.state.output += "\\n[image: " + imageLabel(entry.image) + "]";
-        }
-      }
-    }
-    for (const [tool, removed] of removedByTool) {
-      tool.state.attachments = tool.state.attachments.filter((_attachment, index) => !removed.has(index));
-    }
+  }
+  const kept = new Set(occurrences.filter((entry) => entry.messageIndex === newestUserIndex));
+  for (let index = occurrences.length - 1; index >= 0 && kept.size < IMAGE_BUDGET; index -= 1) {
+    kept.add(occurrences[index]);
+  }
+  for (const entry of occurrences) {
+    if (!kept.has(entry)) entry.list[entry.partIndex] = toTextPart(entry.image);
+  }
+  return messages;
+};
+
+export default {
+  id: "penkra-image-transform",
+  async setup(ctx) {
+    ctx.session.hook("context", async (event) => {
+      transformImages(event.messages);
+    });
   },
-});
+};
 `;
 
 export function openCodeImageTransformPluginPath(homeDir: string): string {
-  return path.join(
-    homeDir,
-    ".penkra",
-    "opencode-plugins",
-    OPENCODE_IMAGE_TRANSFORM_PLUGIN_FILE_NAME,
-  );
+  return path.join(homeDir, ".penkra", "opencode-plugins", "penkra-image-transform");
 }
 
-/** Writes the plugin file when missing or stale, and returns its path. */
+/** Writes the directory plugin when missing or stale, and returns the directory. */
 export async function ensureOpenCodeImageTransformPlugin(homeDir: string): Promise<string> {
-  const pluginPath = openCodeImageTransformPluginPath(homeDir);
-  const existing = await readFile(pluginPath, "utf8").catch(() => null);
-  if (existing !== OPENCODE_IMAGE_TRANSFORM_PLUGIN_SOURCE) {
-    await mkdir(path.dirname(pluginPath), { recursive: true });
-    await writeFile(pluginPath, OPENCODE_IMAGE_TRANSFORM_PLUGIN_SOURCE, "utf8");
+  const directory = openCodeImageTransformPluginPath(homeDir);
+  const files = [
+    [OPENCODE_IMAGE_TRANSFORM_PLUGIN_FILE_NAME, OPENCODE_IMAGE_TRANSFORM_PLUGIN_SOURCE],
+    ["package.json", JSON.stringify({ name: "penkra-image-transform", type: "module", main: OPENCODE_IMAGE_TRANSFORM_PLUGIN_FILE_NAME, exports: { ".": `./${OPENCODE_IMAGE_TRANSFORM_PLUGIN_FILE_NAME}` } })],
+  ] as const;
+  await mkdir(directory, { recursive: true });
+  for (const [name, source] of files) {
+    const target = path.join(directory, name);
+    const existing = await readFile(target, "utf8").catch(() => null);
+    if (existing !== source) await writeFile(target, source, "utf8");
   }
-  return pluginPath;
+  return directory;
 }
