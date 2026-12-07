@@ -221,6 +221,9 @@ export function translateOpenCodeV2Frame(
       ];
 
     case "session.step.failed":
+      // An interrupt aborts the in-flight step first; the following
+      // `session.execution.interrupted` is the single signal that settles the turn.
+      if (d.error?.type === "aborted") return [];
       return [
         out("session.next.step.failed", {
           sessionID: d.sessionID,
