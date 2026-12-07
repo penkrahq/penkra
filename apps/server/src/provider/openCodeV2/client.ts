@@ -4,11 +4,13 @@
  * 1.x-shaped results (`{ data }`). 2.x publishes no JS SDK, so this is the
  * single place that knows 2.x wire shapes.
  */
+import { mapOpenCodeV2Messages } from "./messageMapper.ts";
 import { translateOpenCodeV2Frame, makeOpenCodeV2TranslatorState } from "./eventTranslator.ts";
 
 export interface OpenCodeV2ClientOptions {
   readonly baseUrl: string;
   readonly password: string;
+  readonly username?: string;
   readonly directory?: string;
   readonly fetch?: typeof fetch;
 }
@@ -39,7 +41,7 @@ const newMessageId = () => `msg_${Date.now().toString(16).padStart(12, "0")}${Ma
 
 export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
   const doFetch = options.fetch ?? fetch;
-  const authorization = `Basic ${Buffer.from(`opencode:${options.password}`).toString("base64")}`;
+  const authorization = `Basic ${Buffer.from(`${options.username ?? "opencode"}:${options.password}`).toString("base64")}`;
   const modelBySession = new Map<string, string>();
   const agentBySession = new Map<string, string>();
 
@@ -108,8 +110,6 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
     };
   };
 
-  const messageV1 = (m: any) => ({ info: { ...m, role: m.type === "user" ? "user" : m.type === "assistant" ? "assistant" : m.type, sessionID: m.sessionID }, parts: [] as any[], raw: m });
-
   return {
     session: {
       async create(input: any) {
@@ -173,7 +173,7 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
           all.push(...(r?.data ?? []));
           cursor = r?.cursor?.next ?? undefined;
         } while (cursor);
-        return { data: all.map(messageV1) };
+        return { data: mapOpenCodeV2Messages(input.sessionID, all) };
       },
       async summarize(input: { sessionID: string; providerID?: string; modelID?: string }) {
         await syncSelection(input.sessionID, {

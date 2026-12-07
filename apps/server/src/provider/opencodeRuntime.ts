@@ -3,7 +3,9 @@
 // Layer: Provider runtime utility
 // Exports: OpenCodeRuntime, OpenCodeRuntimeLive, model/auth parsers, SDK helpers
 
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createOpenCodeV2Client } from "./openCodeV2/client.ts";
 import {
   exportOpenCodeConversation,
   type OpenCodeExportOwner,
@@ -77,7 +79,7 @@ export interface OpenCodeCompatibleCliSpec {
 export const OPENCODE_CLI_SPEC: OpenCodeCompatibleCliSpec = {
   defaultBinaryPath: "opencode",
   displayName: "OpenCode",
-  serverReadyPrefix: "opencode server listening",
+  serverReadyPrefix: "server listening",
   managedServerArgs: [],
   configContentEnvVar: "OPENCODE_CONFIG_CONTENT",
   dataDirectoryName: "opencode",
@@ -86,11 +88,14 @@ export const OPENCODE_CLI_SPEC: OpenCodeCompatibleCliSpec = {
 
 export interface OpenCodeServerProcess {
   readonly url: string;
+  /** Basic-auth password the managed server was started with (OpenCode 2 requires one). */
+  readonly password: string;
   readonly exitCode: Effect.Effect<number, never>;
 }
 
 export interface OpenCodeServerConnection {
   readonly url: string;
+  readonly password?: string;
   readonly exitCode: Effect.Effect<number, never> | null;
   readonly external: boolean;
   readonly gatewayProcessToken?: string;
@@ -472,12 +477,16 @@ export function buildOpenCodePermissionRules(runtimeMode: RuntimeMode): Permissi
 export function buildOpenCodeServerProcessEnv(input: {
   readonly cliSpec?: OpenCodeCompatibleCliSpec;
   readonly experimentalWebSockets?: boolean;
+  readonly serverPassword?: string;
   readonly baseEnv?: NodeJS.ProcessEnv;
 }): NodeJS.ProcessEnv {
   return buildProviderChildEnvironment({
     provider: "opencode",
     baseEnv: input.baseEnv ?? process.env,
-    overrides: input.experimentalWebSockets ? { OPENCODE_EXPERIMENTAL_WEBSOCKETS: "true" } : {},
+    overrides: {
+      ...(input.experimentalWebSockets ? { OPENCODE_EXPERIMENTAL_WEBSOCKETS: "true" } : {}),
+      ...(input.serverPassword ? { OPENCODE_SERVER_PASSWORD: input.serverPassword } : {}),
+    },
   });
 }
 
@@ -638,6 +647,9 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
         // cannot reserve it across process startup and may use another address family.
         const port = input.port ?? 0;
         const timeoutMs = input.timeoutMs ?? DEFAULT_OPENCODE_SERVER_TIMEOUT_MS;
+        // OpenCode 2 refuses unauthenticated requests; own the credential instead of
+        // scraping the generated one from stdout.
+        const serverPassword = randomBytes(24).toString("base64url");
         const args = [
           "serve",
           ...cliSpec.managedServerArgs,
@@ -650,14 +662,15 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
         const child = yield* spawner
           .spawn(
             ChildProcess.make(input.binaryPath, args, {
-              env:
-                input.processEnv ??
-                buildOpenCodeServerProcessEnv({
-                  cliSpec,
-                  ...(input.experimentalWebSockets !== undefined
-                    ? { experimentalWebSockets: input.experimentalWebSockets }
-                    : {}),
-                }),
+              env: input.processEnv
+                ? { ...input.processEnv, OPENCODE_SERVER_PASSWORD: serverPassword }
+                : buildOpenCodeServerProcessEnv({
+                    cliSpec,
+                    serverPassword,
+                    ...(input.experimentalWebSockets !== undefined
+                      ? { experimentalWebSockets: input.experimentalWebSockets }
+                      : {}),
+                  }),
               ...(input.cwd ? { cwd: input.cwd } : {}),
               detached: false,
               killSignal: "SIGKILL",
@@ -847,6 +860,7 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
 
         return {
           url: readyOption.value,
+          password: serverPassword,
           exitCode: child.exitCode.pipe(
             Effect.map(Number),
             Effect.orElseSucceed(() => 0),
@@ -1120,6 +1134,7 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
         yield* Scope.addFinalizer(callerScope, releasePooledServer(pooledServer));
         return {
           url: pooledServer.server.url,
+          password: pooledServer.server.password,
           exitCode: pooledServer.server.exitCode,
           external: false,
           ...(pooledServer.gatewayProcessToken === undefined
@@ -1129,19 +1144,15 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       });
     };
 
+    // OpenCode 2 publishes no JS SDK; this is the compat client over its HttpApi that
+    // presents the 1.x-shaped surface the adapter, discovery and text generation use.
     const createOpenCodeSdkClient: OpenCodeRuntimeShape["createOpenCodeSdkClient"] = (input) =>
-      createOpencodeClient({
+      createOpenCodeV2Client({
         baseUrl: input.baseUrl,
         directory: input.directory,
-        ...(input.serverPassword
-          ? {
-              headers: {
-                Authorization: `Basic ${Buffer.from(`${(input.cliSpec ?? OPENCODE_CLI_SPEC).serverAuthUsername}:${input.serverPassword}`, "utf8").toString("base64")}`,
-              },
-            }
-          : {}),
-        throwOnError: true,
-      });
+        password: input.serverPassword ?? "",
+        username: (input.cliSpec ?? OPENCODE_CLI_SPEC).serverAuthUsername,
+      }) as unknown as OpencodeClient;
 
     const loadOpenCodeProviderList: OpenCodeRuntimeShape["loadOpenCodeProviderList"] = (client) =>
       runOpenCodeSdk("provider.list", () => client.provider.list()).pipe(
