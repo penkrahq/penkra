@@ -26,7 +26,7 @@ describe("OpenCode 2 image transform plugin", () => {
     const { transformImages } = await load();
     const results = Array.from({ length: 6 }, (_, i) => ({ role: "tool", content: [{ type: "tool-result", id: `c${i}`, content: [image(`t${i}.png`)] }] }));
     transformImages(results);
-    const left = results.map((m) => m.content[0].content[0].type);
+    const left = results.map((m) => m.content[0]!.content[0]!.type);
     expect(left).toEqual(["text", "text", "media", "media", "media", "media"]);
   });
 
