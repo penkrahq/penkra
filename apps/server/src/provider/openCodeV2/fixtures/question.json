@@ -1,0 +1,890 @@
+{
+ "scenario": "question",
+ "steps": [
+  {
+   "status": 200,
+   "body": {
+    "data": {
+     "id": "msg_25188ed2f001xQIxyPo6yk9Za2",
+     "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+     "time": {
+      "created": 1796664258343
+     },
+     "type": "user",
+     "payload": {
+      "text": "QUESTION please"
+     },
+     "delivery": "steer"
+    }
+   }
+  }
+ ],
+ "rest": {
+  "forms": {
+   "status": 200,
+   "body": {
+    "data": [
+     {
+      "id": "frm_25188ef520016FNCFisBUP5DjK",
+      "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+      "title": "Questions",
+      "metadata": {
+       "kind": "question",
+       "tool": {
+        "messageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+        "id": "call_1"
+       }
+      },
+      "fields": [
+       {
+        "key": "q0",
+        "title": "Choice",
+        "description": "Choose a color",
+        "type": "string",
+        "options": [
+         {
+          "value": "Blue",
+          "label": "Blue",
+          "description": "Use blue"
+         }
+        ],
+        "custom": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "formReply": {
+   "status": 204,
+   "body": ""
+  },
+  "session": {
+   "status": 200,
+   "body": {
+    "data": {
+     "id": "ses_dae77131affeGWrf3qEYHS2FE7",
+     "projectID": "fd94c5548488782205a2e861d3c25097251b4799",
+     "model": {
+      "id": "contract",
+      "providerID": "contract",
+      "variant": "default"
+     },
+     "cost": 0,
+     "tokens": {
+      "input": 14,
+      "output": 10,
+      "reasoning": 0,
+      "cache": {
+       "read": 0,
+       "write": 0
+      }
+     },
+     "outcome": "succeeded",
+     "time": {
+      "created": 1796664257770,
+      "updated": 1796664260872,
+      "busy": 1796664258348,
+      "idle": 1796664260875
+     },
+     "title": "rec",
+     "location": {
+      "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+     }
+    }
+   }
+  },
+  "messages": {
+   "status": 200,
+   "body": {
+    "data": [
+     {
+      "id": "msg_25188f90b001un4Kr0hZXJr6fX",
+      "time": {
+       "created": 1796664260875
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+     },
+     {
+      "id": "msg_25188f8fc001XFW2ZPxZRCR5Er",
+      "time": {
+       "created": 1796664260863,
+       "firstToken": 1796664260867,
+       "streamed": 1796664260872,
+       "completed": 1796664260872
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+       "id": "contract",
+       "providerID": "contract",
+       "variant": "default"
+      },
+      "content": [
+       {
+        "type": "text",
+        "text": "Hello there"
+       }
+      ],
+      "finish": "stop",
+      "rawFinish": "stop",
+      "cost": 0,
+      "tokens": {
+       "input": 7,
+       "output": 5,
+       "reasoning": 0,
+       "cache": {
+        "read": 0,
+        "write": 0
+       }
+      }
+     },
+     {
+      "id": "msg_25188ef39001uvkTSLcVQs7P1y",
+      "time": {
+       "created": 1796664258364,
+       "firstToken": 1796664258376,
+       "streamed": 1796664258383,
+       "completed": 1796664260851
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+       "id": "contract",
+       "providerID": "contract",
+       "variant": "default"
+      },
+      "content": [
+       {
+        "type": "tool",
+        "id": "call_1",
+        "name": "question",
+        "executed": false,
+        "state": {
+         "status": "completed",
+         "input": {
+          "questions": [
+           {
+            "header": "Choice",
+            "question": "Choose a color",
+            "options": [
+             {
+              "label": "Blue",
+              "description": "Use blue"
+             }
+            ],
+            "multiple": false
+           }
+          ]
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "User has answered your questions: \"Choose a color\"=\"Unanswered\". You can now continue with the user's answers in mind."
+          }
+         ],
+         "metadata": {
+          "answers": [
+           []
+          ],
+          "truncated": false
+         }
+        },
+        "time": {
+         "created": 1796664258377,
+         "ran": 1796664258381,
+         "completed": 1796664260850
+        }
+       }
+      ],
+      "finish": "tool-calls",
+      "rawFinish": "tool_calls",
+      "cost": 0,
+      "tokens": {
+       "input": 7,
+       "output": 5,
+       "reasoning": 0,
+       "cache": {
+        "read": 0,
+        "write": 0
+       }
+      }
+     },
+     {
+      "id": "msg_25188ed2f001xQIxyPo6yk9Za2",
+      "time": {
+       "created": 1796664258356
+      },
+      "text": "QUESTION please",
+      "type": "user"
+     }
+    ],
+    "cursor": {
+     "previous": "eyJpZCI6Im1zZ18yNTE4OGY5MGIwMDF1bjRLcjBoWlhKcjZmWCIsIm9yZGVyIjoiZGVzYyIsImRpcmVjdGlvbiI6InByZXZpb3VzIn0",
+     "next": "eyJpZCI6Im1zZ18yNTE4OGVkMmYwMDF4UUl4eVBvNnlrOVphMiIsIm9yZGVyIjoiZGVzYyIsImRpcmVjdGlvbiI6Im5leHQifQ"
+    }
+   }
+  },
+  "active": {
+   "status": 200,
+   "body": {
+    "data": {}
+   }
+  }
+ },
+ "events": [
+  {
+   "id": "evt_25188eb5000127o6fjma9biqoQ",
+   "type": "server.connected",
+   "data": {
+    "stream": "5f8ad063-e1e3-4b07-a8f4-c84681853c81"
+   }
+  },
+  {
+   "id": "evt_25188ecea001I9PrDM9x6pkd1r",
+   "created": 1796664257770,
+   "type": "session.created",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "slug": "glowing-mountain",
+    "version": "2.4.5",
+    "projectID": "fd94c5548488782205a2e861d3c25097251b4799",
+    "location": {
+     "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+    },
+    "subpath": "",
+    "title": "rec",
+    "model": {
+     "id": "contract",
+     "providerID": "contract"
+    }
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 0,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ed1f001c68IuHfcB3aqtV",
+   "created": 1796664257823,
+   "type": "project.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "id": "fd94c5548488782205a2e861d3c25097251b4799",
+    "canonical": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work",
+    "time": {
+     "created": 1796664240790,
+     "updated": 1796664240790,
+     "active": 1796664257822
+    },
+    "sandboxes": []
+   }
+  },
+  {
+   "id": "evt_25188ef03001DRLKvGg7XcIy6Q",
+   "created": 1796664258307,
+   "type": "integration.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef0a001ypEXFpR5EsPRrm",
+   "created": 1796664258314,
+   "type": "provider.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef10001AOx78nG7lhnnPl",
+   "created": 1796664258320,
+   "type": "model.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef12001DCydpQz4hNsUjc",
+   "created": 1796664258322,
+   "type": "agent.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef12002iu2pNu2E7nI2lb",
+   "created": 1796664258323,
+   "type": "command.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef13001ynXS3Rbd4RtVpG",
+   "created": 1796664258323,
+   "type": "skill.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef23001WY7HhzoXFMMaVy",
+   "created": 1796664258339,
+   "type": "artifact.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef24001Ox7uBmLsQxuqEv",
+   "created": 1796664258340,
+   "type": "websearch.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef2500126VnU57gO9zNHJ",
+   "created": 1796664258341,
+   "type": "reference.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef260019ZKsTniehs6w6w",
+   "created": 1796664258342,
+   "type": "plugin.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_25188ef27001ht7FLGXdVbwe85",
+   "created": 1796664258343,
+   "type": "session.inbox.enqueued",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "inboxID": "msg_25188ed2f001xQIxyPo6yk9Za2",
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "item": {
+     "type": "user",
+     "payload": {
+      "text": "QUESTION please"
+     },
+     "delivery": "steer"
+    }
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 1,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef2c0014WR4G2f7Vt1d64",
+   "created": 1796664258348,
+   "type": "session.execution.started",
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 2,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef33001C9ZcGKtZJU3EZ2",
+   "created": 1796664258355,
+   "metadata": {
+    "instructions": {
+     "initial": true
+    }
+   },
+   "type": "session.instructions.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "delta": {
+     "core/codemode": "744591a1ca4028bad115999b67020c3de6da8862643abea0c55db0f2f8b2e477",
+     "core/skill-guidance": "c37eb63dc5cb0721b1c07a3477df6f6d688a11da4a2ceb5cd7d508509ea8c56c",
+     "core/date": "b0dc6828afbc7928b10a2feb209089b7ce2caa6a4d7a7c7819b6a6ff87e9d1cb",
+     "core/environment": "e59ab6deb895e1dc15a6aa1d185563d7fb4810f6a499ce77ccff96d2fbc092e2"
+    }
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 3,
+    "version": 2
+   }
+  },
+  {
+   "id": "evt_25188ef34001YnUAnkq8suecrL",
+   "created": 1796664258356,
+   "type": "session.inbox.delivered",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "inboxID": "msg_25188ed2f001xQIxyPo6yk9Za2"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 4,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef460013g4MS6qKXIceF6",
+   "created": 1796664258374,
+   "type": "session.step.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "agent": "build",
+    "model": {
+     "id": "contract",
+     "providerID": "contract",
+     "variant": "default"
+    },
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+    "started": 1796664258364
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 5,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef4800134Ua6LkDcsvuve",
+   "created": 1796664258376,
+   "type": "session.step.first-token",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 6,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef49001UC55Wv3lvcJYDv",
+   "created": 1796664258377,
+   "type": "session.tool.input.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+    "id": "call_1",
+    "name": "question"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 7,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef4c001OOmhzl4Uar4CXC",
+   "created": 1796664258380,
+   "type": "session.tool.input.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+    "id": "call_1",
+    "text": "{\"questions\":[{\"header\":\"Choice\",\"question\":\"Choose a color\",\"options\":[{\"label\":\"Blue\",\"description\":\"Use blue\"}],\"multiple\":false}]}"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 8,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef4d001reExCWbjO3Wjyj",
+   "created": 1796664258381,
+   "type": "session.tool.called",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+    "id": "call_1",
+    "input": {
+     "questions": [
+      {
+       "header": "Choice",
+       "question": "Choose a color",
+       "options": [
+        {
+         "label": "Blue",
+         "description": "Use blue"
+        }
+       ],
+       "multiple": false
+      }
+     ]
+    },
+    "executed": false
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 9,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef4f00164BZRa1nHjfKbp",
+   "created": 1796664258383,
+   "type": "session.step.streamed",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 10,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188ef53001Gy7LjDfwP9Mhcz",
+   "created": 1796664258387,
+   "type": "form.created",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "form": {
+     "id": "frm_25188ef520016FNCFisBUP5DjK",
+     "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+     "title": "Questions",
+     "metadata": {
+      "kind": "question",
+      "tool": {
+       "messageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+       "id": "call_1"
+      }
+     },
+     "fields": [
+      {
+       "key": "q0",
+       "title": "Choice",
+       "description": "Choose a color",
+       "type": "string",
+       "options": [
+        {
+         "value": "Blue",
+         "label": "Blue",
+         "description": "Use blue"
+        }
+       ],
+       "custom": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "evt_25188f8f1001thNYqHzOGm1vov",
+   "created": 1796664260849,
+   "type": "form.replied",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "id": "frm_25188ef520016FNCFisBUP5DjK",
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "answer": {}
+   }
+  },
+  {
+   "id": "evt_25188f8f2001CvGlvD9th4G42F",
+   "created": 1796664260850,
+   "type": "session.tool.success",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+    "id": "call_1",
+    "content": [
+     {
+      "type": "text",
+      "text": "User has answered your questions: \"Choose a color\"=\"Unanswered\". You can now continue with the user's answers in mind."
+     }
+    ],
+    "metadata": {
+     "answers": [
+      []
+     ],
+     "truncated": false
+    },
+    "executed": false
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 11,
+    "version": 2
+   }
+  },
+  {
+   "id": "evt_25188f8f3001nDhnabHiYVzpg1",
+   "created": 1796664260851,
+   "type": "session.step.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188ef39001uvkTSLcVQs7P1y",
+    "finish": "tool-calls",
+    "rawFinish": "tool_calls",
+    "tokens": {
+     "input": 7,
+     "output": 5,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    },
+    "cost": 0
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 12,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188f8f6001ItFFxaBvd2x9wh",
+   "created": 1796664260854,
+   "type": "session.usage.updated",
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "cost": 0,
+    "tokens": {
+     "input": 7,
+     "output": 5,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "evt_25188f902001VE1GhT5MEalXWZ",
+   "created": 1796664260866,
+   "type": "session.step.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "agent": "build",
+    "model": {
+     "id": "contract",
+     "providerID": "contract",
+     "variant": "default"
+    },
+    "assistantMessageID": "msg_25188f8fc001XFW2ZPxZRCR5Er",
+    "started": 1796664260863
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 13,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188f9030014449kxAHF7IEbT",
+   "created": 1796664260867,
+   "type": "session.step.first-token",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188f8fc001XFW2ZPxZRCR5Er"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 14,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188f904001xSBw2x3zqQVRfo",
+   "created": 1796664260868,
+   "type": "session.text.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188f8fc001XFW2ZPxZRCR5Er",
+    "ordinal": 0
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 15,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188f906001octv9eY7usEW9S",
+   "created": 1796664260870,
+   "type": "session.text.delta",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188f8fc001XFW2ZPxZRCR5Er",
+    "ordinal": 0,
+    "delta": "Hello there"
+   }
+  },
+  {
+   "id": "evt_25188f906002q6Gq12l57jB3R8",
+   "created": 1796664260870,
+   "type": "session.text.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188f8fc001XFW2ZPxZRCR5Er",
+    "ordinal": 0,
+    "text": "Hello there"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 16,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188f908001mMDgwklbVK9T9z",
+   "created": 1796664260872,
+   "type": "session.step.streamed",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188f8fc001XFW2ZPxZRCR5Er"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 17,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188f908002na8WI9RAVm5dXg",
+   "created": 1796664260872,
+   "type": "session.step.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "assistantMessageID": "msg_25188f8fc001XFW2ZPxZRCR5Er",
+    "finish": "stop",
+    "rawFinish": "stop",
+    "tokens": {
+     "input": 7,
+     "output": 5,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    },
+    "cost": 0
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 18,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_25188f90a001CXZc6U0UmbgjeY",
+   "created": 1796664260874,
+   "type": "session.usage.updated",
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "cost": 0,
+    "tokens": {
+     "input": 14,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "evt_25188f90b001un4Kr0hZXJr6fX",
+   "created": 1796664260875,
+   "type": "session.execution.succeeded",
+   "data": {
+    "sessionID": "ses_dae77131affeGWrf3qEYHS2FE7"
+   },
+   "durable": {
+    "aggregateID": "ses_dae77131affeGWrf3qEYHS2FE7",
+    "seq": 19,
+    "version": 1
+   }
+  }
+ ]
+}
