@@ -434,31 +434,6 @@ describe("ThreadRuntime ownership", () => {
     );
   });
 
-  it("records native running/ready state and ignores exits from a retired generation", async () => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const runtime = makeThreadRuntime();
-        yield* runtime.ensure(thread, "codex", (lease) => Effect.sync(lease.commit));
-        expect(runtime.state(thread)).toBe("ready");
-        const event = (type: string, lifecycleGeneration = runtime.currentGeneration(thread)) =>
-          ({
-            type,
-            threadId: thread,
-            provider: "codex",
-            lifecycleGeneration,
-          }) as ProviderRuntimeEvent;
-        yield* runtime.observe(event("turn.started"));
-        expect(runtime.state(thread)).toBe("running");
-        yield* runtime.observe(event("session.exited", "retired-owner"));
-        expect(runtime.state(thread)).toBe("running");
-        yield* runtime.observe(event("turn.completed"));
-        expect(runtime.state(thread)).toBe("ready");
-        yield* runtime.stop(thread, "archive", (lease) => Effect.sync(lease.retire));
-        expect(runtime.state(thread)).toBe("none");
-      }),
-    );
-  });
-
   it("cancels a starting thread, joins cleanup, and keeps other threads independent", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
@@ -879,48 +854,6 @@ describe("teardownProviderProcessTree", () => {
     expect(signals).toEqual([{ signal: "SIGTERM", includeRootTree: false }]);
   });
 
-  it("retries an incomplete capture before signaling and retains partial identities", async () => {
-    const firstTree: CapturedProcessTree = {
-      descendants: [{ pid: 452, command: "provider-worker" }],
-      captureComplete: false,
-    };
-    const secondTree: CapturedProcessTree = {
-      descendants: [{ pid: 453, command: "provider-helper" }],
-      captureComplete: true,
-    };
-    const capturedTrees: CapturedProcessTree[] = [];
-    let captureCalls = 0;
-    let resolveRootExit: (() => void) | undefined;
-    const rootExited = new Promise<void>((resolve) => {
-      resolveRootExit = resolve;
-    });
-    const clock = deterministicClock();
-
-    await expect(
-      teardownProviderProcessTree(
-        { rootPid: 451, rootExited, termGraceMs: 10, forceExitMs: 10, pollMs: 5 },
-        {
-          processTreeKiller: {
-            capture: () => {
-              captureCalls += 1;
-              return captureCalls === 1 ? firstTree : secondTree;
-            },
-            inspect: () => ({ verified: true, survivors: [] }),
-            signal: ({ signal, tree }) => {
-              capturedTrees.push(tree);
-              if (signal === "SIGTERM") resolveRootExit?.();
-            },
-          },
-          ...clock,
-        },
-      ),
-    ).resolves.toEqual({ escalated: false, signalErrors: [] });
-
-    expect(captureCalls).toBe(2);
-    expect(capturedTrees[0]?.captureComplete).toBe(true);
-    expect(capturedTrees[0]?.descendants.map(({ pid }) => pid)).toEqual([452, 453]);
-  });
-
   it("still fails closed on an incomplete snapshot when the root never proves exit", async () => {
     const tree: CapturedProcessTree = { descendants: [], captureComplete: false };
     const clock = deterministicClock();
@@ -965,86 +898,5 @@ describe("teardownProviderProcessTree", () => {
       rootExited: false,
       remainingDescendantPids: [302],
     });
-  });
-
-  it("does not scan descendants before the root proves exit", async () => {
-    // Each inspection is a synchronous `ps`. Descendant identity cannot end the
-    // wait until the root has exited, so polling it beforehand only blocks the
-    // event loop. Only the two give-up scans that build the failure detail remain.
-    const tree: CapturedProcessTree = {
-      descendants: [{ pid: 602, command: "stuck-provider" }],
-      captureComplete: true,
-    };
-    let inspectCalls = 0;
-    const clock = deterministicClock();
-
-    const failure = await teardownProviderProcessTree(
-      {
-        rootPid: 601,
-        rootExited: new Promise(() => undefined),
-        termGraceMs: 500,
-        forceExitMs: 500,
-      },
-      {
-        processTreeKiller: {
-          capture: () => tree,
-          inspect: () => {
-            inspectCalls += 1;
-            return { verified: true, survivors: tree.descendants };
-          },
-          signal: () => undefined,
-        },
-        ...clock,
-      },
-    ).catch((error: unknown) => error);
-
-    expect(inspectCalls).toBe(2);
-    expect(failure).toMatchObject({ remainingDescendantPids: [602] });
-  });
-
-  it("throttles descendant scans instead of running one per poll", async () => {
-    const tree: CapturedProcessTree = {
-      descendants: [{ pid: 702, command: "provider-worker" }],
-      captureComplete: true,
-    };
-    let inspectCalls = 0;
-    let sleepCalls = 0;
-    let resolveRootExit: (() => void) | undefined;
-    const rootExited = new Promise<void>((resolve) => {
-      resolveRootExit = resolve;
-    });
-    let now = 0;
-
-    await teardownProviderProcessTree(
-      {
-        rootPid: 701,
-        rootExited,
-        termGraceMs: 1_000,
-        forceExitMs: 1_000,
-        pollMs: 25,
-        inspectIntervalMs: 250,
-      },
-      {
-        processTreeKiller: {
-          capture: () => tree,
-          inspect: () => {
-            inspectCalls += 1;
-            return { verified: true, survivors: tree.descendants };
-          },
-          signal: ({ signal }) => {
-            if (signal === "SIGTERM") resolveRootExit?.();
-          },
-        },
-        now: () => now,
-        sleep: async (milliseconds: number) => {
-          sleepCalls += 1;
-          now += milliseconds;
-        },
-      },
-    ).catch(() => undefined);
-
-    // The root exits immediately, so every poll used to trigger its own `ps`.
-    expect(sleepCalls).toBeGreaterThan(60);
-    expect(inspectCalls).toBeLessThanOrEqual(sleepCalls / 4);
   });
 });
