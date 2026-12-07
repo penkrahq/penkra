@@ -14,14 +14,13 @@ import {
 } from "./providerProcessDiagnostics.ts";
 
 import type { ChatAttachment, RuntimeMode, ProviderConnectionId } from "@penkra/contracts";
-import {
-  createOpencodeClient,
-  type FilePartInput,
-  type OpencodeClient,
-  type PermissionRuleset,
-  type ProviderListResponse,
-  type QuestionAnswer,
-  type QuestionRequest,
+import type {
+  FilePartInput,
+  OpencodeClient,
+  PermissionRuleset,
+  ProviderListResponse,
+  QuestionAnswer,
+  QuestionRequest,
 } from "@opencode-ai/sdk/v2";
 import {
   Cause,
@@ -1128,7 +1127,9 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
         // OpenCode 2 keeps credentials behind its integration API instead of a
         // readable auth file. Credential metadata is optional, so failures degrade to none.
         runOpenCodeSdk("integration.list", () =>
-          (client as unknown as ReturnType<typeof createOpenCodeV2Client>).integration.connectedProviderIDs(),
+          (
+            client as unknown as ReturnType<typeof createOpenCodeV2Client>
+          ).integration.connectedProviderIDs(),
         ).pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<string>)));
 
     return {
