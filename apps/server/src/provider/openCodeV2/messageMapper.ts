@@ -78,7 +78,7 @@ export function mapOpenCodeV2Messages(
         parts,
       });
     } else if (m.type === "compaction") {
-      const completed = m.status === "completed" || m.time?.completed !== undefined;
+      const completed = m.status === "completed";
       out.push({
         info: {
           id: m.id,
@@ -87,8 +87,9 @@ export function mapOpenCodeV2Messages(
           summary: true,
           ...(lastUserId ? { parentID: lastUserId } : {}),
           time: { created: m.time?.created ?? 0, ...(completed ? { completed: m.time?.completed ?? m.time?.created ?? 0 } : {}) },
+          ...(m.status === "failed" ? { error: { name: m.error?.type ?? "CompactionError", data: { message: m.error?.message ?? "Compaction failed" } } } : {}),
         },
-        parts: m.text ? [{ id: `${m.id}:text`, sessionID, messageID: m.id, type: "text", text: m.text }] : [],
+        parts: m.summary ? [{ id: `${m.id}:text`, sessionID, messageID: m.id, type: "text", text: m.summary }] : [],
       });
     }
   }
