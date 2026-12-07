@@ -1,0 +1,926 @@
+{
+ "scenario": "permission",
+ "steps": [
+  {
+   "status": 200,
+   "body": {
+    "data": {
+     "id": "msg_2518a9cfa001PrjS6hzn9yAVta",
+     "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+     "time": {
+      "created": 1796664368998
+     },
+     "type": "user",
+     "payload": {
+      "text": "TOOL please"
+     },
+     "delivery": "steer"
+    }
+   }
+  }
+ ],
+ "rest": {
+  "pending": {
+   "status": 200,
+   "body": {
+    "data": [
+     {
+      "id": "per_2518a9fa0001oupOwBuEtpctzg",
+      "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+      "action": "shell",
+      "resources": [
+       "echo hello"
+      ],
+      "save": [
+       "echo *"
+      ],
+      "source": {
+       "type": "tool",
+       "messageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+       "id": "call_1"
+      }
+     }
+    ]
+   }
+  },
+  "reply": {
+   "status": 204,
+   "body": ""
+  },
+  "session": {
+   "status": 200,
+   "body": {
+    "data": {
+     "id": "ses_dae75633cffeEKCndRh2zPzZcP",
+     "projectID": "fd94c5548488782205a2e861d3c25097251b4799",
+     "model": {
+      "id": "contract",
+      "providerID": "contract",
+      "variant": "default"
+     },
+     "cost": 0,
+     "tokens": {
+      "input": 14,
+      "output": 10,
+      "reasoning": 0,
+      "cache": {
+       "read": 0,
+       "write": 0
+      }
+     },
+     "outcome": "succeeded",
+     "time": {
+      "created": 1796664368327,
+      "updated": 1796664371605,
+      "busy": 1796664369002,
+      "idle": 1796664371608
+     },
+     "title": "rec",
+     "location": {
+      "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+     }
+    }
+   }
+  },
+  "messages": {
+   "status": 200,
+   "body": {
+    "data": [
+     {
+      "id": "msg_2518aa998001ybmH83KwgNGszJ",
+      "time": {
+       "created": 1796664371608
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+     },
+     {
+      "id": "msg_2518aa987001jlPrNncE93zggU",
+      "time": {
+       "created": 1796664371594,
+       "firstToken": 1796664371601,
+       "streamed": 1796664371604,
+       "completed": 1796664371605
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+       "id": "contract",
+       "providerID": "contract",
+       "variant": "default"
+      },
+      "content": [
+       {
+        "type": "text",
+        "text": "Hello there"
+       }
+      ],
+      "finish": "stop",
+      "rawFinish": "stop",
+      "cost": 0,
+      "tokens": {
+       "input": 7,
+       "output": 5,
+       "reasoning": 0,
+       "cache": {
+        "read": 0,
+        "write": 0
+       }
+      }
+     },
+     {
+      "id": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+      "time": {
+       "created": 1796664369029,
+       "firstToken": 1796664369042,
+       "streamed": 1796664369047,
+       "completed": 1796664371583
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+       "id": "contract",
+       "providerID": "contract",
+       "variant": "default"
+      },
+      "content": [
+       {
+        "type": "tool",
+        "id": "call_1",
+        "name": "bash",
+        "executed": false,
+        "state": {
+         "status": "completed",
+         "input": {
+          "command": "echo hello",
+          "description": "say hello"
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "<tool-repair>\nThere is no \"bash\" tool, so this ran as \"shell\". Call \"shell\" next time.\n</tool-repair>"
+          },
+          {
+           "type": "text",
+           "text": "hello\n"
+          }
+         ],
+         "metadata": {
+          "status": "completed",
+          "truncated": false,
+          "exit": 0
+         }
+        },
+        "time": {
+         "created": 1796664369043,
+         "ran": 1796664369046,
+         "completed": 1796664371581
+        }
+       }
+      ],
+      "finish": "tool-calls",
+      "rawFinish": "tool_calls",
+      "cost": 0,
+      "tokens": {
+       "input": 7,
+       "output": 5,
+       "reasoning": 0,
+       "cache": {
+        "read": 0,
+        "write": 0
+       }
+      }
+     },
+     {
+      "id": "msg_2518a9cfa001PrjS6hzn9yAVta",
+      "time": {
+       "created": 1796664369016
+      },
+      "text": "TOOL please",
+      "type": "user"
+     }
+    ],
+    "cursor": {
+     "previous": "eyJpZCI6Im1zZ18yNTE4YWE5OTgwMDF5Ym1IODNLd2dOR3N6SiIsIm9yZGVyIjoiZGVzYyIsImRpcmVjdGlvbiI6InByZXZpb3VzIn0",
+     "next": "eyJpZCI6Im1zZ18yNTE4YTljZmEwMDFQcmpTNmh6bjl5QVZ0YSIsIm9yZGVyIjoiZGVzYyIsImRpcmVjdGlvbiI6Im5leHQifQ"
+    }
+   }
+  },
+  "active": {
+   "status": 200,
+   "body": {
+    "data": {}
+   }
+  }
+ },
+ "events": [
+  {
+   "id": "evt_2518a9b2f001axF4xLKTYZYH1a",
+   "type": "server.connected",
+   "data": {
+    "stream": "90b7dd5e-896b-4d9c-b038-ac636beca19e"
+   }
+  },
+  {
+   "id": "evt_2518a9cc7001tktZkTbwVJI882",
+   "created": 1796664368327,
+   "type": "session.created",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "slug": "curious-forest",
+    "version": "2.4.5",
+    "projectID": "fd94c5548488782205a2e861d3c25097251b4799",
+    "location": {
+     "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+    },
+    "subpath": "",
+    "title": "rec",
+    "model": {
+     "id": "contract",
+     "providerID": "contract"
+    }
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 0,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9ce9001ZIoqYNV6ORSg7y",
+   "created": 1796664368361,
+   "type": "project.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "id": "fd94c5548488782205a2e861d3c25097251b4799",
+    "canonical": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work",
+    "time": {
+     "created": 1796664240790,
+     "updated": 1796664240790,
+     "active": 1796664368361
+    },
+    "sandboxes": []
+   }
+  },
+  {
+   "id": "evt_2518a9f36001J2UolkfYuk7AOY",
+   "created": 1796664368950,
+   "type": "integration.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f3a001rFjLTxWg6mcxzN",
+   "created": 1796664368954,
+   "type": "provider.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f40001WE8iZ25JGiIEE4",
+   "created": 1796664368960,
+   "type": "model.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f42001MjFluRQywn0GJ6",
+   "created": 1796664368962,
+   "type": "agent.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f43001BROI9PX6GCvs2C",
+   "created": 1796664368963,
+   "type": "command.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f43002UZMIXMgYuMAhdR",
+   "created": 1796664368963,
+   "type": "skill.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f62001AefpXYCxeoAE79",
+   "created": 1796664368994,
+   "type": "artifact.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f64001SrkyGjVwHJVsDH",
+   "created": 1796664368996,
+   "type": "websearch.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f64003tnBgQI3aQUhOr5",
+   "created": 1796664368996,
+   "type": "reference.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f650015gy65a65PEGpPe",
+   "created": 1796664368997,
+   "type": "plugin.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {}
+  },
+  {
+   "id": "evt_2518a9f66001UT2CoYcNYfOzUI",
+   "created": 1796664368998,
+   "type": "session.inbox.enqueued",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "inboxID": "msg_2518a9cfa001PrjS6hzn9yAVta",
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "item": {
+     "type": "user",
+     "payload": {
+      "text": "TOOL please"
+     },
+     "delivery": "steer"
+    }
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 1,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f6a001XO5310loM0I94O",
+   "created": 1796664369002,
+   "type": "session.execution.started",
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 2,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f76001wSbSUDH185L5h9",
+   "created": 1796664369014,
+   "metadata": {
+    "instructions": {
+     "initial": true
+    }
+   },
+   "type": "session.instructions.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "delta": {
+     "core/codemode": "744591a1ca4028bad115999b67020c3de6da8862643abea0c55db0f2f8b2e477",
+     "core/skill-guidance": "c37eb63dc5cb0721b1c07a3477df6f6d688a11da4a2ceb5cd7d508509ea8c56c",
+     "core/date": "b0dc6828afbc7928b10a2feb209089b7ce2caa6a4d7a7c7819b6a6ff87e9d1cb",
+     "core/environment": "e59ab6deb895e1dc15a6aa1d185563d7fb4810f6a499ce77ccff96d2fbc092e2"
+    }
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 3,
+    "version": 2
+   }
+  },
+  {
+   "id": "evt_2518a9f78001zWpPJwYFOjc2zA",
+   "created": 1796664369016,
+   "type": "session.inbox.delivered",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "inboxID": "msg_2518a9cfa001PrjS6hzn9yAVta"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 4,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f90001JCIKSgcwiee90n",
+   "created": 1796664369040,
+   "type": "session.step.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "agent": "build",
+    "model": {
+     "id": "contract",
+     "providerID": "contract",
+     "variant": "default"
+    },
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+    "started": 1796664369029
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 5,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f92001n59j6W4h2ERnQ2",
+   "created": 1796664369042,
+   "type": "session.step.first-token",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 6,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f93001gFEfFDMyBg676y",
+   "created": 1796664369043,
+   "type": "session.tool.input.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+    "id": "call_1",
+    "name": "bash"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 7,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f95001Ol5nSfaFVCyGQb",
+   "created": 1796664369045,
+   "type": "session.tool.input.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+    "id": "call_1",
+    "text": "{\"command\":\"echo hello\",\"description\":\"say hello\"}"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 8,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f96001mD0NCdYQ307Uni",
+   "created": 1796664369046,
+   "type": "session.tool.called",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+    "id": "call_1",
+    "input": {
+     "command": "echo hello",
+     "description": "say hello"
+    },
+    "executed": false
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 9,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9f97001o0icIYpaH0MaDS",
+   "created": 1796664369047,
+   "type": "session.step.streamed",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 10,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518a9fa0002mLzZ2SSYUVkOmB",
+   "created": 1796664369056,
+   "type": "permission.asked",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "id": "per_2518a9fa0001oupOwBuEtpctzg",
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "action": "shell",
+    "resources": [
+     "echo hello"
+    ],
+    "save": [
+     "echo *"
+    ],
+    "source": {
+     "type": "tool",
+     "messageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+     "id": "call_1"
+    }
+   }
+  },
+  {
+   "id": "evt_2518aa932001u0cyVJufUEPRwQ",
+   "created": 1796664371506,
+   "type": "permission.replied",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "requestID": "per_2518a9fa0001oupOwBuEtpctzg",
+    "reply": "once"
+   }
+  },
+  {
+   "id": "evt_2518aa974001pEM6d3apTucpjt",
+   "created": 1796664371572,
+   "type": "shell.created",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "info": {
+     "id": "sh_2518aa932002zBe5j3Xak6vuTP",
+     "status": "running",
+     "command": "echo hello",
+     "cwd": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work",
+     "shell": "/bin/zsh",
+     "file": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/home/.local/share/opencode/shell/fd94c5548488782205a2e861d3c25097251b4799/sh_2518aa932002zBe5j3Xak6vuTP.out",
+     "metadata": {
+      "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+      "callID": "call_1"
+     },
+     "time": {
+      "started": 1796664371570
+     },
+     "pid": 81998
+    }
+   }
+  },
+  {
+   "id": "evt_2518aa974002aWq1Bpj2YLohd4",
+   "created": 1796664371572,
+   "type": "session.tool.progress",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+    "id": "call_1",
+    "metadata": {
+     "shellID": "sh_2518aa932002zBe5j3Xak6vuTP"
+    }
+   }
+  },
+  {
+   "id": "evt_2518aa97a001aapn5EdUzS2fT6",
+   "created": 1796664371578,
+   "type": "shell.exited",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "id": "sh_2518aa932002zBe5j3Xak6vuTP",
+    "exit": 0,
+    "status": "exited"
+   }
+  },
+  {
+   "id": "evt_2518aa97d001kAdm5r60gqpuU9",
+   "created": 1796664371581,
+   "type": "session.tool.success",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+    "id": "call_1",
+    "content": [
+     {
+      "type": "text",
+      "text": "<tool-repair>\nThere is no \"bash\" tool, so this ran as \"shell\". Call \"shell\" next time.\n</tool-repair>"
+     },
+     {
+      "type": "text",
+      "text": "hello\n"
+     }
+    ],
+    "metadata": {
+     "status": "completed",
+     "truncated": false,
+     "exit": 0
+    },
+    "executed": false
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 11,
+    "version": 2
+   }
+  },
+  {
+   "id": "evt_2518aa97f001fnh84u4RZR36mT",
+   "created": 1796664371583,
+   "type": "session.step.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518a9f7f001vjqgk8bH9rz4fa",
+    "finish": "tool-calls",
+    "rawFinish": "tool_calls",
+    "tokens": {
+     "input": 7,
+     "output": 5,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    },
+    "cost": 0
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 12,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518aa980001kErmWxc1qVgg3w",
+   "created": 1796664371584,
+   "type": "session.usage.updated",
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "cost": 0,
+    "tokens": {
+     "input": 7,
+     "output": 5,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "evt_2518aa985001tZIMh1ttBhYCCx",
+   "created": 1796664371589,
+   "type": "experimental.job.updated",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "info": {
+     "kind": "shell",
+     "id": "sh_2518aa932002zBe5j3Xak6vuTP",
+     "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+     "status": "completed",
+     "title": "echo hello",
+     "time": {
+      "started": 1796664371572,
+      "completed": 1796664371580
+     },
+     "shellID": "sh_2518aa932002zBe5j3Xak6vuTP",
+     "command": "echo hello"
+    }
+   }
+  },
+  {
+   "id": "evt_2518aa98f001SdKlmW61xAXijf",
+   "created": 1796664371599,
+   "type": "session.step.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "agent": "build",
+    "model": {
+     "id": "contract",
+     "providerID": "contract",
+     "variant": "default"
+    },
+    "assistantMessageID": "msg_2518aa987001jlPrNncE93zggU",
+    "started": 1796664371594
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 13,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518aa991001f3G7fj006M1M7B",
+   "created": 1796664371601,
+   "type": "session.step.first-token",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518aa987001jlPrNncE93zggU"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 14,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518aa992001LaRWk91pZwkQyZ",
+   "created": 1796664371602,
+   "type": "session.text.started",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518aa987001jlPrNncE93zggU",
+    "ordinal": 0
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 15,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518aa993001J5ch4W6J3LVQEs",
+   "created": 1796664371603,
+   "type": "session.text.delta",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518aa987001jlPrNncE93zggU",
+    "ordinal": 0,
+    "delta": "Hello there"
+   }
+  },
+  {
+   "id": "evt_2518aa993002A9T6A4oEaW5eZd",
+   "created": 1796664371603,
+   "type": "session.text.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518aa987001jlPrNncE93zggU",
+    "ordinal": 0,
+    "text": "Hello there"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 16,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518aa9940011YRou0FvpOIJgj",
+   "created": 1796664371604,
+   "type": "session.step.streamed",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518aa987001jlPrNncE93zggU"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 17,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518aa995001wRX2c6aG7IoxP8",
+   "created": 1796664371605,
+   "type": "session.step.ended",
+   "location": {
+    "directory": "/Users/emmanuelgyekyeatta-penkra/Penkra/.penkra/scratch/oc2-bin/work"
+   },
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "assistantMessageID": "msg_2518aa987001jlPrNncE93zggU",
+    "finish": "stop",
+    "rawFinish": "stop",
+    "tokens": {
+     "input": 7,
+     "output": 5,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    },
+    "cost": 0
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 18,
+    "version": 1
+   }
+  },
+  {
+   "id": "evt_2518aa996001brMJZ4SEF26G8x",
+   "created": 1796664371606,
+   "type": "session.usage.updated",
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "cost": 0,
+    "tokens": {
+     "input": 14,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "evt_2518aa998001ybmH83KwgNGszJ",
+   "created": 1796664371608,
+   "type": "session.execution.succeeded",
+   "data": {
+    "sessionID": "ses_dae75633cffeEKCndRh2zPzZcP"
+   },
+   "durable": {
+    "aggregateID": "ses_dae75633cffeEKCndRh2zPzZcP",
+    "seq": 19,
+    "version": 1
+   }
+  }
+ ]
+}
