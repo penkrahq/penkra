@@ -140,10 +140,7 @@ export async function bumpProvider(args: readonly string[]) {
   const sdkVersion =
     provider === "claudeAgent"
       ? claudeSdkVersion(await registryMetadata("@anthropic-ai/claude-agent-sdk"), version)
-      : provider === "opencode"
-        ? version
-        : undefined;
-  if (provider === "opencode") await registryMetadata("@opencode-ai/sdk", version);
+      : undefined; // OpenCode 2 ships no npm SDK: its HTTP client is ours and the v1 SDK is types-only.
   candidate.providers[provider] = {
     ...previous,
     version,
@@ -217,7 +214,7 @@ export async function bumpProvider(args: readonly string[]) {
         ? ["codex.contract.ts"]
         : provider === "claudeAgent"
           ? ["claude.contract.ts"]
-          : ["opencode.contract.ts", "opencode-lifecycle.contract.ts"];
+          : ["opencode.contract.ts", "opencode-lifecycle.contract.ts", "opencode-transfer.contract.ts"];
     await command(
       process.execPath,
       [

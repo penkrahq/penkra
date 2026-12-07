@@ -103,6 +103,18 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
   const data = async (method: string, path: string, init?: Parameters<typeof call>[2]) =>
     (await call(method, path, init))?.data;
 
+  /** `throwOnError:false` shape: never throws on HTTP failure, reports `response.status`. */
+  const settle = async <T>(run: () => Promise<T>) => {
+    try {
+      return { ...(await run()), response: { status: 200, ok: true } };
+    } catch (error) {
+      if (error instanceof OpenCodeV2HttpError) {
+        return { data: undefined, error: error.body, response: { status: error.status, ok: false } };
+      }
+      throw error;
+    }
+  };
+
   const sessionV1 = (s: any) =>
     s && { ...s, permission: fromV2Rules(s.permissions), directory: s.location?.directory };
 
@@ -227,8 +239,20 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
         }
         return { data: sessionV1(session) };
       },
-      async get(input: { sessionID: string }) {
-        return { data: sessionV1(await data("GET", `/api/session/${input.sessionID}`)) };
+      async get(input: { sessionID: string }, opts?: { throwOnError?: boolean; signal?: AbortSignal }) {
+        const run = async () => ({ data: sessionV1(await data("GET", `/api/session/${input.sessionID}`, opts?.signal ? { signal: opts.signal } : {})) });
+        return opts?.throwOnError === false ? settle(run) : run();
+      },
+      /** Whole-conversation export (messages stay in v2 shape; tool output is inline). */
+      async export(input: { sessionID: string }, opts?: { signal?: AbortSignal }) {
+        return { data: await data("GET", `/api/experimental/session/${input.sessionID}/export`, opts?.signal ? { signal: opts.signal } : {}) };
+      },
+      async import(input: { info: unknown; messages: unknown; directory: string }, opts?: { signal?: AbortSignal }) {
+        await call("POST", "/api/experimental/session/import", {
+          body: { info: input.info, messages: input.messages, location: { directory: input.directory } },
+          ...(opts?.signal ? { signal: opts.signal } : {}),
+        });
+        return { data: true };
       },
       async update(input: { sessionID: string; title?: string; permission?: V1Rule[] }) {
         await call("PATCH", `/api/session/${input.sessionID}`, {
@@ -239,9 +263,12 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
         });
         return { data: true };
       },
-      async delete(input: { sessionID: string }) {
-        await call("DELETE", `/api/session/${input.sessionID}`);
-        return { data: true };
+      async delete(input: { sessionID: string }, opts?: { throwOnError?: boolean; signal?: AbortSignal }) {
+        const run = async () => {
+          await call("DELETE", `/api/session/${input.sessionID}`, opts?.signal ? { signal: opts.signal } : {});
+          return { data: true };
+        };
+        return opts?.throwOnError === false ? settle(run) : run();
       },
       async abort(input: { sessionID: string }) {
         const r = await call("POST", `/api/session/${input.sessionID}/interrupt`);

@@ -20,6 +20,7 @@ export default mergeConfig(
         "src/provider/pinnedProviderRuntimes.test.ts",
         "src/provider/opencodeCompaction.test.ts",
         "src/provider/openCodeV2/*.test.ts",
+        "src/provider/openCodeConversationTransfer.test.ts",
         "src/provider/providerPermissionPolicy.test.ts",
         "src/provider/localModels/*.test.ts",
         "src/agentGateway/Layers/AgentGateway.test.ts",
