@@ -1299,17 +1299,23 @@ describe("AgentGateway", () => {
   
 });
 
-const stubTool = "const tool=Object.assign((d)=>d,{schema:{string:()=>({min:()=>({describe:()=>({})})})}});";
-
 async function loadPlugin() {
   const source = openCodeGatewayPluginSource([
     { name: PENKRA_EXEC_COMMAND_NAME, description: "Run a Penkra command.", inputSchema: { type: "object" } },
-  ] as never).replace("import {tool} from '@opencode-ai/plugin';", stubTool);
+  ] as never);
   const dir = await mkdtemp(path.join(os.tmpdir(), "penkra-gateway-plugin-"));
   const file = path.join(dir, "plugin.mjs");
   await writeFile(file, source);
-  const module = (await import(pathToFileURL(file).href)) as { PenkraGateway: () => Promise<Record<string, unknown>> };
-  return module.PenkraGateway();
+  const module = (await import(pathToFileURL(file).href)) as {
+    default: { id: string; setup: (ctx: unknown) => Promise<void> };
+  };
+  const hooks = new Map<string, (event: unknown) => Promise<void>>();
+  const tools: Array<Record<string, unknown>> = [];
+  await module.default.setup({
+    tool: { transform: (edit: (editor: { add: (tool: Record<string, unknown>) => void }) => void) => edit({ add: (tool) => tools.push(tool) }) },
+    session: { hook: (name: string, handler: (event: unknown) => Promise<void>) => hooks.set(name, handler) },
+  });
+  return { hooks, tools };
 }
 
 describe("OpenCode gateway plugin system hook", () => {
@@ -1318,13 +1324,15 @@ describe("OpenCode gateway plugin system hook", () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ result: { instructions } })));
     vi.stubGlobal("fetch", fetch);
     vi.stubEnv("PENKRA_GATEWAY_URL", "http://127.0.0.1:1/gateway");
-    const hooks = await loadPlugin();
+    const { hooks, tools } = await loadPlugin();
     vi.unstubAllEnvs();
-    const transform = hooks["experimental.chat.system.transform"] as (input: unknown, output: { system: string[] }) => Promise<void>;
-    const output = { system: ["You are an assistant."] };
-    await transform({ sessionID: "s1" }, output);
-    await transform({ sessionID: "s1" }, output);
-    expect(output.system.filter((part) => part.includes(PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER))).toHaveLength(1);
+    // Directly callable (not reachable only through Code Mode's `execute`).
+    expect(tools).toMatchObject([{ name: PENKRA_EXEC_COMMAND_NAME, options: { codemode: false } }]);
+    const context = hooks.get("context")!;
+    const event = { sessionID: "s1", system: [{ type: "text", text: "You are an assistant." }] };
+    await context(event);
+    await context(event);
+    expect(event.system.filter((part) => part.text.includes(PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER))).toHaveLength(1);
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });
