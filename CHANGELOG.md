@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Moved the OpenCode provider to OpenCode 2.4.5. Messages sent to a running OpenCode Thread now
+  join the turn at its next step instead of interrupting it, and existing OpenCode conversations
+  carry over automatically. "Steer messages from other threads" now means such a message never
+  queues.
 - Pin provider CLI and SDK versions per desktop release, verify official artifact hashes, and
   validate version bumps against the real provider binaries. Remove automatic provider upgrades
   and latest-version advisories; startup activation no longer stops active provider sessions.
