@@ -13,6 +13,10 @@ const model = http.createServer((req, res) => {
     const last = (j.messages || []).at(-1) || {};
     const users = (j.messages || []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
     res.writeHead(200, { "content-type": "text/event-stream" });
+    if (JSON.stringify(j).includes("## Next Move")) {
+      const summary = "## Objective\n- test\n## Requirements\n- (none)\n## Decisions\n- (none)\n## Work State\n### Completed\n- (none)\n### Active\n- (none)\n### Blocked\n- (none)\n## Next Move\n1. (none)\n## Relevant Files\n- (none)\n## Important Context\n- (none)";
+      res.write(chunk({ role: "assistant", content: "" })); res.write(chunk({ content: summary })); res.write(chunk({}, "stop", usage)); return res.end("data: [DONE]\n\n");
+    }
     if (last.role !== "tool" && users.some((u) => /TOOL/.test(u)) && !users.some((u) => /STEERED/.test(u))) {
       res.write(chunk({ role: "assistant", content: "" }));
       res.write(chunk({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "shell", arguments: JSON.stringify({ command: "sleep 2; echo hello", description: "slow" }) } }] }));
@@ -70,6 +74,21 @@ for (const mode of ["full-access", "approval-required"]) {
   const norm = (r) => JSON.stringify(r.map((x) => [x.permission, x.pattern, x.action]));
   if (norm(expected) !== norm(back.data.permission ?? []) && !norm(back.data.permission ?? []).includes(norm(expected).slice(1, -1))) fail("rules not round-tripped for " + mode);
 }
+const gen = await client.session.create({ title: "gen", model: { providerID: "contract", id: "contract" }, permission: [{ permission: "*", pattern: "*", action: "deny" }] });
+const reply = await client.session.prompt({ sessionID: gen.data.id, model: { providerID: "contract", modelID: "contract" }, parts: [{ type: "text", text: "say something" }] });
+console.log("prompt reply", JSON.stringify(reply.data.parts.map((p) => p.text)), "err", JSON.stringify(reply.data.info.error ?? null));
+if (!reply.data.parts.some((p) => p.type === "text" && p.text.length > 0)) fail("blocking prompt returned no text");
+const compacted = await client.session.summarize({ sessionID, providerID: "contract", modelID: "contract" });
+const afterCompaction = await client.session.messages({ sessionID });
+console.log("compaction", compacted.data, JSON.stringify(afterCompaction.data.filter((e) => e.info.summary).map((e) => [e.info.id.slice(0, 8), e.parts.map((p) => p.text)])));
+if (compacted.data !== true || !afterCompaction.data.some((e) => e.info.summary === true)) fail("compaction summary not visible");
+const rv = await client.session.create({ title: "rv", model: { providerID: "contract", id: "contract" }, permission: [{ permission: "*", pattern: "*", action: "deny" }] });
+for (const t of ["one", "two", "three"]) await client.session.prompt({ sessionID: rv.data.id, model: { providerID: "contract", modelID: "contract" }, parts: [{ type: "text", text: t }] });
+const full = await client.session.messages({ sessionID: rv.data.id });
+const assistants = full.data.filter((e) => e.info.role === "assistant");
+await client.session.revert({ sessionID: rv.data.id, messageID: assistants[1].info.id });
+const trimmed = await client.session.messages({ sessionID: rv.data.id });
+console.log("revert", full.data.map((e) => e.info.role[0]).join(""), "->", trimmed.data.map((e) => e.info.role[0]).join(""));
 const list = await client.provider.list();
 const contract = list.data.all.find((p) => p.id === "contract");
 if (!contract?.models?.contract?.limit?.context) fail("provider.list missing contract model " + JSON.stringify(list.data.all.map((p) => p.id)));

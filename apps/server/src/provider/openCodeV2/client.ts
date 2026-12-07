@@ -45,11 +45,37 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
   const modelBySession = new Map<string, string>();
   const agentBySession = new Map<string, string>();
 
+  /**
+   * OpenCode 2 migrates a 1.x data directory in place at startup. Sessions written by
+   * 1.x are readable only once it reports `completed`, so every call waits for it once.
+   */
+  let migrationReady: Promise<void> | undefined;
+  const awaitMigration = () =>
+    (migrationReady ??= (async () => {
+      const deadline = Date.now() + 120_000;
+      for (;;) {
+        const response = await doFetch(new URL("/api/experimental/migration/v1", options.baseUrl).toString(), { headers: { authorization } });
+        if (response.status === 404) return;
+        if (!response.ok) throw new OpenCodeV2HttpError(response.status, "/api/experimental/migration/v1", await response.text());
+        const state = (await response.json()) as { status?: string; error?: string };
+        if (state.status === "completed") return;
+        if (state.status !== "required" && state.status !== "running") {
+          throw new Error(`OpenCode data migration ${state.status ?? "failed"}${state.error ? `: ${state.error}` : ""}.`);
+        }
+        if (Date.now() > deadline) throw new Error("OpenCode data migration did not finish in time.");
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    })().catch((error) => {
+      migrationReady = undefined;
+      throw error;
+    }));
+
   const call = async (
     method: string,
     path: string,
     init: { body?: unknown; query?: Record<string, string | undefined>; signal?: AbortSignal; directory?: string } = {},
   ) => {
+    await awaitMigration();
     const url = new URL(path, options.baseUrl);
     const directory = init.directory ?? options.directory;
     if (directory) url.searchParams.set("location[directory]", directory);
@@ -222,6 +248,40 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
         const inbox = await data("POST", `/api/session/${input.sessionID}/prompt`, { body: promptBody(input) });
         return { data: inbox };
       },
+      /**
+       * Blocking prompt (text generation): deliver, wait for the run to finish, and return the
+       * reply in the 1.x `{ info, parts }` shape. Failures surface as `info.error`.
+       */
+      async prompt(input: any) {
+        await syncSelection(input.sessionID, input);
+        const inbox = await data("POST", `/api/session/${input.sessionID}/prompt`, { body: promptBody(input) });
+        const deadline = Date.now() + (input.timeoutMs ?? 10 * 60_000);
+        for (;;) {
+          const active = (await data("GET", "/api/session/active")) ?? {};
+          const all: any[] = [];
+          let cursor: string | undefined;
+          do {
+            const r = await call("GET", `/api/session/${input.sessionID}/message`, { query: cursor ? { cursor } : { order: "asc" } });
+            all.push(...(r?.data ?? []));
+            cursor = r?.cursor?.next ?? undefined;
+          } while (cursor);
+          const after = all.slice(all.findIndex((m) => m.id === inbox.id) + 1);
+          const marker = after.find((m) => m.type === "idle");
+          if (all.some((m) => m.id === inbox.id) && marker && !active[input.sessionID]) {
+            const assistant = [...after].reverse().find((m) => m.type === "assistant");
+            const error = marker.outcome === "failed" ? marker.error ?? assistant?.error : assistant?.error;
+            const entries = mapOpenCodeV2Messages(input.sessionID, assistant ? [assistant] : []);
+            return {
+              data: {
+                info: { ...(entries[0]?.info ?? { id: inbox.id, role: "assistant" }), ...(error ? { error: { name: error.type ?? "Error", data: { message: error.message } } } : {}) },
+                parts: entries[0]?.parts ?? [],
+              },
+            };
+          }
+          if (Date.now() > deadline) throw new Error("OpenCode prompt did not finish before the deadline.");
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      },
       async children(input: { sessionID: string }) {
         const r = await call("GET", "/api/session", { query: { parentID: input.sessionID } });
         return { data: (r?.data ?? []).map(sessionV1) };
@@ -242,12 +302,27 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
         } while (cursor);
         return { data: mapOpenCodeV2Messages(input.sessionID, all) };
       },
+      /** Compacts and waits for the summary (1.x `summarize` was blocking). */
       async summarize(input: { sessionID: string; providerID?: string; modelID?: string }) {
         await syncSelection(input.sessionID, {
           model: input.providerID && input.modelID ? { providerID: input.providerID, modelID: input.modelID } : undefined,
         });
+        const before = new Set<string>();
+        const read = async () => {
+          const r = await call("GET", `/api/session/${input.sessionID}/message`, { query: { order: "desc", type: "compaction" } });
+          return (r?.data ?? []) as any[];
+        };
+        for (const m of await read()) before.add(m.id);
         await call("POST", `/api/session/${input.sessionID}/compact`, { body: { delivery: "steer" } });
-        return { data: true };
+        const deadline = Date.now() + 10 * 60_000;
+        for (;;) {
+          const fresh = (await read()).filter((m) => !before.has(m.id));
+          const failed = fresh.find((m) => m.status === "failed");
+          if (failed) throw new Error(failed.error?.message ?? "OpenCode compaction failed.");
+          if (fresh.some((m) => m.status === "completed")) return { data: true };
+          if (Date.now() > deadline) throw new Error("OpenCode compaction did not finish before the deadline.");
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
       },
       async revert(input: { sessionID: string; messageID?: string }) {
         if (input.messageID) {
@@ -342,6 +417,7 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
     event: {
       /** Subscribes to `/api/event` and yields adapter-vocabulary events. */
       async subscribe(_: unknown, init?: { signal?: AbortSignal }) {
+        await awaitMigration();
         const response = await doFetch(new URL("/api/event", options.baseUrl).toString(), {
           headers: { authorization },
           ...(init?.signal ? { signal: init.signal } : {}),
