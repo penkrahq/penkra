@@ -11,6 +11,7 @@ export default mergeConfig(
         "src/workspace/Layers/WorkspacePaths.test.ts",
         "src/cleanCore/threadQueue.test.ts",
         "src/cleanCore/deliverMessageStop.test.ts",
+        "src/cleanCore/sendMessage.autoSteer.test.ts",
         "src/persistence/SqliteSafety.test.ts",
         "src/persistence/diskFullMessage.test.ts",
         "src/provider/providerConnectionManifests.test.ts",
