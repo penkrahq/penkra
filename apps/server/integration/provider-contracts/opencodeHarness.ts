@@ -1,4 +1,4 @@
-// Shared scratch harness: real OpenCodeAdapter + OpenCodeRuntime + real 2.4.5 binary + mock model.
+// Shared contract harness: real OpenCodeAdapter + OpenCodeRuntime + real 2.4.5 binary + mock model.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import http from "node:http";
@@ -17,7 +17,7 @@ import type { AgentGatewayCredentialsShape } from "../../src/agentGateway/Servic
 import { OpenCodeAdapter } from "../../src/provider/Services/OpenCodeAdapter.ts";
 import { makeOpenCodeAdapterLive } from "../../src/provider/Layers/OpenCodeAdapter.ts";
 
-export const BIN = process.env.OC2_BIN ?? path.join(os.homedir(), "Penkra/.penkra/scratch/oc2-bin/bin/opencode");
+export const BIN = process.env.PENKRA_CONTRACT_BINARY ?? "";
 export const chunk = (delta: unknown, fin?: string, usage?: unknown) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "contract", choices: [{ index: 0, delta, finish_reason: fin ?? null }], ...(usage ? { usage } : {}) })}\n\n`;
 export const usage = { prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 };
 export const toolCall = (res: http.ServerResponse, name: string, args: unknown) => {
@@ -82,5 +82,5 @@ export async function makeHarness(respond: (ctx: { users: string[]; last: any; r
     adapter.startSession({ provider: "opencode", threadId, runtimeMode, cwd: work, managedLaunch, modelSelection: { provider: "opencode", model: "contract/contract" } });
   const turn = (adapter: any, threadId: ThreadId, input: string) =>
     adapter.sendTurn({ threadId, input, attachments: [], modelSelection: { provider: "opencode", model: "contract/contract" } });
-  return { run, events, start, turn, close: () => { model.close(); gateway.close(); } };
+  return { run, events, start, turn, managedLaunch, close: () => { model.close(); gateway.close(); } };
 }

@@ -10,6 +10,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { createLogger } from "../../logger.ts";
 import {
+  decodeOpenCodeConversationExport,
   importOpenCodeConversation,
   type OpenCodeConversationExport,
 } from "../openCodeConversationTransfer.ts";
@@ -3561,18 +3562,41 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           }),
         );
 
+      /** Run `fn` against a temporary server on a native store (the source or the target). */
+      const withStoreClient = <A, E>(
+        store: OpenCodeStorage,
+        binaryPath: string,
+        fn: (client: OpencodeClient) => Effect.Effect<A, E>,
+      ) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const server = yield* openCodeRuntime.startOpenCodeServerProcess({
+              binaryPath,
+              cliSpec: adapterConfig.cliSpec,
+              cwd: store.root,
+              processEnv: store.env,
+            });
+            const client = openCodeRuntime.createOpenCodeSdkClient({
+              baseUrl: server.url,
+              directory: store.root,
+              cliSpec: adapterConfig.cliSpec,
+              serverPassword: server.password,
+            });
+            return yield* fn(client);
+          }),
+        );
+
       const exportNativeConversation = (
         source: OpenCodeStorage,
         sessionID: string,
         binaryPath: string,
       ) =>
-        openCodeRuntime.exportConversation({
-          binaryPath,
-          sessionID,
-          cwd: source.root,
-          processEnv: source.env,
-          temporaryRoot: source.root,
-        });
+        withStoreClient(source, binaryPath, (client) =>
+          runOpenCodeSdk("session.export", async () => {
+            const exported = await (client.session as any).export({ sessionID });
+            return decodeOpenCodeConversationExport(exported.data, sessionID);
+          }),
+        );
 
       const importNativeConversation = (
         client: OpencodeClient,
@@ -3583,78 +3607,61 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         assertNoPeers: () => Promise<void>,
         onStep: (step: string) => void = () => {},
       ) =>
-        Effect.gen(function* () {
-          onStep("project.current");
-          const project = yield* runOpenCodeSdk("project.current", () => client.project.current());
-          if (!project.data?.worktree)
-            return yield* new OpenCodeRuntimeError({
+        Effect.tryPromise({
+          try: (signal) =>
+            importOpenCodeConversation({
+              conversation,
+              sourceDataRoot: source.data,
+              targetDataRoot: openCodeStorage(launch.profileRoot).data,
+              directory: conversation.info.location?.directory ?? conversation.info.directory,
+              signal,
+              onStep,
+              assertNoPeers,
+              verifyPermissions: async () => {
+                await Effect.runPromise(
+                  enforceSessionPermissions(client, conversation.info.id, runtimeMode),
+                  { signal },
+                );
+              },
+              onCleanupError: (path, cause) =>
+                transferLog.error("provider.storage.cleanup-failed", { path, cause }),
+              deleteTarget: async () => {
+                await assertNoPeers();
+                const result = await client.session.delete(
+                  { sessionID: conversation.info.id },
+                  { throwOnError: false, signal },
+                );
+                if (
+                  result.response.status !== 404 &&
+                  (!result.response.ok || result.data !== true)
+                )
+                  throw new Error(
+                    `OpenCode target deletion failed (HTTP ${result.response.status}).`,
+                    { cause: result.error },
+                  );
+              },
+              importConversation: async (value) => {
+                await (client.session as any).import(
+                  {
+                    info: value.info,
+                    messages: value.messages,
+                    directory:
+                      value.info.location?.directory ?? conversation.info.directory,
+                  },
+                  { signal },
+                );
+              },
+              exportConversation: async (sessionID) => {
+                const exported = await (client.session as any).export({ sessionID }, { signal });
+                return decodeOpenCodeConversationExport(exported.data, sessionID);
+              },
+            }),
+          catch: (cause) =>
+            new OpenCodeRuntimeError({
               operation: "storage.import",
-              detail: "OpenCode did not report the target worktree.",
-            });
-          return yield* Effect.tryPromise({
-            try: (signal) =>
-              importOpenCodeConversation({
-                conversation,
-                sourceDataRoot: source.data,
-                targetDataRoot: openCodeStorage(launch.profileRoot).data,
-                worktree: project.data!.worktree,
-                temporaryRoot: launch.profileRoot,
-                env: launch.childEnvironment(process.env),
-                signal,
-                onStep,
-                assertNoPeers,
-                verifyPermissions: async () => {
-                  await Effect.runPromise(
-                    enforceSessionPermissions(client, conversation.info.id, runtimeMode),
-                    { signal },
-                  );
-                },
-                onCleanupError: (path, cause) =>
-                  transferLog.error("provider.storage.cleanup-failed", { path, cause }),
-                deleteTarget: async () => {
-                  await assertNoPeers();
-                  const result = await client.session.delete(
-                    { sessionID: conversation.info.id },
-                    { throwOnError: false, signal },
-                  );
-                  if (
-                    result.response.status !== 404 &&
-                    (!result.response.ok || result.data !== true)
-                  )
-                    throw new Error(
-                      `OpenCode target deletion failed (HTTP ${result.response.status}).`,
-                      { cause: result.error },
-                    );
-                },
-                command: (args) =>
-                  Effect.runPromise(
-                    openCodeRuntime.runOpenCodeCommand({
-                      binaryPath: launch.binaryPath,
-                      args,
-                      cwd: conversation.info.directory,
-                      processEnv: launch.childEnvironment(process.env),
-                    }),
-                    { signal },
-                  ),
-                exportConversation: (sessionID) =>
-                  Effect.runPromise(
-                    openCodeRuntime.exportConversation({
-                      binaryPath: launch.binaryPath,
-                      sessionID,
-                      cwd: conversation.info.directory,
-                      processEnv: launch.childEnvironment(process.env),
-                      temporaryRoot: launch.profileRoot,
-                    }),
-                    { signal },
-                  ),
-              }),
-            catch: (cause) =>
-              new OpenCodeRuntimeError({
-                operation: "storage.import",
-                detail: "Could not import and verify the native conversation.",
-                cause,
-              }),
-          });
+              detail: "Could not import and verify the native conversation.",
+              cause,
+            }),
         });
 
       const copyNativeConversation: NonNullable<OpenCodeAdapterShape["copyNativeConversation"]> = (
@@ -3689,7 +3696,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             ),
           );
           let copyStep = "connect";
-          const copyResult = yield* withDiscoveryClient(
+          yield* withDiscoveryClient(
             { cwd: conversation.info.directory, managedLaunch: input.managedLaunch },
             ({ client }) =>
               importNativeConversation(
@@ -3720,9 +3727,6 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             provider,
             nativeSessionId: input.providerSessionId,
             connectionId: input.managedLaunch.connectionId,
-            missingToolOutputs: copyResult.missingToolOutputs.length,
-            missingToolOutputPaths: copyResult.missingToolOutputs,
-            normalizedEmptyErrorRaw: copyResult.normalizedEmptyErrorRaw,
           });
           return input.providerSessionId;
         }).pipe(
@@ -3768,7 +3772,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               store.root,
               Effect.scoped(
                 Effect.gen(function* () {
-                  const cliSpec = { ...adapterConfig.cliSpec, managedServerArgs: ["--pure"] };
+                  const cliSpec = adapterConfig.cliSpec;
                   const server = yield* openCodeRuntime.startOpenCodeServerProcess({
                     binaryPath: input.binaryPath,
                     cliSpec,
@@ -3791,12 +3795,6 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                         `OpenCode session read failed (HTTP ${current.response.status}).`,
                         { cause: current.error },
                       );
-                    if (current.data?.projectID === "global") {
-                      const name = `${current.data.time.created}-${current.data.slug}.md`;
-                      if (path.basename(name) !== name)
-                        throw new Error("Invalid native plan identity.");
-                      await rm(path.join(store.data, "plans", name), { force: true });
-                    }
                     const result = await client.session.delete(
                       { sessionID: input.providerSessionId },
                       { throwOnError: false },
