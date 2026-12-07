@@ -58,5 +58,14 @@ if (idles !== 1) fail("expected ONE run (steered inside it), saw idles=" + idles
 if (!text.includes("saw steer")) fail("model did not see steered message");
 const msgs = await client.session.messages({ sessionID });
 console.log("messages", msgs.data.map((m) => m.info.role + ":" + m.info.type).join(","));
+const list = await client.provider.list();
+const contract = list.data.all.find((p) => p.id === "contract");
+if (!contract?.models?.contract?.limit?.context) fail("provider.list missing contract model " + JSON.stringify(list.data.all.map((p) => p.id)));
+if (!list.data.connected.includes("contract")) fail("contract not connected");
+const agents = await client.app.agents();
+if (!agents.data.some((a) => a.name === "build")) fail("agents missing build");
+const commands = await client.command.list();
+if (!commands.data.some((c) => c.name === "init")) fail("commands missing init");
+console.log("catalog", list.data.all.map((p) => p.id).join(","), "agents", agents.data.length, "commands", commands.data.length, "creds", JSON.stringify(await client.integration.connectedProviderIDs()));
 console.log("LIVE OK");
 srv.kill(); model.close(); process.exit(0);

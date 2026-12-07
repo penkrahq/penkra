@@ -76,6 +76,73 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
   const sessionV1 = (s: any) =>
     s && { ...s, permission: fromV2Rules(s.permissions), directory: s.location?.directory };
 
+
+  /**
+   * The catalog is empty until the location has been loaded and its plugins have
+   * settled ("The snapshot may precede initial plugin settlement"). Touch the
+   * location, then poll until two consecutive snapshots agree.
+   */
+  const settledCatalog = async () => {
+    await call("GET", "/api/location");
+    let previous = "";
+    let latest: { providers: any[]; models: any[] } = { providers: [], models: [] };
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const [providers, models] = await Promise.all([
+        data("GET", "/api/provider"),
+        data("GET", "/api/model"),
+      ]);
+      latest = { providers: providers ?? [], models: models ?? [] };
+      const signature = JSON.stringify([latest.providers.map((p: any) => p.id), latest.models.map((m: any) => `${m.providerID}/${m.id}`)]);
+      if (latest.models.length > 0 && signature === previous) return latest;
+      previous = signature;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return latest;
+  };
+
+  const variantsRecord = (variants: ReadonlyArray<any> | undefined) =>
+    Object.fromEntries((variants ?? []).map((v) => [v.id, { ...(v.settings ?? {}) }]));
+
+  const providerListV1 = async () => {
+    const { providers, models } = await settledCatalog();
+    const byProvider = new Map<string, any[]>();
+    for (const model of models) {
+      byProvider.set(model.providerID, [...(byProvider.get(model.providerID) ?? []), model]);
+    }
+    const all = providers.map((provider: any) => ({
+      id: provider.id,
+      name: provider.name,
+      source: provider.settings?.apiKey ? "config" : "env",
+      env: [],
+      options: provider.settings ?? {},
+      models: Object.fromEntries(
+        (byProvider.get(provider.id) ?? []).map((model: any) => [
+          model.id,
+          {
+            id: model.id,
+            providerID: model.providerID,
+            name: model.name ?? model.id,
+            family: model.family,
+            status: model.status ?? "active",
+            release_date: model.time?.released ? new Date(model.time.released).toISOString().slice(0, 10) : "",
+            capabilities: { reasoning: (model.variants ?? []).length > 0, toolcall: model.capabilities?.tools !== false, attachment: (model.capabilities?.input ?? []).some((i: string) => i !== "text") },
+            limit: { context: model.limit?.context ?? 0, output: model.limit?.output ?? 0, ...(model.limit?.input ? { input: model.limit.input } : {}) },
+            cost: model.cost?.[0] ? { input: model.cost[0].input ?? 0, output: model.cost[0].output ?? 0, cache: { read: model.cost[0].cache?.read ?? 0, write: model.cost[0].cache?.write ?? 0 } } : { input: 0, output: 0, cache: { read: 0, write: 0 } },
+            options: model.settings ?? {},
+            variants: variantsRecord(model.variants),
+          },
+        ]),
+      ),
+    }));
+    return {
+      data: {
+        all,
+        connected: all.filter((p) => p.id && providers.find((x: any) => x.id === p.id)?.activation !== "disabled").map((p) => p.id),
+        default: {},
+      },
+    };
+  };
+
   const syncSelection = async (sessionID: string, input: { model?: any; agent?: string; variant?: string }) => {
     if (input.model) {
       const key = `${input.model.providerID}/${input.model.modelID ?? input.model.id}/${input.variant ?? ""}`;
@@ -228,6 +295,36 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
         });
         await call("POST", `/api/session/${form.sessionID}/form/${form.id}/reply`, { body: { answer } });
         return { data: true };
+      },
+    },
+    provider: { list: providerListV1 },
+    command: {
+      async list() {
+        await call("GET", "/api/location");
+        return { data: (await data("GET", "/api/command")) ?? [] };
+      },
+    },
+    app: {
+      async agents() {
+        await call("GET", "/api/location");
+        const agents: any[] = (await data("GET", "/api/agent")) ?? [];
+        return {
+          data: agents.map((agent) => ({
+            name: agent.id,
+            displayName: agent.name,
+            description: agent.description,
+            mode: agent.mode,
+            hidden: agent.hidden,
+            ...(agent.model ? { model: { providerID: agent.model.providerID, modelID: agent.model.id } } : {}),
+          })),
+        };
+      },
+    },
+    integration: {
+      /** Provider ids that hold stored credentials (replaces reading 1.x auth.json). */
+      async connectedProviderIDs(): Promise<string[]> {
+        const integrations: any[] = (await data("GET", "/api/integration")) ?? [];
+        return integrations.filter((i) => (i.connections ?? []).length > 0).map((i) => String(i.id));
       },
     },
     path: {
