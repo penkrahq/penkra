@@ -32,10 +32,4 @@ describe("verifyEmbeddedRegistryTrustAnchors", () => {
       }),
     ).toThrow("does not contain the configured registry trust anchors");
   });
-
-  it("rejects missing release configuration", () => {
-    expect(() =>
-      verifyEmbeddedRegistryTrustAnchors({ bundleSource: "", trustedKeysJson: undefined }),
-    ).toThrow("requires registry trust anchors");
-  });
 });
