@@ -43,6 +43,10 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
   const doFetch = options.fetch ?? fetch;
   const authorization = `Basic ${Buffer.from(`${options.username ?? "opencode"}:${options.password}`).toString("base64")}`;
   const modelBySession = new Map<string, string>();
+  /** Pending interactions learned from the event stream (reply routes are session-scoped). */
+  const permissionSession = new Map<string, string>();
+  const formSession = new Map<string, { sessionID: string; fields: ReadonlyArray<any> }>();
+  const translatorState = makeOpenCodeV2TranslatorState();
   const agentBySession = new Map<string, string>();
 
   /**
@@ -338,37 +342,49 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
         return { data: (r?.data ?? []).map((p: any) => ({ id: p.id, sessionID: p.sessionID, permission: p.action, patterns: p.resources ?? [], always: p.save ?? [], metadata: p.metadata ?? {} })) };
       },
       async reply(input: { requestID: string; reply: "once" | "always" | "reject"; message?: string; sessionID?: string }) {
-        let sessionID = input.sessionID;
+        let sessionID = input.sessionID ?? permissionSession.get(input.requestID);
         if (!sessionID) {
           const r = await call("GET", "/api/permission/request");
           sessionID = (r?.data ?? []).find((p: any) => p.id === input.requestID)?.sessionID;
         }
         if (!sessionID) throw new OpenCodeV2HttpError(404, "permission", { message: `Unknown permission request ${input.requestID}` });
+        // OpenCode 2 aborts the whole run on a bare reject; a reject with a message returns
+        // the message to the model as the tool error and lets the run continue (1.x behavior).
+        const message =
+          input.message ??
+          (input.reply === "reject"
+            ? "This action was declined by the current permission mode. Continue without it."
+            : undefined);
         await call("POST", `/api/session/${sessionID}/permission/${input.requestID}/reply`, {
-          body: { decision: input.reply, ...(input.message ? { message: input.message } : {}) },
+          body: { decision: input.reply, ...(message ? { message } : {}) },
         });
+        permissionSession.delete(input.requestID);
         return { data: true };
       },
     },
     question: {
       async list() {
         const r = await call("GET", "/api/form");
-        const state = makeOpenCodeV2TranslatorState();
         const asked = (r?.data ?? []).flatMap((form: any) =>
-          translateOpenCodeV2Frame(state, { type: "form.created", data: { form } }).map((e) => e.properties),
+          translateOpenCodeV2Frame(translatorState, { type: "form.created", data: { form } }).map((e) => e.properties),
         );
         return { data: asked };
       },
       async reply(input: { requestID: string; answers: ReadonlyArray<ReadonlyArray<string>>; sessionID?: string }) {
-        const r = await call("GET", "/api/form");
-        const form = (r?.data ?? []).find((f: any) => f.id === input.requestID);
-        if (!form) throw new OpenCodeV2HttpError(404, "form", { message: `Unknown question ${input.requestID}` });
+        let known = formSession.get(input.requestID);
+        if (!known) {
+          const r = await call("GET", "/api/form");
+          const form = (r?.data ?? []).find((f: any) => f.id === input.requestID);
+          if (form) known = { sessionID: form.sessionID, fields: form.fields ?? [] };
+        }
+        if (!known) throw new OpenCodeV2HttpError(404, "form", { message: `Unknown question ${input.requestID}` });
         const answer: Record<string, unknown> = {};
-        (form.fields ?? []).forEach((field: any, index: number) => {
+        known.fields.forEach((field: any, index: number) => {
           const values = input.answers[index] ?? [];
           answer[field.key] = field.type === "array" ? [...values] : (values[0] ?? "");
         });
-        await call("POST", `/api/session/${form.sessionID}/form/${form.id}/reply`, { body: { answer } });
+        await call("POST", `/api/session/${known.sessionID}/form/${input.requestID}/reply`, { body: { answer } });
+        formSession.delete(input.requestID);
         return { data: true };
       },
     },
@@ -423,7 +439,7 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
           ...(init?.signal ? { signal: init.signal } : {}),
         });
         if (!response.ok || !response.body) throw new OpenCodeV2HttpError(response.status, "/api/event", await response.text());
-        const state = makeOpenCodeV2TranslatorState();
+        const state = translatorState;
         async function* stream() {
           const reader = response.body!.getReader();
           const decoder = new TextDecoder();
@@ -444,7 +460,11 @@ export function createOpenCodeV2Client(options: OpenCodeV2ClientOptions) {
               } catch {
                 continue;
               }
-              yield* translateOpenCodeV2Frame(state, frame);
+              for (const event of translateOpenCodeV2Frame(state, frame)) {
+                if (event.type === "permission.asked") permissionSession.set(event.properties.id, event.properties.sessionID);
+                if (event.type === "question.asked") formSession.set(event.properties.id, { sessionID: event.properties.sessionID, fields: (frame.data?.form?.fields as any[]) ?? [] });
+                yield event;
+              }
             }
           }
         }
