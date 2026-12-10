@@ -54,7 +54,7 @@ describe("translateOpenCode2Event", () => {
       }),
       state,
     );
-    expect(done).toMatchObject({ properties: { tool: "bash", content: "out" } });
+    expect(done).toMatchObject({ properties: { tool: "bash", content: [{ type: "text", text: "out" }] } });
     expect(state.toolNames.size).toBe(0);
   });
 

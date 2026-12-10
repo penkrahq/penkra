@@ -35,12 +35,13 @@ function legacyError(error: { readonly type: string; readonly message: string } 
   return { name: error.type, message: error.message, data: { message: error.message } };
 }
 
+/** The 1.x tool result shape the adapter reads: a list of text parts (its output). */
 function toolText(
   content: ReadonlyArray<{ readonly type: string; readonly text?: string }> | undefined,
 ) {
-  return (content ?? [])
-    .flatMap((part) => (part.type === "text" && part.text ? [part.text] : []))
-    .join("\n");
+  return (content ?? []).flatMap((part) =>
+    part.type === "text" && part.text ? [{ type: "text" as const, text: part.text }] : [],
+  );
 }
 
 /**

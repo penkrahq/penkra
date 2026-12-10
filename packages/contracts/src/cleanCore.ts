@@ -61,6 +61,26 @@ export const CleanCoreToolDisplay = Schema.Struct({
   host: Schema.optional(Schema.String),
   fileKeys: Schema.optional(Schema.Array(Schema.String)),
   summarizable: Schema.Boolean,
+  /** What the desktop shows when the row is opened: command, output, diff or edits. Bounded. */
+  details: Schema.optional(
+    Schema.Struct({
+      command: Schema.optional(Schema.String),
+      output: Schema.optional(Schema.String),
+      exitCode: Schema.optional(Schema.Number),
+      truncated: Schema.optional(Schema.Boolean),
+      diff: Schema.optional(Schema.String),
+      content: Schema.optional(Schema.String),
+      edits: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            path: Schema.optional(Schema.String),
+            oldText: Schema.optional(Schema.String),
+            newText: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
+    }),
+  ),
 });
 
 export const CleanCoreThreadItem = Schema.Struct({

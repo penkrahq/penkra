@@ -835,6 +835,13 @@ function isoFromOpenCodeTimestamp(value: unknown): string | undefined {
     : undefined;
 }
 
+/** 2.x shell metadata carries the exit status as `exit`; the transcript reads `exitCode`. */
+function openCodeExitCode(structured: unknown): { exitCode?: number } {
+  const exit =
+    structured && typeof structured === "object" ? (structured as { exit?: unknown }).exit : undefined;
+  return typeof exit === "number" && Number.isInteger(exit) ? { exitCode: exit } : {};
+}
+
 function openCodeToolContentText(content: unknown): string | undefined {
   if (!Array.isArray(content)) {
     return undefined;
@@ -2600,6 +2607,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                   callID: event.properties.callID,
                   structured: event.properties.structured,
                   content: event.properties.content,
+                  ...openCodeExitCode(event.properties.structured),
                   ...("provider" in event.properties
                     ? { provider: event.properties.provider }
                     : {}),
