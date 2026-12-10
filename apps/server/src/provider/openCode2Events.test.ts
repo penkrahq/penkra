@@ -204,3 +204,23 @@ describe("tool completion keeps the call", () => {
     expect(state.toolInputs.size).toBe(0);
   });
 });
+
+describe("text blocks", () => {
+  it("gives each text block its own id so text between tools keeps its place", () => {
+    const state = makeOpenCode2EventState();
+    const ids = [0, 1].flatMap((ordinal) =>
+      (
+        translateOpenCode2Event(
+          event("session.text.delta", { sessionID: "s", assistantMessageID: "m", ordinal, delta: "x" }),
+          state,
+        ) as unknown as Array<{ properties: { textID?: string } }>
+      ).map((translated) => translated.properties.textID),
+    );
+    const [ended] = translateOpenCode2Event(
+      event("session.text.ended", { sessionID: "s", assistantMessageID: "m", ordinal: 1, text: "x" }),
+      state,
+    ) as unknown as Array<{ properties: { textID?: string } }>;
+    expect(ids).toEqual(["m:text:0", "m:text:1"]);
+    expect(ended!.properties.textID).toBe("m:text:1");
+  });
+});

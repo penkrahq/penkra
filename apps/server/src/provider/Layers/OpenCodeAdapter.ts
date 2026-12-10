@@ -767,6 +767,11 @@ export function openCodeUnconfirmedIdleHasCompletedReply(
   return assistant?.info.role === "assistant" && assistant.info.time.completed !== undefined;
 }
 
+function openCodeNextTextBlockId(turnId: TurnId, properties: object): string {
+  const { textID } = properties as { textID?: unknown };
+  return typeof textID === "string" && textID.length > 0 ? textID : openCodeNextTextItemId(turnId);
+}
+
 function openCodeNextTextItemId(turnId: TurnId): string {
   return `${turnId}-next-text`;
 }
@@ -2319,7 +2324,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             ) {
               break;
             }
-            const itemId = openCodeNextTextItemId(turnId);
+            const itemId = openCodeNextTextBlockId(turnId, event.properties);
             const previousText = context.emittedTextByPartId.get(itemId) ?? "";
             const { nextText, deltaToEmit } = appendOpenCodeAssistantTextDelta(
               previousText,
@@ -2350,7 +2355,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             if (!turnId || context.summaryMessageIds.has(event.properties.assistantMessageID)) {
               break;
             }
-            const itemId = openCodeNextTextItemId(turnId);
+            const itemId = openCodeNextTextBlockId(turnId, event.properties);
             const text = event.properties.text;
             const previousText = context.emittedTextByPartId.get(itemId) ?? "";
             const { latestText, deltaToEmit } = mergeOpenCodeAssistantText(previousText, text);

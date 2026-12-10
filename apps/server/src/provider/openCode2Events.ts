@@ -93,6 +93,8 @@ export function translateOpenCode2Event(
         legacy("session.next.text.delta", {
           sessionID: event.data.sessionID,
           assistantMessageID: event.data.assistantMessageID,
+          // One item per text block, so text between tool calls stays in place.
+          textID: `${event.data.assistantMessageID}:text:${event.data.ordinal}`,
           delta: event.data.delta,
           timestamp,
         }),
@@ -103,6 +105,8 @@ export function translateOpenCode2Event(
         legacy("session.next.text.ended", {
           sessionID: event.data.sessionID,
           assistantMessageID: event.data.assistantMessageID,
+          // One item per text block, so text between tool calls stays in place.
+          textID: `${event.data.assistantMessageID}:text:${event.data.ordinal}`,
           text: event.data.text,
           timestamp,
         }),
