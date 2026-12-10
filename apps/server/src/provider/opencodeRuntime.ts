@@ -465,6 +465,7 @@ export function buildOpenCodePermissionRules(runtimeMode: RuntimeMode): Permissi
       : [
           { permission: "*", pattern: "*", action: "ask" },
           { permission: "bash", pattern: "*", action: "ask" },
+          { permission: "shell", pattern: "*", action: "ask" },
           { permission: "edit", pattern: "*", action: "ask" },
           { permission: "webfetch", pattern: "*", action: "ask" },
           { permission: "websearch", pattern: "*", action: "ask" },
@@ -474,7 +475,13 @@ export function buildOpenCodePermissionRules(runtimeMode: RuntimeMode): Permissi
           { permission: "question", pattern: "*", action: "allow" },
         ];
 
-  return [...runtimeRules, { permission: "task", pattern: "*", action: "deny" }];
+  // Threads delegate through Penkra thread ops, never provider subagents.
+  // OpenCode 2.x renamed the `task` tool and permission to `subagent`.
+  return [
+    ...runtimeRules,
+    { permission: "task", pattern: "*", action: "deny" },
+    { permission: "subagent", pattern: "*", action: "deny" },
+  ];
 }
 
 export function buildOpenCodeServerProcessEnv(input: {
