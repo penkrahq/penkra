@@ -174,3 +174,16 @@ describe("client helpers", () => {
     ]);
   });
 });
+
+describe("Code Mode tool titles", () => {
+  it("names an execute call by the tools it ran", async () => {
+    const { openCode2ToolTitle } = await import("./openCode2Events.ts");
+    expect(
+      openCode2ToolTitle("execute", {
+        toolCalls: [{ tool: "penkra_computer.screenshot" }, { tool: "read" }, { tool: "read" }],
+      }),
+    ).toBe("penkra_computer.screenshot, read");
+    expect(openCode2ToolTitle("execute", { toolCalls: [] })).toBe("execute");
+    expect(openCode2ToolTitle("shell", undefined)).toBe("shell");
+  });
+});

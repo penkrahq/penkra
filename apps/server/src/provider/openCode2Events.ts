@@ -141,11 +141,22 @@ export function translateOpenCode2Event(
         }),
       ];
 
-    case "session.tool.progress":
-      return [];
+    case "session.tool.progress": {
+      const tool = openCode2ToolTitle(state.toolNames.get(event.data.id), event.data.metadata);
+      return tool
+        ? [
+            legacy("session.next.tool.progress", {
+              sessionID: event.data.sessionID,
+              callID: event.data.id,
+              tool,
+              timestamp,
+            }),
+          ]
+        : [];
+    }
 
     case "session.tool.success": {
-      const tool = state.toolNames.get(event.data.id);
+      const tool = openCode2ToolTitle(state.toolNames.get(event.data.id), event.data.metadata);
       state.toolNames.delete(event.data.id);
       return [
         legacy("session.next.tool.success", {
@@ -160,7 +171,10 @@ export function translateOpenCode2Event(
     }
 
     case "session.tool.failed": {
-      const tool = state.toolNames.get(event.data.id);
+      const tool = openCode2ToolTitle(
+        state.toolNames.get(event.data.id),
+        (event.data as { metadata?: unknown }).metadata,
+      );
       state.toolNames.delete(event.data.id);
       return [
         legacy("session.next.tool.failed", {
@@ -336,4 +350,21 @@ export function openCode2FormAnswer(
     else answer[question.header] = chosen[0]!;
   });
   return answer;
+}
+
+/**
+ * Code Mode runs tools inside one `execute` call and reports them in
+ * `metadata.toolCalls`; show those names instead of the wrapper's.
+ */
+export function openCode2ToolTitle(tool: string | undefined, metadata: unknown): string | undefined {
+  const calls = (metadata as { toolCalls?: unknown } | undefined)?.toolCalls;
+  if (!Array.isArray(calls)) return tool;
+  const names = [
+    ...new Set(
+      calls.flatMap((call) =>
+        typeof (call as { tool?: unknown })?.tool === "string" ? [(call as { tool: string }).tool] : [],
+      ),
+    ),
+  ];
+  return names.length > 0 ? names.join(", ") : tool;
 }

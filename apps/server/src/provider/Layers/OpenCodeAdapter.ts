@@ -86,6 +86,7 @@ import {
   type AgentGatewayCredentialsShape,
 } from "../../agentGateway/Services/AgentGatewayCredentials.ts";
 import { loadOpenCodeConfigContent } from "../openCodeSharedMcpConfig.ts";
+import { ensureOpenCodeImageTransformPlugin } from "../openCodeImageTransformPlugin.ts";
 import {
   acquireAgentGatewaySessionLease,
   type AgentGatewaySessionLease,
@@ -770,6 +771,12 @@ function openCodeNextTextItemId(turnId: TurnId): string {
   return `${turnId}-next-text`;
 }
 
+/** The translator names the tool on progress/completion; the 1.x shapes don't declare it. */
+function openCodeEventToolTitle(properties: object): string | undefined {
+  const tool = (properties as { tool?: unknown }).tool;
+  return typeof tool === "string" && tool.length > 0 ? tool : undefined;
+}
+
 function isoFromOpenCodeTimestamp(value: unknown): string | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? new Date(value).toISOString()
@@ -1160,9 +1167,12 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           const processEnv = launch.childEnvironment(process.env);
           const configContent = yield* Effect.tryPromise({
             try: async () => {
-              const pluginPath = await (
-                options?.prepareGatewayPlugin ?? ensureOpenCodeGatewayPlugin
-              )(launch.profileRoot, gatewayToolBridge.requireSurface().definitions);
+              // 2.x loads plugins from the profile's plugins directory, not from config.
+              await (options?.prepareGatewayPlugin ?? ensureOpenCodeGatewayPlugin)(
+                launch.profileRoot,
+                gatewayToolBridge.requireSurface().definitions,
+              );
+              await ensureOpenCodeImageTransformPlugin(launch.profileRoot);
               const config = JSON.parse(
                 await (options?.loadSharedMcpConfig ?? loadOpenCodeConfigContent)(
                   serverConfig.homeDir,
@@ -1170,13 +1180,10 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               ) as Record<string, unknown>;
               if (!config || typeof config !== "object" || Array.isArray(config))
                 throw new Error("OpenCode configuration must be an object.");
-              const plugins = config.plugin ?? [];
-              if (!Array.isArray(plugins) || !plugins.every((plugin) => typeof plugin === "string"))
-                throw new Error("OpenCode plugin configuration must contain file paths.");
               const local = options?.localModels
                 ? await buildLocalOpenCodeProviderConfig(options.localModels)
                 : {};
-              return JSON.stringify({ ...config, ...local, plugin: [...plugins, pluginPath] });
+              return JSON.stringify({ ...config, ...local });
             },
             catch: (cause) =>
               new OpenCodeRuntimeError({
@@ -2496,6 +2503,9 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               payload: {
                 itemType: "dynamic_tool_call",
                 status: event.type === "session.next.tool.success" ? "completed" : "inProgress",
+                ...(openCodeEventToolTitle(event.properties)
+                  ? { title: openCodeEventToolTitle(event.properties)! }
+                  : {}),
                 ...(detail ? { detail } : {}),
                 data: {
                   toolCallId: event.properties.callID,
@@ -2524,6 +2534,9 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               type: "item.completed",
               payload: {
                 itemType: "dynamic_tool_call",
+                ...(openCodeEventToolTitle(event.properties)
+                  ? { title: openCodeEventToolTitle(event.properties)! }
+                  : {}),
                 status: "failed",
                 detail: event.properties.error.message,
                 data: {

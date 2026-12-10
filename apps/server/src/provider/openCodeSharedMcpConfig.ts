@@ -1,6 +1,6 @@
 // FILE: openCodeSharedMcpConfig.ts
 // Purpose: Build the OPENCODE_CONFIG_CONTENT for isolated OpenCode processes:
-// project only user MCP definitions, and install Penkra's image-transform plugin.
+// project only user MCP definitions. Penkra's plugins are installed by the adapter.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,7 +8,6 @@ import path from "node:path";
 import { INLINE_TOOL_RESULT_BYTES } from "@penkra/shared/toolResults";
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 
-import { ensureOpenCodeImageTransformPlugin } from "./openCodeImageTransformPlugin.ts";
 import { PENKRA_COMPUTER_MCP_NAME, resolvePenkraComputerMcpServer } from "./penkraComputerMcp.ts";
 
 const GLOBAL_CONFIG_FILES = ["config.json", "opencode.json", "opencode.jsonc"] as const;
@@ -56,10 +55,8 @@ export async function loadOpenCodeConfigContent(homeDir: string): Promise<string
       enabled: true,
     };
   } else delete shared[PENKRA_COMPUTER_MCP_NAME];
-  const pluginPath = await ensureOpenCodeImageTransformPlugin(homeDir);
   return JSON.stringify({
     ...(Object.keys(shared).length > 0 ? { mcp: shared } : {}),
-    plugin: [pluginPath],
     tool_output: { max_bytes: INLINE_TOOL_RESULT_BYTES, max_lines: INLINE_TOOL_RESULT_BYTES },
   });
 }
