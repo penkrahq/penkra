@@ -162,12 +162,6 @@ const COMPOSER_SLASH_COMMAND_DEFINITIONS: Record<
     description: "Show context usage and rate-limit status",
     source: "app",
   },
-  subagents: {
-    command: "subagents",
-    label: "/subagents",
-    description: "Insert a prompt that asks the assistant to delegate work",
-    source: "app",
-  },
   fast: {
     command: "fast",
     label: "/fast",
@@ -250,13 +244,6 @@ export function canOfferReviewSlashCommand(input: {
   );
 }
 
-export function buildSubagentsPrompt(existingPrompt: string): string {
-  const cannedPrompt =
-    "Run subagents for different tasks. Delegate distinct work in parallel when helpful and then synthesize the results.";
-  const trimmedPrompt = existingPrompt.trim();
-  return trimmedPrompt.length > 0 ? `${trimmedPrompt}\n\n${cannedPrompt}` : cannedPrompt;
-}
-
 export function buildReviewPrompt(): string {
   return "Review the local code changes for bugs, risks, behavioural regressions, and missing tests. Findings first, ordered by severity.\nFocus on the current uncommitted changes.";
 }
@@ -310,7 +297,6 @@ export function getAvailableComposerSlashCommands(input: {
           ...(input.supportsFastSlashCommand ? (["fast"] as const) : []),
           ...(input.canOfferReviewCommand ? (["review"] as const) : []),
           "status",
-          "subagents",
           ...(input.canOfferExportCommand ? (["export"] as const) : []),
           "feedback",
         ]

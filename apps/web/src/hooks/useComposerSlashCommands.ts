@@ -15,7 +15,6 @@ import type { ComposerTrigger } from "../composer-logic";
 import { extendReplacementRangeForTrailingSpace } from "../composerTriggerInsertion";
 import {
   buildSlashReviewComposerPrompt,
-  buildSubagentsPrompt,
   getAvailableComposerSlashCommands,
   hasProviderNativeSlashCommand,
   parseComposerSlashInvocationForCommands,
@@ -428,10 +427,6 @@ export function useComposerSlashCommands(input: {
         setIsSlashStatusDialogOpen(true);
         return true;
       }
-      if (slashInvocation.command === "subagents") {
-        editorActions.setComposerPromptValue(buildSubagentsPrompt(slashInvocation.args));
-        return true;
-      }
       if (slashInvocation.command === "export") {
         editorActions.clearComposerSlashDraft();
         runExportSlashCommand();
@@ -544,20 +539,6 @@ export function useComposerSlashCommands(input: {
         editorActions.setComposerHighlightedItemId(null);
         void compactProviderThread();
         editorActions.scheduleComposerFocus();
-        return;
-      }
-
-      if (item.command === "subagents") {
-        const replacement = buildSubagentsPrompt("");
-        const applied = editorActions.applyPromptReplacement(
-          trigger.rangeStart,
-          trigger.rangeEnd,
-          replacement,
-          { expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd) },
-        );
-        if (wasPromptReplacementApplied(applied)) {
-          editorActions.setComposerHighlightedItemId(null);
-        }
         return;
       }
 

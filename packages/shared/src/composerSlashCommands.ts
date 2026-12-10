@@ -10,7 +10,6 @@ export const BUILT_IN_COMPOSER_SLASH_COMMANDS = [
   "model",
   "review",
   "status",
-  "subagents",
   "fast",
   "export",
   "feedback",

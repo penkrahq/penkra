@@ -69,8 +69,6 @@ function commandMenuTitle(
       return "Code Review";
     case "status":
       return "Status";
-    case "subagents":
-      return "Subagents";
     case "feedback":
       return "Feedback Penkra";
     default:
@@ -482,7 +480,6 @@ const SLASH_COMMAND_ICONS: Record<string, LucideIcon> = {
   review: BugIcon,
   side: MessageCircleIcon,
   status: InfoIcon,
-  subagents: BotIcon,
   feedback: BugIcon,
 };
 
