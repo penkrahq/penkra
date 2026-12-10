@@ -1161,12 +1161,19 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       });
 
     const loadOpenCodeProviderList: OpenCodeRuntimeShape["loadOpenCodeProviderList"] = (client) =>
-      runOpenCodeSdk("provider.list", async () => {
-        const [providers, models] = await Promise.all([
-          client.api.provider.list({ location: client.location }),
-          client.api.model.list({ location: client.location }),
-        ]);
-        return openCode2Inventory({ providers: providers.data, models: models.data });
+      // A fresh 2.x server fills its model catalog a few seconds after it starts listening.
+      runOpenCodeSdk("provider.list", async (signal) => {
+        const deadline = Date.now() + 15_000;
+        for (;;) {
+          const [providers, models] = await Promise.all([
+            client.api.provider.list({ location: client.location }),
+            client.api.model.list({ location: client.location }),
+          ]);
+          if (models.data.length > 0 || Date.now() > deadline)
+            return openCode2Inventory({ providers: providers.data, models: models.data });
+          signal.throwIfAborted();
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
       });
 
     // 2.x reports stored credentials through its API, one entry per integration.

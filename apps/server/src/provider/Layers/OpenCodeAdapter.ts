@@ -343,7 +343,12 @@ function buildProviderEventBase(input: {
 
 function toToolLifecycleItemType(toolName: string): ToolLifecycleItemType {
   const normalized = toolName.toLowerCase();
-  if (normalized.includes("bash") || normalized.includes("command")) return "command_execution";
+  if (
+    normalized.includes("bash") ||
+    normalized.includes("shell") ||
+    normalized.includes("command")
+  )
+    return "command_execution";
   if (
     normalized.includes("edit") ||
     normalized.includes("write") ||
