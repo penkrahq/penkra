@@ -5,6 +5,8 @@
 
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -527,6 +529,59 @@ export interface OpenCodeRuntimeLiveOptions {
   readonly teardownProcessTree?: typeof teardownProviderProcessTree;
 }
 
+/**
+ * OpenCode 2.x no longer reads `OPENCODE_AUTH_CONTENT`. Connection API keys move into the
+ * inline config as each provider's `options.apiKey`, which 2.x honours.
+ */
+export function withOpenCode2Credentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { OPENCODE_AUTH_CONTENT: auth, ...rest } = env;
+  if (!auth) return rest;
+  const credentials = JSON.parse(auth) as Record<string, { type?: string; key?: string }>;
+  const config = rest.OPENCODE_CONFIG_CONTENT
+    ? (JSON.parse(rest.OPENCODE_CONFIG_CONTENT) as Record<string, any>)
+    : {};
+  const providers: Record<string, any> = { ...config.provider };
+  for (const [id, credential] of Object.entries(credentials)) {
+    if (credential?.type !== "api" || typeof credential.key !== "string")
+      throw new Error(`Unsupported OpenCode credential for ${id}.`);
+    providers[id] = {
+      ...providers[id],
+      options: { ...providers[id]?.options, apiKey: credential.key },
+    };
+  }
+  return { ...rest, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, provider: providers }) };
+}
+
+/** Reads OpenCode's own record of its 1.x→2.x session upgrade; resolves once complete. */
+export function openCode2UpgradePhase(databasePath: string): "completed" | "pending" {
+  const database = new DatabaseSync(databasePath, { readOnly: true });
+  try {
+    const legacy = database
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session'")
+      .get();
+    if (!legacy) return "completed";
+    const kv = database
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'")
+      .get();
+    const row = kv
+      ? (database.prepare("SELECT value FROM kv WHERE key = 'migration.v1-v2'").get() as
+          | { value: string }
+          | undefined)
+      : undefined;
+    return row && (JSON.parse(row.value) as { phase?: string }).phase === "completed"
+      ? "completed"
+      : "pending";
+  } finally {
+    database.close();
+  }
+}
+
+export async function waitForOpenCode2Upgrade(databasePath: string, intervalMs = 500) {
+  if (!existsSync(databasePath)) return;
+  while (openCode2UpgradePhase(databasePath) !== "completed")
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+}
+
 const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -638,19 +693,22 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
 
         // OpenCode 2.x serves only with a password; Penkra sets one per server it starts.
         const serverPassword = randomBytes(24).toString("base64url");
+        let serverEnv: NodeJS.ProcessEnv = {};
         const child = yield* spawner
           .spawn(
             ChildProcess.make(input.binaryPath, args, {
-              env: {
-                ...(input.processEnv ??
-                  buildOpenCodeServerProcessEnv({
-                    cliSpec,
-                    ...(input.experimentalWebSockets !== undefined
-                      ? { experimentalWebSockets: input.experimentalWebSockets }
-                      : {}),
-                  })),
+              env: (serverEnv = {
+                ...withOpenCode2Credentials(
+                  input.processEnv ??
+                    buildOpenCodeServerProcessEnv({
+                      cliSpec,
+                      ...(input.experimentalWebSockets !== undefined
+                        ? { experimentalWebSockets: input.experimentalWebSockets }
+                        : {}),
+                    }),
+                ),
                 OPENCODE_SERVER_PASSWORD: serverPassword,
-              },
+              }),
               ...(input.cwd ? { cwd: input.cwd } : {}),
               detached: false,
               killSignal: "SIGKILL",
@@ -840,6 +898,22 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
               readyPrefix: cliSpec.serverReadyPrefix,
             },
           });
+        }
+
+        // 2.x serves before it finishes copying 1.x sessions into its own tables; a
+        // session asked for meanwhile is "not found". Wait for the recorded completion.
+        if (serverEnv.OPENCODE_DB) {
+          const databasePath = serverEnv.OPENCODE_DB;
+          yield* Effect.logInfo("opencode.v1-upgrade.wait", { databasePath });
+          yield* Effect.tryPromise({
+            try: () => waitForOpenCode2Upgrade(databasePath),
+            catch: (cause) =>
+              new OpenCodeRuntimeError({
+                operation: "startOpenCodeServerProcess",
+                detail: `OpenCode did not finish upgrading its sessions: ${openCodeRuntimeErrorDetail(cause)}`,
+                cause,
+              }),
+          }).pipe(Effect.raceFirst(child.exitCode.pipe(Effect.ignore)));
         }
 
         return {
