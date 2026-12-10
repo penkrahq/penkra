@@ -197,6 +197,8 @@ interface OpenCodeSessionContext {
   readonly messageRoleById: Map<string, "user" | "assistant">;
   readonly summaryMessageIds: Set<string>;
   activeCompactionId?: string;
+  // Set by a 2.x compaction.failed event; the run itself still ends "succeeded".
+  compactionFailure?: string;
   readonly messageSnapshotKeyById: Map<string, string>;
   readonly partById: Map<string, Part>;
   readonly toolTurnById: Map<string, TurnId>;
@@ -1443,6 +1445,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
 
       const emitContextCompactionFailed = Effect.fn("emitContextCompactionFailed")(function* (
         context: OpenCodeSessionContext,
+        detail?: string,
       ) {
         const itemId = context.activeCompactionId;
         if (!itemId) return;
@@ -1453,7 +1456,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           payload: {
             itemType: "context_compaction",
             status: "failed",
-            detail: "Context compaction failed",
+            detail: detail ? `Context compaction failed: ${detail}` : "Context compaction failed",
           },
         });
       });
@@ -1845,6 +1848,23 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             payload: event,
           },
         });
+
+        // 2.x compaction lifecycle (no 1.x equivalent in the typed event union).
+        const compactionEvent = event as unknown as {
+          readonly type: string;
+          readonly properties: { readonly message?: string };
+        };
+        if (compactionEvent.type === "session.next.compaction.started") {
+          delete context.compactionFailure;
+          yield* emitContextCompactionProgress(context, { turnId, raw: event });
+          return;
+        }
+        if (compactionEvent.type === "session.next.compaction.failed") {
+          context.compactionFailure =
+            compactionEvent.properties.message ?? "Context compaction failed";
+          yield* emitContextCompactionFailed(context, context.compactionFailure);
+          return;
+        }
 
         switch (event.type) {
           case "message.updated": {
@@ -3568,6 +3588,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
 
           // 2.x queues the compaction like a message and runs it as an execution; the session's
           // busy/idle times and outcome say when it finished and how.
+          delete context.compactionFailure;
           const compactStartedAt = Date.now();
           yield* runOpenCodeSdk("session.compact", () =>
             context.client.api.session.compact({ sessionID: context.openCodeSessionId }),
@@ -3595,6 +3616,15 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             Effect.mapError(toAdapterRequestError),
             Effect.tapError(() => emitContextCompactionFailed(context)),
           );
+          const compactionFailure = context.compactionFailure;
+          delete context.compactionFailure;
+          if (compactionFailure !== undefined) {
+            return yield* new ProviderAdapterRequestError({
+              provider,
+              method: "session.compact",
+              detail: `OpenCode compaction failed: ${compactionFailure}`,
+            });
+          }
           if (finished.outcome !== undefined && finished.outcome !== "succeeded") {
             yield* emitContextCompactionFailed(context);
             return yield* new ProviderAdapterRequestError({

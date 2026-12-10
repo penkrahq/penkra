@@ -32,6 +32,13 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
     const body = JSON.parse(text) as { messages: { role: string; content: unknown }[] };
     const user = JSON.stringify(body.messages.findLast((m) => m.role === "user")?.content ?? "");
     const answered = body.messages.some((m) => m.role === "tool");
+    if (user.includes("IMAGE_CONTRACT")) {
+      const sawImage = /image_url|data:image\/png/.test(user);
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(chunk({ role: "assistant", content: sawImage ? "IMAGE_SEEN" : "NO_IMAGE" }));
+      res.end(chunk({}, "stop", { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }) + "data: [DONE]\n\n");
+      return;
+    }
     if (user.includes("FAIL_CONTRACT")) {
       res.writeHead(400, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: { message: "Contract request rejected", type: "invalid_request_error" } }));
@@ -62,7 +69,8 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
           npm: "@ai-sdk/openai-compatible",
           name: "Contract",
           options: { baseURL: `${upstream}/v1`, apiKey: "contract-only" },
-          models: { contract: { name: "contract", tool_call: true, limit: { context: 32000, output: 4096 } } },
+          // 200k: at 32k OpenCode 2.5.1 auto-compacts before sending even a 1x1 image.
+          models: { contract: { name: "contract", tool_call: true, limit: { context: 200000, output: 4096 } } },
         },
       },
     });
@@ -150,6 +158,43 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
     await assert.rejects(runOpenCode2Prompt(client, { sessionID: failing.id, text: "FAIL_CONTRACT" }));
     await waitFor((e) => e.type === "session.execution.failed" && e.data.sessionID === failing.id);
     assert.equal(await runOpenCode2Prompt(client, { sessionID: plain.id, text: "STILL_SERVING" }), "CONTRACT_DONE");
+
+    // An attached image reaches the model, sent the way the adapter attaches files.
+    const imagePath = path.join(fixture.root, "contract.png");
+    await writeFile(
+      imagePath,
+      Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"),
+    );
+    const seeing = await create();
+    assert.equal(
+      await runOpenCode2Prompt(client, { sessionID: seeing.id, text: "IMAGE_CONTRACT", files: [{ path: imagePath, name: "contract.png" }] }),
+      "IMAGE_SEEN",
+    );
+
+    // Rollback, as rollbackThread does it: stage a revert at the dropped user message, commit.
+    const rolling = await create();
+    assert.equal(await runOpenCode2Prompt(client, { sessionID: rolling.id, text: "KEEP_TURN" }), "CONTRACT_DONE");
+    assert.equal(await runOpenCode2Prompt(client, { sessionID: rolling.id, text: "DROP_TURN" }), "CONTRACT_DONE");
+    const rollingUsers = (await client.api.session.context({ sessionID: rolling.id })).filter(
+      (entry: { type: string }) => entry.type === "user",
+    );
+    await client.api.session.revert.stage({ sessionID: rolling.id, messageID: rollingUsers.at(-1)!.id });
+    await client.api.session.revert.commit({ sessionID: rolling.id });
+    const rolledText = JSON.stringify(await client.api.session.context({ sessionID: rolling.id }));
+    assert(rolledText.includes("KEEP_TURN") && !rolledText.includes("DROP_TURN"), rolledText);
+    assert.equal(await runOpenCode2Prompt(client, { sessionID: rolling.id, text: "AFTER_ROLLBACK" }), "CONTRACT_DONE");
+
+    // Compaction, as compactThread does it: queued like a message, ends with compaction.ended.
+    await client.api.session.compact({ sessionID: rolling.id });
+    const compacted = await waitFor(
+      (e) => e.type.startsWith("session.compaction.") && e.type !== "session.compaction.started" && e.type !== "session.compaction.delta" && e.data.sessionID === rolling.id,
+    );
+    // The contract model can't write OpenCode's summary template, so this compaction fails.
+    // The adapter relies on the failure arriving as its own event, with a message, even
+    // though the execution itself still ends "succeeded".
+    assert.equal(compacted.type, "session.compaction.failed", JSON.stringify(compacted.data));
+    assert.equal(typeof compacted.data.error?.message, "string");
+    await waitFor((e) => e.type === "session.compaction.started" && e.data.sessionID === rolling.id);
 
     // Transfer: export from one server, import into another with separate storage.
     const exported = await client.api.experimental.session.export({ sessionID: plain.id });

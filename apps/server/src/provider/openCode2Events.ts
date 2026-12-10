@@ -257,6 +257,18 @@ export function translateOpenCode2Event(
     case "session.compaction.ended":
       return [legacy("session.compacted", { sessionID: event.data.sessionID })];
 
+    // Automatic compactions show progress; a failed one must not read as compacted.
+    case "session.compaction.started":
+      return [legacy("session.next.compaction.started", { sessionID: event.data.sessionID })];
+
+    case "session.compaction.failed":
+      return [
+        legacy("session.next.compaction.failed", {
+          sessionID: event.data.sessionID,
+          message: event.data.error?.message ?? "Context compaction failed",
+        }),
+      ];
+
     case "permission.asked":
       return [
         legacy("permission.asked", {

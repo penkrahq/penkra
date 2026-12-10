@@ -224,3 +224,23 @@ describe("text blocks", () => {
     expect(ended!.properties.textID).toBe("m:text:1");
   });
 });
+
+describe("compaction lifecycle", () => {
+  it("reports automatic compaction progress and failure", () => {
+    const state = makeOpenCode2EventState();
+    const [started] = translateOpenCode2Event(
+      event("session.compaction.started", { sessionID: "s", reason: "auto" }),
+      state,
+    ) as unknown as Array<{ type: string }>;
+    const [failed] = translateOpenCode2Event(
+      event("session.compaction.failed", {
+        sessionID: "s",
+        error: { type: "compaction.failed", message: "Compaction summary did not match the required template" },
+      }),
+      state,
+    ) as unknown as Array<{ type: string; properties: { message: string } }>;
+    expect(started!.type).toBe("session.next.compaction.started");
+    expect(failed!.type).toBe("session.next.compaction.failed");
+    expect(failed!.properties.message).toBe("Compaction summary did not match the required template");
+  });
+});
