@@ -2,6 +2,7 @@
 // Purpose: Dispatch an admitted turn directly to its provider and settle its recorded user cohort.
 import {
   MessageId,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   RuntimeMode,
   type ModelSelection,
   type ProviderTurnStartResult,
@@ -24,6 +25,8 @@ import { ThreadPublisher } from "./ThreadPublisher.ts";
 import { upsertThreadItem } from "./threadStore.ts";
 import { threadItemActivityData } from "./threadItemData.ts";
 import { buildReconstructedTurnInput } from "./reconstructedTurnInput.ts";
+import { refreshForNextMessage } from "../provider/threadGrounding.ts";
+import { PENKRA_HOST_POLICY } from "../agentGateway/harnessPolicy.ts";
 import { settleMessage } from "./sendMessage.ts";
 import type { ProviderThreadSwitchCoordinatorShape } from "../orchestration/Services/ProviderThreadSwitchCoordinator.ts";
 
@@ -154,7 +157,9 @@ export const TurnDispatchLive = Layer.effect(
                 const requested = selectedThreshold ?? legacy;
                 const ownStop =
                   ownStops.find((item) => item.value === requested) ??
-                  (requested === undefined && model?.local ? ownStops.find((item) => item.isDefault) : undefined);
+                  (requested === undefined && model?.local
+                    ? ownStops.find((item) => item.isDefault)
+                    : undefined);
                 const threshold = ownStop
                   ? Number(ownStop.value)
                   : maximum > 0
@@ -218,13 +223,33 @@ export const TurnDispatchLive = Layer.effect(
               provider: selected.harness,
               operation: "thread.turn.start",
             });
-            const text = reconstructed ?? command.message.text;
+            // After a compaction, Penkra's own record of the rules and the last messages goes
+            // ahead of the message. A rebuilt history already carries the messages.
+            // Claude gets the same refresh from its own compaction hook, the moment it compacts.
+            const refresh =
+              reconstructed || selected.harness === "claudeAgent"
+                ? null
+                : yield* refreshForNextMessage({
+                    stateDir: config.stateDir,
+                    threadId,
+                    currentMessageId: command.message.messageId,
+                    // OpenCode gets Penkra's host policy in its first message only.
+                    hostPolicy: selected.harness === "opencode" ? PENKRA_HOST_POLICY : null,
+                  });
+            const messageText = reconstructed ?? command.message.text;
+            const text =
+              refresh &&
+              messageText &&
+              refresh.length + messageText.length + 2 <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+                ? `${refresh}\n\n${messageText}`
+                : messageText;
             yield* Effect.logInfo("provider.delivery.wire_input", {
               threadId,
               messageId: command.message.messageId,
               provider: selected.harness,
               nativeSteer: input.nativeSteer,
               rebuiltHistory: reconstructed !== null,
+              contextRefresh: refresh !== null,
               inputChars: text.length,
               attachmentCount: dispatchAttachments.length,
             });

@@ -1,4 +1,7 @@
-import { PENKRA_COMPUTER_MCP_NAME, resolvePenkraComputerMcpServer } from "./provider/penkraComputerMcp.ts";
+import {
+  PENKRA_COMPUTER_MCP_NAME,
+  resolvePenkraComputerMcpServer,
+} from "./provider/penkraComputerMcp.ts";
 import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -53,6 +56,7 @@ import {
 } from "./provider/codexCliVersion";
 import { PENKRA_AGENT_GATEWAY_TOKEN_ENV } from "./agentGateway/mcpInjection.ts";
 import { PENKRA_HOST_POLICY } from "./agentGateway/harnessPolicy.ts";
+import { formatFolderRules } from "./provider/threadGrounding.ts";
 import type { AgentGatewaySessionLease } from "./agentGateway/sessionLease.ts";
 import type { AgentGatewayNativeToolSurface } from "./agentGateway/Services/AgentGatewayToolBridge.ts";
 import { isCodexToolAttemptFailure } from "./codexErrorClassification.ts";
@@ -682,7 +686,11 @@ export function buildCodexInitializeParams() {
   } as const;
 }
 
-function buildCodexCollaborationMode(input: { readonly model: string; readonly effort?: string }): {
+function buildCodexCollaborationMode(input: {
+  readonly model: string;
+  readonly effort?: string;
+  readonly folderRules?: string | null;
+}): {
   mode: "default";
   settings: {
     model: string;
@@ -695,7 +703,13 @@ function buildCodexCollaborationMode(input: { readonly model: string; readonly e
     settings: {
       model: input.model,
       reasoning_effort: input.effort ?? "medium",
-      developer_instructions: CODEX_DEVELOPER_INSTRUCTIONS,
+      // Developer instructions are Codex's standing context: they survive its compaction.
+      developer_instructions: [
+        CODEX_DEVELOPER_INSTRUCTIONS,
+        formatFolderRules(input.folderRules ?? null),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     },
   };
 }
@@ -1013,6 +1027,8 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
       };
       readonly teardownProcessTree?: typeof teardownProviderProcessTree;
       readonly stateDir?: string;
+      /** The standing rules of the folder a Thread is in. */
+      readonly readFolderRules?: (threadId: ThreadId) => Promise<string | null>;
     },
   ) {
     super();
@@ -1023,7 +1039,9 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
     // Direct manager construction is retained for focused tests and external
     // consumers. Production adapters always supply Penkra's durable stateDir.
     this.stateDir = options?.stateDir ?? Path.join(process.cwd(), ".penkra");
+    this.readFolderRules = options?.readFolderRules;
   }
+  private readonly readFolderRules: ((threadId: ThreadId) => Promise<string | null>) | undefined;
 
   // The shared process has no thread credential. MCP headers belong to thread config.
   private async buildSessionProcessEnv(
@@ -1518,8 +1536,12 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
       turnStartParams.effort = input.effort;
     }
     if (normalizedModel) {
+      const folderRules = this.readFolderRules
+        ? await this.readFolderRules(context.session.threadId).catch(() => null)
+        : null;
       turnStartParams.collaborationMode = buildCodexCollaborationMode({
         model: normalizedModel,
+        folderRules,
         ...(input.effort !== undefined ? { effort: input.effort } : {}),
       });
     }

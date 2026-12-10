@@ -62,7 +62,9 @@ import {
   sanitizeNestedCodexGeneratedImagePayloads,
 } from "../../codexGeneratedImages.ts";
 import { isCodexToolAttemptFailure } from "../../codexErrorClassification.ts";
+import * as SqlClient from "effect/sql/SqlClient";
 import { ServerConfig } from "../../config.ts";
+import { rulesForThread } from "../threadGrounding.ts";
 import { makeRuntimeTaskListItem } from "../runtimeTaskList.ts";
 import { appendFileAttachmentsPromptBlock } from "../attachmentProjection.ts";
 import { penkraSkillsDir } from "../skillsCatalog.ts";
@@ -1466,6 +1468,7 @@ const makeCodexAdapter = (options?: CodexAdapterLiveOptions) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const serverConfig = yield* Effect.service(ServerConfig);
+    const groundingSql = Option.getOrUndefined(yield* Effect.serviceOption(SqlClient.SqlClient));
     // Optional so adapter tests can run without the gateway layer; when
     // present, every session gets the single penkra_exec_command gateway tool.
     const agentGatewayCredentials = Option.getOrUndefined(
@@ -1500,6 +1503,16 @@ const makeCodexAdapter = (options?: CodexAdapterLiveOptions) =>
           new CodexAppServerManager(services, {
             penkraSkillsDir: penkraSkillsDir(serverConfig.baseDir),
             stateDir: serverConfig.stateDir,
+            ...(groundingSql
+              ? {
+                  readFolderRules: (threadId: ThreadId) =>
+                    Effect.runPromise(
+                      rulesForThread(serverConfig.stateDir, threadId).pipe(
+                        Effect.provideService(SqlClient.SqlClient, groundingSql),
+                      ),
+                    ),
+                }
+              : {}),
             ...(agentGatewayCredentials
               ? {
                   agentGatewayHostTool: {

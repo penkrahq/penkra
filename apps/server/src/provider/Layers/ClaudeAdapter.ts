@@ -124,7 +124,14 @@ import {
   acquireAgentGatewaySessionLease,
   type AgentGatewaySessionLease,
 } from "../../agentGateway/sessionLease.ts";
+import * as SqlClient from "effect/sql/SqlClient";
 import { ServerConfig } from "../../config.ts";
+import {
+  contextRefreshForThread,
+  formatContextRefresh,
+  formatFolderRules,
+  rulesForThread,
+} from "../threadGrounding.ts";
 import { buildFileAttachmentsPromptBlock } from "../attachmentProjection.ts";
 import { loadClaudeAgentSdk } from "../claudeAgentSdk.ts";
 import { buildClaudeProcessEnv } from "../claudeProcessEnv.ts";
@@ -1302,6 +1309,14 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const fileSystem = yield* FileSystem.FileSystem;
     const serverConfig = yield* ServerConfig;
+    // Folder rules live with the Thread's folder; adapter tests run without a database.
+    const groundingSql = Option.getOrUndefined(yield* Effect.serviceOption(SqlClient.SqlClient));
+    const readThreadRules = (threadId: ThreadId) =>
+      groundingSql
+        ? rulesForThread(serverConfig.stateDir, threadId).pipe(
+            Effect.provideService(SqlClient.SqlClient, groundingSql),
+          )
+        : Effect.succeed(null);
     // Optional so adapter tests can run without the gateway layer; when
     // present, every session gets the single penkra_exec_command gateway tool.
     const agentGatewayCredentials =
@@ -1390,7 +1405,9 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
               name: "computer-use",
               state: "failed",
               error:
-                cause instanceof Error ? cause.message : "Claude tool server status is unavailable.",
+                cause instanceof Error
+                  ? cause.message
+                  : "Claude tool server status is unavailable.",
             },
           ],
         });
@@ -4506,6 +4523,7 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
               cause,
             }),
         });
+        const folderRules = yield* readThreadRules(threadId);
         const queryOptions: ClaudeQueryOptions = {
           ...(input.cwd ? { cwd: input.cwd } : {}),
           // Keep Claude context-window selection model-driven so session start
@@ -4517,7 +4535,46 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
           // and MCP servers. The thread-scoped Penkra gateway below is added
           // to that provider-native surface rather than replacing it.
           settingSources: [...CLAUDE_SETTING_SOURCES],
-          systemPrompt: PENKRA_SYSTEM_PROMPT,
+          // Claude Code's own instructions (task list, memory, compaction) stay; Penkra's
+          // policy and the folder's standing rules are added to them.
+          systemPrompt: {
+            type: "preset",
+            preset: "claude_code",
+            append: [PENKRA_SYSTEM_PROMPT, formatFolderRules(folderRules)]
+              .filter(Boolean)
+              .join("\n\n"),
+          },
+          // A compaction can happen mid-turn, long before the next message. Ground the
+          // continuation right away from Penkra's record rather than the summary alone.
+          hooks: {
+            SessionStart: [
+              {
+                matcher: "compact",
+                hooks: [
+                  async () => ({
+                    hookSpecificOutput: {
+                      hookEventName: "SessionStart" as const,
+                      additionalContext: await Effect.runPromise(
+                        groundingSql
+                          ? contextRefreshForThread({
+                              stateDir: serverConfig.stateDir,
+                              threadId,
+                            }).pipe(
+                              Effect.provideService(SqlClient.SqlClient, groundingSql),
+                              Effect.catch(() =>
+                                readThreadRules(threadId).pipe(
+                                  Effect.map((rules) => formatContextRefresh({ threadId, rules })),
+                                ),
+                              ),
+                            )
+                          : Effect.succeed(formatContextRefresh({ threadId, rules: null })),
+                      ),
+                    },
+                  }),
+                ],
+              },
+            ],
+          },
           ...(Object.keys(claudeSubagents).length > 0 ? { agents: claudeSubagents } : {}),
           // 0.14.4: subagents are disabled; agents use `penkra threads` instead.
           disallowedTools: ["Task", "Agent"],

@@ -56,6 +56,7 @@ import type {
 import { resolveProviderAttachmentPath } from "../providerAttachmentPaths.ts";
 import { PENDING_INTERACTION_NOT_FOUND_FAILURE_CODE } from "@penkra/shared/threadSummary";
 import { ServerConfig } from "../../config.ts";
+import { formatFolderRules, rulesForThread } from "../threadGrounding.ts";
 import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
 import {
   ProviderAdapterProcessError,
@@ -3193,7 +3194,20 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             issue: `${adapterConfig.displayName} turns require text input or at least one attachment.`,
           });
         }
-        const hostPolicy = takePenkraHostPolicyForSession(context);
+        const hostPolicyBlock = takePenkraHostPolicyForSession(context);
+        // The first message is OpenCode's only standing context; the folder rules travel with it.
+        const hostPolicy = hostPolicyBlock
+          ? [
+              hostPolicyBlock,
+              formatFolderRules(
+                yield* rulesForThread(serverConfig.stateDir, input.threadId).pipe(
+                  Effect.provideService(SqlClient.SqlClient, sql),
+                ),
+              ),
+            ]
+              .filter(Boolean)
+              .join("\n\n")
+          : null;
         const providerText = [hostPolicy, text].filter(Boolean).join("\n\n");
 
         const requestedAgent =

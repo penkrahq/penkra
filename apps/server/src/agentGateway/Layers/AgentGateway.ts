@@ -17,6 +17,7 @@ import { ThreadLifecycle } from "../../cleanCore/threadLifecycle.ts";
 import { randomUUID } from "node:crypto";
 
 import {
+  FolderId,
   MessageId,
   ThreadId,
   type ProviderKind,
@@ -61,6 +62,7 @@ import {
 import {
   DESTRUCTIVE_WRITE_TOOL_ANNOTATIONS,
   IDEMPOTENT_WRITE_TOOL_ANNOTATIONS,
+  READ_ONLY_TOOL_ANNOTATIONS,
   WRITE_TOOL_ANNOTATIONS,
   GatewayToolError,
   gatewayToolErrorResult,
@@ -77,6 +79,11 @@ import {
 import { makeCreateThreadHandler } from "../creationCoordinator.ts";
 import { requestAppRuntimeBridge } from "../../appRuntimeCli.ts";
 import { makeThreadReadTools } from "../threadReadTools.ts";
+import {
+  FOLDER_RULES_MAX_CHARS,
+  readFolderRules,
+  writeFolderRules,
+} from "../../provider/threadGrounding.ts";
 import { executePenkraExecCommand } from "../../appRuntimeCli.ts";
 import type { PenkraExecCommandInput } from "../../appRuntimeCli.ts";
 import { requireThreadSpaceId } from "../threadSpaceContext.ts";
@@ -542,8 +549,83 @@ export const makeAgentGateway = Effect.gen(function* () {
   const archiveThread = makeSetThreadArchived(true);
   const unarchiveThread = makeSetThreadArchived(false);
 
+  const resolveRulesFolder = (args: Record<string, unknown>, callerThreadId: string) =>
+    Effect.gen(function* () {
+      const requested = readStringArg(args, "folderId")?.trim();
+      const folderId = requested || (yield* requireCanonicalThread(callerThreadId)).folderId;
+      const folder = yield* snapshotQuery.getFolderShellById(FolderId.make(folderId));
+      if (Option.isNone(folder)) {
+        return yield* Effect.fail(new ToolInputError(`Folder "${folderId}" was not found.`));
+      }
+      return folder.value;
+    });
+  const folderIdProperty = {
+    type: "string",
+    description: "Exact Penkra folder id; defaults to the caller's folder.",
+  } as const;
+  const readFolderRulesTool: ToolEntry = {
+    requiredCapability: "thread:read",
+    definition: {
+      name: "penkra_read_folder_rules",
+      description:
+        "Read the standing rules of a Penkra folder. Every Thread in the folder receives them with its instructions, and again after each compaction, whatever the provider. Returns an empty string when the folder has none.",
+      inputSchema: {
+        type: "object",
+        properties: { folderId: folderIdProperty },
+        additionalProperties: false,
+      },
+      annotations: { title: "Read folder rules", ...READ_ONLY_TOOL_ANNOTATIONS },
+    },
+    handler: (args, context) =>
+      Effect.gen(function* () {
+        const folder = yield* resolveRulesFolder(args, context.callerThreadId);
+        const rules = yield* Effect.promise(() =>
+          readFolderRules(serverConfig.stateDir, folder.id),
+        );
+        return mcpToolResultJson({ folderId: folder.id, title: folder.title, rules: rules ?? "" });
+      }).pipe(Effect.catch((error) => Effect.succeed(mcpToolErrorResult(error)))),
+  };
+  const writeFolderRulesTool: ToolEntry = {
+    requiredCapability: "thread:write",
+    requiresThreadAuthority: true,
+    requiresActiveTurn: true,
+    definition: {
+      name: "penkra_write_folder_rules",
+      description: `Replace the standing rules of a Penkra folder with the given text. Use only when the user asks to set or change rules for the folder, and write their words: keep it short (at most ${FOLDER_RULES_MAX_CHARS} characters) and point to longer documents by path rather than copying them, because the rules travel with every request. Read the current rules first and keep what the user did not ask to change. Empty text removes them. Threads already running receive new rules after their next compaction.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          folderId: folderIdProperty,
+          text: { type: "string", description: "The complete new rules, as Markdown." },
+        },
+        required: ["text"],
+        additionalProperties: false,
+      },
+      annotations: { title: "Write folder rules", ...IDEMPOTENT_WRITE_TOOL_ANNOTATIONS },
+    },
+    handler: (args, context) =>
+      Effect.gen(function* () {
+        const text = readStringArg(args, "text");
+        if (text === undefined)
+          return yield* Effect.fail(new ToolInputError("--text is required."));
+        const folder = yield* resolveRulesFolder(args, context.callerThreadId);
+        yield* context.assertCallerTurnActive();
+        yield* Effect.tryPromise({
+          try: () => writeFolderRules(serverConfig.stateDir, folder.id, text),
+          catch: (cause) =>
+            new ToolInputError(cause instanceof Error ? cause.message : String(cause)),
+        });
+        return mcpToolResultJson({
+          folderId: folder.id,
+          title: folder.title,
+          chars: text.trim().length,
+        });
+      }).pipe(Effect.catch((error) => Effect.succeed(mcpToolErrorResult(error)))),
+  };
   const internalCommandTools = [
     ...readTools,
+    readFolderRulesTool,
+    writeFolderRulesTool,
     createThread,
     sendMessage,
     steerMessage,
@@ -629,6 +711,16 @@ export const makeAgentGateway = Effect.gen(function* () {
       "penkra models list --availability available --provider opencode",
     ),
     command(["folders", "list"], requireInternalTool("penkra_list_folders"), "penkra folders list"),
+    command(
+      ["folders", "rules", "read"],
+      requireInternalTool("penkra_read_folder_rules"),
+      "penkra folders rules read",
+    ),
+    command(
+      ["folders", "rules", "write"],
+      requireInternalTool("penkra_write_folder_rules"),
+      "penkra folders rules write --text '- Keep the ledger in TODO.md current.'",
+    ),
     command(
       ["threads", "list"],
       requireInternalTool("penkra_list_threads"),
