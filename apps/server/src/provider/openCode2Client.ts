@@ -136,8 +136,7 @@ export async function runOpenCode2Prompt(
     readonly pollMs?: number;
   },
 ): Promise<string> {
-  const before = await client.api.session.context({ sessionID: input.sessionID });
-  const idleBefore = before.filter((entry) => entry.type === "idle").length;
+  const startedAt = Date.now();
   await client.api.session.prompt({
     sessionID: input.sessionID,
     text: input.text,
@@ -146,10 +145,14 @@ export async function runOpenCode2Prompt(
   for (;;) {
     input.signal?.throwIfAborted();
     await new Promise((resolve) => setTimeout(resolve, input.pollMs ?? 250));
+    // The context is rebuilt by compaction, so the session's busy/idle times say when it ended.
+    const session = await client.api.session.get({ sessionID: input.sessionID });
+    if (openCode2SessionBusy(session) || (session.time.idle ?? 0) < startedAt) continue;
     const context = await client.api.session.context({ sessionID: input.sessionID });
-    const idles = context.filter((entry) => entry.type === "idle");
-    if (idles.length <= idleBefore) continue;
-    const idle = idles.at(-1)!;
+    const idle = context.findLast((entry) => entry.type === "idle") ?? {
+      type: "idle" as const,
+      outcome: session.outcome ?? "succeeded",
+    };
     const assistant = context.filter(
       (entry): entry is Extract<typeof entry, { type: "assistant" }> => entry.type === "assistant",
     );
@@ -205,7 +208,9 @@ export function openCode2PromptCompleted(
   promptId: string,
 ): boolean {
   const index = context.findIndex((entry) => entry.type === "user" && entry.id === promptId);
-  return index >= 0 && context.slice(index + 1).some((entry) => entry.type === "idle");
+  if (index >= 0) return context.slice(index + 1).some((entry) => entry.type === "idle");
+  // Compaction rebuilds the context without the prompt; an ended compaction ends the turn.
+  return context[0]?.type === "compaction" && context.some((entry) => entry.type === "idle");
 }
 
 /** The 2.x session context as 1.x-shaped `{info, parts}` messages: user and assistant text only. */

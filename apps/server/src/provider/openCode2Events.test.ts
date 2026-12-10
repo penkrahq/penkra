@@ -153,6 +153,16 @@ describe("client helpers", () => {
     ];
     expect(openCode2PromptCompleted(context, "u1")).toBe(true);
     expect(openCode2PromptCompleted(context.slice(0, 2), "u1")).toBe(false);
+    expect(
+      openCode2PromptCompleted(
+        [
+          { type: "compaction", id: "c" },
+          { type: "idle", id: "i" },
+        ],
+        "u1",
+      ),
+    ).toBe(true);
+    expect(openCode2PromptCompleted([{ type: "compaction", id: "c" }], "u1")).toBe(false);
     expect(openCode2SessionBusy({ time: { busy: 2, idle: 1 } })).toBe(true);
     expect(openCode2SessionBusy({ time: { busy: 1, idle: 2 } })).toBe(false);
     expect(openCode2ContextMessages(context)).toEqual([

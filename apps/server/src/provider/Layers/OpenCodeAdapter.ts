@@ -2581,6 +2581,8 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           }
 
           case "session.next.step.failed": {
+            // A user stop fails the running step; interruptTurn reports the stop itself.
+            if (context.pendingAbortErrorTurnId !== undefined) break;
             const message = event.properties.error.message || "OpenCode session failed.";
             if (turnId) {
               yield* completeOpenCodeTurn(context, {
@@ -3495,25 +3497,27 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             Effect.tapError(() => emitContextCompactionFailed(context)),
           );
 
-          // 2.x queues the compaction like a message and runs it as an execution.
-          const before = yield* runOpenCodeSdk("session.context", () =>
-            context.client.api.session.context({ sessionID: context.openCodeSessionId }),
-          ).pipe(Effect.mapError(toAdapterRequestError));
-          const idleBefore = before.filter((entry) => entry.type === "idle").length;
+          // 2.x queues the compaction like a message and runs it as an execution; the session's
+          // busy/idle times and outcome say when it finished and how.
+          const compactStartedAt = Date.now();
           yield* runOpenCodeSdk("session.compact", () =>
             context.client.api.session.compact({ sessionID: context.openCodeSessionId }),
           ).pipe(
             Effect.mapError(toAdapterRequestError),
             Effect.tapError(() => emitContextCompactionFailed(context)),
           );
-          const after = yield* runOpenCodeSdk("session.context", async () => {
+          const finished = yield* runOpenCodeSdk("session.get", async () => {
             const deadline = Date.now() + 10 * 60_000;
             for (;;) {
-              const entries = await context.client.api.session.context({
+              const session = await context.client.api.session.get({
                 sessionID: context.openCodeSessionId,
               });
-              if (entries.filter((entry) => entry.type === "idle").length > idleBefore)
-                return entries;
+              if (
+                !openCode2SessionBusy(session) &&
+                (session.time.idle ?? 0) >= compactStartedAt - 1_000 &&
+                (session.time.busy ?? 0) >= compactStartedAt - 1_000
+              )
+                return session;
               if (Date.now() > deadline)
                 throw new Error("OpenCode compaction did not finish within 10 minutes.");
               await new Promise((resolve) => setTimeout(resolve, 250));
@@ -3522,13 +3526,12 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             Effect.mapError(toAdapterRequestError),
             Effect.tapError(() => emitContextCompactionFailed(context)),
           );
-          const idle = after.findLast((entry) => entry.type === "idle");
-          if (idle?.type === "idle" && idle.outcome !== "succeeded") {
+          if (finished.outcome !== undefined && finished.outcome !== "succeeded") {
             yield* emitContextCompactionFailed(context);
             return yield* new ProviderAdapterRequestError({
               provider,
               method: "session.compact",
-              detail: `OpenCode compaction failed: ${idle.error?.message ?? idle.outcome}`,
+              detail: `OpenCode compaction ended: ${finished.outcome}`,
             });
           }
           if (context.activeCompactionId !== undefined) yield* emitContextCompacted(context, {});
