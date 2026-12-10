@@ -16,7 +16,12 @@ import { sanitizeGeneratedThreadTitle } from "@penkra/shared/chatThreads";
 import { getModelSelectionStringOptionValue } from "@penkra/shared/model";
 
 import { resolveProviderAttachmentPath } from "../../provider/providerAttachmentPaths.ts";
-import { openCodeSessionRulesEnforce } from "../../provider/providerPermissionPolicy.ts";
+import { fileURLToPath } from "node:url";
+import {
+  openCode2PermissionsApplied,
+  runOpenCode2Prompt,
+  toOpenCode2Permissions,
+} from "../../provider/openCode2Client.ts";
 import { ServerConfig } from "../../config.ts";
 import { appendFileAttachmentsPromptBlock } from "../../provider/attachmentProjection.ts";
 import {
@@ -373,48 +378,39 @@ const makeOpenCodeCompatibleTextGeneration = (config: OpenCodeCompatibleTextGene
               ...(serverPassword.length > 0 ? { serverPassword } : {}),
               cliSpec: config.cliSpec,
             });
-            const sessionCreateInput = {
+            const permissions = toOpenCode2Permissions([
+              { permission: "*", pattern: "*", action: "deny" },
+            ]);
+            const session = await client.api.session.create({
               title: `Penkra ${input.operation}`,
+              location: client.location,
               model: {
                 providerID: providerId,
                 id: modelId,
                 ...(variant ? { variant } : {}),
               },
               ...(agent ? { agent } : {}),
-              permission: [{ permission: "*", pattern: "*", action: "deny" }],
-            };
-            const session = await client.session.create(
-              sessionCreateInput as unknown as Parameters<typeof client.session.create>[0],
-            );
-            if (!session.data) {
-              throw new Error("OpenCode session.create returned no session payload.");
-            }
-            const permissions = await client.session.get({ sessionID: session.data.id });
-            if (
-              !openCodeSessionRulesEnforce(
-                permissions.data?.permission,
-                sessionCreateInput.permission,
-              )
-            )
-              throw new Error("OpenCode text-generation permissions were not applied.");
-
-            const result = await client.session.prompt({
-              sessionID: session.data.id,
-              model: parsedModel,
-              ...(agent ? { agent } : {}),
-              ...(variant ? { variant } : {}),
-              parts: [{ type: "text", text: promptText }, ...fileParts],
+              permissions,
             });
-            const info = result.data?.info;
-            const errorMessage = getOpenCodePromptErrorMessage(info?.error);
-            if (errorMessage) {
-              throw new Error(errorMessage);
+            const created = await client.api.session.get({ sessionID: session.id });
+            if (!openCode2PermissionsApplied(created.permissions, permissions))
+              throw new Error("OpenCode text-generation permissions were not applied.");
+            try {
+              const rawText = await runOpenCode2Prompt(client, {
+                sessionID: session.id,
+                text: promptText,
+                files: fileParts.flatMap((part) => {
+                  const path = fileURLToPath(part.url);
+                  return part.filename ? [{ path, name: part.filename }] : [{ path }];
+                }),
+              });
+              if (rawText.length === 0) {
+                throw new Error("OpenCode returned empty output.");
+              }
+              return rawText;
+            } finally {
+              await client.api.session.remove({ sessionID: session.id }).catch(() => undefined);
             }
-            const rawText = getOpenCodeTextResponse(result.data?.parts);
-            if (rawText.length === 0) {
-              throw new Error("OpenCode returned empty output.");
-            }
-            return rawText;
           },
           catch: (cause) =>
             new TextGenerationError({

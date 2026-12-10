@@ -19,12 +19,11 @@ import {
 } from "./providerProcessDiagnostics.ts";
 
 import type { ChatAttachment, RuntimeMode, ProviderConnectionId } from "@penkra/contracts";
+import { makeOpenCode2Client, openCode2Inventory, type OpenCode2Client } from "./openCode2Client.ts";
+import type { OpenCodeModelInventory } from "./OpenCodeDiscovery.ts";
 import {
-  createOpencodeClient,
   type FilePartInput,
-  type OpencodeClient,
   type PermissionRuleset,
-  type ProviderListResponse,
   type QuestionAnswer,
   type QuestionRequest,
 } from "@opencode-ai/sdk/v2";
@@ -242,12 +241,12 @@ export interface OpenCodeRuntimeShape {
     readonly directory: string;
     readonly cliSpec?: OpenCodeCompatibleCliSpec;
     readonly serverPassword?: string;
-  }) => OpencodeClient;
+  }) => OpenCode2Client;
   readonly loadOpenCodeProviderList: (
-    client: OpencodeClient,
-  ) => Effect.Effect<ProviderListResponse, OpenCodeRuntimeError>;
+    client: OpenCode2Client,
+  ) => Effect.Effect<OpenCodeModelInventory["providerList"], OpenCodeRuntimeError>;
   readonly loadOpenCodeCredentialProviderIDs: (
-    client: OpencodeClient,
+    client: OpenCode2Client,
     cliSpec?: OpenCodeCompatibleCliSpec,
   ) => Effect.Effect<ReadonlyArray<string>, never>;
 }
@@ -1141,82 +1140,29 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       });
     };
 
-    const createOpenCodeSdkClient: OpenCodeRuntimeShape["createOpenCodeSdkClient"] = (input) => {
-      const serverPassword = input.serverPassword ?? managedServerPasswords.get(input.baseUrl);
-      return createOpencodeClient({
+    const createOpenCodeSdkClient: OpenCodeRuntimeShape["createOpenCodeSdkClient"] = (input) =>
+      makeOpenCode2Client({
         baseUrl: input.baseUrl,
         directory: input.directory,
-        ...(serverPassword
-          ? {
-              headers: {
-                Authorization: `Basic ${Buffer.from(`${(input.cliSpec ?? OPENCODE_CLI_SPEC).serverAuthUsername}:${serverPassword}`, "utf8").toString("base64")}`,
-              },
-            }
-          : {}),
-        throwOnError: true,
+        username: (input.cliSpec ?? OPENCODE_CLI_SPEC).serverAuthUsername,
+        password: input.serverPassword ?? managedServerPasswords.get(input.baseUrl),
       });
-    };
 
     const loadOpenCodeProviderList: OpenCodeRuntimeShape["loadOpenCodeProviderList"] = (client) =>
-      runOpenCodeSdk("provider.list", () => client.provider.list()).pipe(
-        Effect.filterMapOrFail(
-          (list) =>
-            list.data
-              ? Result.succeed(list.data)
-              : Result.fail(
-                  new OpenCodeRuntimeError({
-                    operation: "provider.list",
-                    detail: "OpenCode provider list was empty.",
-                  }),
-                ),
-          (result) => result,
-        ),
-      );
+      runOpenCodeSdk("provider.list", async () => {
+        const [providers, models] = await Promise.all([
+          client.api.provider.list({ location: client.location }),
+          client.api.model.list({ location: client.location }),
+        ]);
+        return openCode2Inventory({ providers: providers.data, models: models.data });
+      });
 
-    const loadOpenCodePaths = (client: OpencodeClient) =>
-      runOpenCodeSdk("path.get", () => client.path.get()).pipe(
-        Effect.filterMapOrFail(
-          (response) =>
-            response.data
-              ? Result.succeed(response.data as OpenCodePathInfo)
-              : Result.fail(
-                  new OpenCodeRuntimeError({
-                    operation: "path.get",
-                    detail: "OpenCode path.get returned no path payload.",
-                  }),
-                ),
-          (result) => result,
-        ),
-      );
-
+    // 2.x reports stored credentials through its API, one entry per integration.
     const loadOpenCodeCredentialProviderIDs: OpenCodeRuntimeShape["loadOpenCodeCredentialProviderIDs"] =
-      (client, cliSpec = OPENCODE_CLI_SPEC) =>
-        loadOpenCodePaths(client).pipe(
-          Effect.flatMap((pathInfo) =>
-            Effect.tryPromise({
-              try: () => readFile(resolveOpenCodeAuthFilePath(pathInfo, cliSpec), "utf8"),
-              catch: (cause) =>
-                new OpenCodeRuntimeError({
-                  operation: "readOpenCodeCredentialProviderIDs",
-                  detail: openCodeRuntimeErrorDetail(cause),
-                  cause,
-                }),
-            }),
-          ),
-          Effect.flatMap((content) =>
-            Effect.try({
-              try: () => parseOpenCodeCredentialProviderIDs(content),
-              catch: (cause) =>
-                new OpenCodeRuntimeError({
-                  operation: "parseOpenCodeCredentialProviderIDs",
-                  detail: openCodeRuntimeErrorDetail(cause),
-                  cause,
-                }),
-            }),
-          ),
-          // Explicit credential metadata is optional. Discovery should still work when
-          // the auth file does not exist, is unreadable, or belongs to another machine.
-          Effect.catch(() => Effect.succeed([])),
+      (client) =>
+        runOpenCodeSdk("credential.list", () => client.api.credential.list()).pipe(
+          Effect.map((entries: ReadonlyArray<{ readonly integrationID: string }>) => [...new Set(entries.map((entry) => entry.integrationID))]),
+          Effect.catch(() => Effect.succeed([] as ReadonlyArray<string>)),
         );
 
     return {
