@@ -10,12 +10,6 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { createLogger } from "../../logger.ts";
 import {
-  importOpenCodeConversation,
-  type OpenCodeConversationExport,
-} from "../openCodeConversationTransfer.ts";
-
-const transferLog = createLogger("opencode-transfer");
-import {
   findOpenCodeStorage,
   hasOpenCodeDatabase,
   openCodeStorage,
@@ -55,7 +49,26 @@ import type {
 
 import { resolveProviderAttachmentPath } from "../providerAttachmentPaths.ts";
 import { PENDING_INTERACTION_NOT_FOUND_FAILURE_CODE } from "@penkra/shared/threadSummary";
+import type { OpenCodeEvent, PermissionRequest as OpenCode2PermissionRequest } from "@opencode/client/promise";
 import { ServerConfig } from "../../config.ts";
+import {
+  openCode2ContextMessages,
+  openCode2PermissionsApplied,
+  openCode2PromptCompleted,
+  openCode2SessionBusy,
+  isOpenCode2NotFound,
+  runOpenCode2Prompt,
+  toOpenCode2Permissions,
+  type OpenCode2Client,
+  type OpenCode2Transfer,
+} from "../openCode2Client.ts";
+import {
+  makeOpenCode2EventState,
+  openCode2FormAnswer,
+  openCode2FormQuestion,
+  translateOpenCode2Event,
+  type OpenCode2EventState,
+} from "../openCode2Events.ts";
 import { formatFolderRules, rulesForThread } from "../threadGrounding.ts";
 import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
 import {
@@ -178,7 +191,8 @@ interface OpenCodeSessionContext {
   gatewaySessionLease?: AgentGatewaySessionLease;
   session: ProviderSession;
   readonly lifecycleGeneration?: string;
-  readonly client: OpencodeClient;
+  readonly client: OpenCode2Client;
+  readonly eventState: OpenCode2EventState;
   readonly server: OpenCodeServerConnection;
   readonly directory: string;
   readonly openCodeSessionId: string;
@@ -1036,7 +1050,7 @@ const stopOpenCodeContext = Effect.fn("stopOpenCodeContext")(function* (
   }
 
   yield* runOpenCodeSdk("session.abort", () =>
-    context.client.session.abort({ sessionID: context.openCodeSessionId }),
+    context.client.api.session.interrupt({ sessionID: context.openCodeSessionId }),
   ).pipe(
     Effect.ensuring(
       Scope.close(context.sessionScope, Exit.void).pipe(
@@ -1089,26 +1103,28 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
       const gatewayToolBridge = yield* AgentGatewayToolBridge;
       const provider = adapterConfig.provider;
       const enforceSessionPermissions = (
-        client: OpencodeClient,
+        client: OpenCode2Client,
         sessionID: string,
         runtimeMode: RuntimeMode,
         threadId?: ThreadId,
         resumed = true,
       ) =>
         Effect.gen(function* () {
-          const expected = buildOpenCodePermissionRules(runtimeMode);
+          const expected = toOpenCode2Permissions(buildOpenCodePermissionRules(runtimeMode));
           let actual = yield* runOpenCodeSdk("session.get", () =>
-            client.session.get({ sessionID }),
+            client.api.session.get({ sessionID }),
           );
           let updated = false;
-          if (!openCodeSessionRulesEnforce(actual.data?.permission, expected)) {
+          if (!openCode2PermissionsApplied(actual.permissions, expected)) {
             yield* runOpenCodeSdk("session.update", () =>
-              client.session.update({ sessionID, permission: expected }),
+              client.api.session.update({ sessionID, permissions: expected }),
             );
             updated = true;
-            actual = yield* runOpenCodeSdk("session.get", () => client.session.get({ sessionID }));
+            actual = yield* runOpenCodeSdk("session.get", () =>
+              client.api.session.get({ sessionID }),
+            );
           }
-          if (!openCodeSessionRulesEnforce(actual.data?.permission, expected))
+          if (!openCode2PermissionsApplied(actual.permissions, expected))
             return yield* new OpenCodeRuntimeError({
               operation: "session.permissions",
               detail: "OpenCode did not apply the required session permissions.",
@@ -1130,7 +1146,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             }),
           ),
           Effect.tapError(() =>
-            runOpenCodeSdk("session.abort", () => client.session.abort({ sessionID })).pipe(
+            runOpenCodeSdk("session.interrupt", () => client.api.session.interrupt({ sessionID })).pipe(
               Effect.ignore({ log: true }),
             ),
           ),
@@ -1423,7 +1439,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           },
         }).pipe(Effect.ignore);
         yield* runOpenCodeSdk("session.abort", () =>
-          context.client.session.abort({
+          context.client.api.session.interrupt({
             sessionID: context.openCodeSessionId,
           }),
         ).pipe(Effect.ignore({ log: true }));
@@ -1624,8 +1640,8 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         const promptId = context.activePromptMessageId;
         if (!promptId) return;
         const result = yield* Effect.exit(
-          runOpenCodeSdk("session.messages", () =>
-            context.client.session.messages({ sessionID: context.openCodeSessionId }),
+          runOpenCodeSdk("session.context", () =>
+            context.client.api.session.context({ sessionID: context.openCodeSessionId }),
           ),
         );
         if (Exit.isFailure(result)) {
@@ -1646,7 +1662,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         if (
           context.activeTurnId === turnId &&
           context.activePromptMessageId === promptId &&
-          openCodeUnconfirmedIdleHasCompletedReply(result.value.data ?? [], promptId)
+          openCode2PromptCompleted(result.value, promptId)
         ) {
           yield* completeOpenCodeTurn(context, {
             turnId,
@@ -1660,12 +1676,36 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         context: OpenCodeSessionContext,
         input: {
           readonly turnId: TurnId;
-          readonly promptInput: Parameters<OpencodeClient["session"]["promptAsync"]>[0];
+          readonly promptInput: {
+            readonly sessionID: string;
+            readonly text: string;
+            readonly model: { readonly providerID: string; readonly modelID: string };
+            readonly agent?: string;
+            readonly variant?: string;
+          };
         },
       ) {
-        yield* runOpenCodeSdk("session.promptAsync", () =>
-          context.client.session.promptAsync(input.promptInput),
-        ).pipe(
+        const { promptInput } = input;
+        yield* runOpenCodeSdk("session.prompt", async () => {
+          await context.client.api.session.switchModel({
+            sessionID: promptInput.sessionID,
+            model: {
+              providerID: promptInput.model.providerID,
+              id: promptInput.model.modelID,
+              ...(promptInput.variant ? { variant: promptInput.variant } : {}),
+            },
+          });
+          if (promptInput.agent)
+            await context.client.api.session.switchAgent({
+              sessionID: promptInput.sessionID,
+              agent: promptInput.agent,
+            });
+          const delivered = await context.client.api.session.prompt({
+            sessionID: promptInput.sessionID,
+            text: promptInput.text,
+          });
+          if (context.activeTurnId === input.turnId) context.activePromptMessageId = delivered.id;
+        }).pipe(
           Effect.mapError(toAdapterRequestError),
           Effect.tapError((requestError) =>
             Effect.gen(function* () {
@@ -1697,10 +1737,10 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           if (!parentSessionId) {
             break;
           }
-          const response = yield* runOpenCodeSdk("session.children", () =>
-            context.client.session.children({ sessionID: parentSessionId }),
+          const response = yield* runOpenCodeSdk("session.list", () =>
+            context.client.api.session.list({ parentID: parentSessionId }),
           );
-          for (const child of response.data ?? []) {
+          for (const child of response.data) {
             if (
               child.id === context.openCodeSessionId ||
               discovered.has(child.id) ||
@@ -1994,9 +2034,10 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                 context.policyResolvedPermissionIds.add(event.properties.id);
                 const replyExit = yield* Effect.exit(
                   runOpenCodeSdk("permission.reply", () =>
-                    context.client.permission.reply({
+                    context.client.api.permission.reply({
+                      sessionID: event.properties.sessionID,
                       requestID: event.properties.id,
-                      reply: policyReply,
+                      decision: policyReply,
                     }),
                   ),
                 );
@@ -2017,8 +2058,8 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                 );
                 // Full Access must never degrade into a human approval. Abort the
                 // provider turn and surface an actionable failure instead.
-                yield* runOpenCodeSdk("session.abort", () =>
-                  context.client.session.abort({
+                yield* runOpenCodeSdk("session.interrupt", () =>
+                  context.client.api.session.interrupt({
                     sessionID: context.openCodeSessionId,
                   }),
                 ).pipe(Effect.ignore({ log: true }));
@@ -2693,22 +2734,25 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           ),
         );
         const [permissions, questions] = yield* Effect.all([
-          runOpenCodeSdk("permission.list", () => context.client.permission.list()).pipe(
-            Effect.map((response) => response.data ?? []),
+          runOpenCodeSdk("permission.list", () =>
+            context.client.api.permission.list({ sessionID: context.openCodeSessionId }),
+          ).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning(
                 `${adapterConfig.displayName} pending permission reconciliation failed`,
                 Cause.squash(cause),
-              ).pipe(Effect.as([] as ReadonlyArray<PermissionRequest>)),
+              ).pipe(Effect.as([] as ReadonlyArray<OpenCode2PermissionRequest>)),
             ),
           ),
-          runOpenCodeSdk("question.list", () => context.client.question.list()).pipe(
-            Effect.map((response) => response.data ?? []),
+          runOpenCodeSdk("form.list", () =>
+            context.client.api.session.form.list({ sessionID: context.openCodeSessionId }),
+          ).pipe(
+            Effect.map((forms) => forms.map(openCode2FormQuestion)),
             Effect.catchCause((cause) =>
               Effect.logWarning(
                 `${adapterConfig.displayName} pending question reconciliation failed`,
                 Cause.squash(cause),
-              ).pipe(Effect.as([] as ReadonlyArray<QuestionRequest>)),
+              ).pipe(Effect.as([] as ReadonlyArray<ReturnType<typeof openCode2FormQuestion>>)),
             ),
           ),
         ]);
@@ -2719,10 +2763,11 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           if (!belongsToSessionTree(request.sessionID)) {
             continue;
           }
-          yield* handleSubscribedEvent(context, {
-            type: "permission.asked",
-            properties: request,
-          } as OpenCodeSubscribedEvent);
+          for (const translated of translateOpenCode2Event(
+            { type: "permission.asked", data: request } as OpenCodeEvent,
+            context.eventState,
+          ))
+            yield* handleSubscribedEvent(context, translated as OpenCodeSubscribedEvent);
         }
         for (const request of questions) {
           if (!belongsToSessionTree(request.sessionID)) {
@@ -2731,7 +2776,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           yield* handleSubscribedEvent(context, {
             type: "question.asked",
             properties: request,
-          } as OpenCodeSubscribedEvent);
+          } as unknown as OpenCodeSubscribedEvent);
         }
       });
 
@@ -2747,11 +2792,9 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         yield* Effect.gen(function* () {
           const subscriptionExit = yield* Effect.exit(
             Effect.gen(function* () {
-              const subscription = yield* runOpenCodeSdk("event.subscribe", () =>
-                context.client.event.subscribe(undefined, {
-                  signal: eventsAbortController.signal,
-                }),
-              );
+              const subscription = context.client.api.event.subscribe({
+                signal: eventsAbortController.signal,
+              });
               yield* reconcilePendingOpenCodeInteractions(context).pipe(
                 Effect.catchCause((cause) =>
                   Effect.logWarning(
@@ -2761,14 +2804,23 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                 ),
               );
               yield* Stream.fromAsyncIterable(
-                subscription.stream,
+                subscription,
                 (cause) =>
                   new OpenCodeRuntimeError({
                     operation: "event.subscribe",
                     detail: openCodeRuntimeErrorDetail(cause),
                     cause,
                   }),
-              ).pipe(Stream.runForEach((event) => handleSubscribedEvent(context, event)));
+              ).pipe(
+                Stream.runForEach((event) =>
+                  Effect.forEach(
+                    translateOpenCode2Event(event, context.eventState),
+                    (translated) =>
+                      handleSubscribedEvent(context, translated as OpenCodeSubscribedEvent),
+                    { discard: true },
+                  ),
+                ),
+              );
             }),
           );
           if (eventsAbortController.signal.aborted || (yield* Ref.get(context.stopped))) return;
@@ -2967,15 +3019,14 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                             ...(initialAgent ? { agent: initialAgent } : {}),
                             title: `Penkra ${input.threadId}`,
                           };
-                          return client.session.create(
-                            sessionCreateInput as unknown as Parameters<
-                              typeof client.session.create
-                            >[0],
-                          );
+                          return client.api.session.create({
+                            ...sessionCreateInput,
+                            location: client.location,
+                          });
                         }).pipe(
                           Effect.flatMap((sessionResult) =>
-                            sessionResult.data?.id
-                              ? Effect.succeed(sessionResult.data.id)
+                            sessionResult.id
+                              ? Effect.succeed(sessionResult.id)
                               : Effect.fail(
                                   new OpenCodeRuntimeError({
                                     operation: "session.create",
@@ -3041,7 +3092,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                 const raceWinner = sessions.get(input.threadId);
                 if (raceWinner) {
                   yield* runOpenCodeSdk("session.abort", () =>
-                    started.client.session.abort({
+                    started.client.api.session.interrupt({
                       sessionID: started.openCodeSessionId,
                     }),
                   ).pipe(Effect.ignore);
@@ -3105,19 +3156,8 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                   activeVariant: undefined,
                   stopped: yield* Ref.make(false),
                   sessionScope: started.sessionScope,
+                  eventState: makeOpenCode2EventState(),
                 };
-                if (resumedSessionId) {
-                  const existingMessages = yield* runOpenCodeSdk("session.messages", () =>
-                    started.client.session.messages({
-                      sessionID: started.openCodeSessionId,
-                    }),
-                  ).pipe(Effect.mapError(toAdapterRequestError));
-                  for (const snapshot of openCodeMessageSnapshotsFromResponse(
-                    existingMessages.data ?? [],
-                  )) {
-                    rememberOpenCodeMessageSnapshot(context, snapshot);
-                  }
-                }
                 sessions.set(input.threadId, context);
                 sessionScopeTransferred = true;
                 return {
@@ -3219,8 +3259,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             ? input.modelSelection.options?.variant
             : undefined;
 
-        const providerMessageId = `msg_${randomUUID()}`;
-        context.activePromptMessageId = providerMessageId;
+        context.activePromptMessageId = undefined;
         context.activePromptObserved = false;
         context.turnSettled = yield* Deferred.make<void, ProviderAdapterRequestError>();
         context.activeTurnId = turnId;
@@ -3262,13 +3301,10 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           turnId,
           promptInput: {
             sessionID: context.openCodeSessionId,
-            messageID: providerMessageId,
+            text: providerText,
             model: parsedModel,
             ...(context.activeAgent ? { agent: context.activeAgent } : {}),
             ...(context.activeVariant ? { variant: context.activeVariant } : {}),
-            parts: [
-              ...(providerText ? [{ type: "text" as const, text: providerText }] : []),
-            ],
           },
         }).pipe(
           Effect.onExit((exit) =>
@@ -3301,8 +3337,8 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           const activeTurnId = turnId ?? context.activeTurnId;
           const settled = context.turnSettled;
           context.pendingAbortErrorTurnId = activeTurnId;
-          yield* runOpenCodeSdk("session.abort", () =>
-            context.client.session.abort({
+          yield* runOpenCodeSdk("session.interrupt", () =>
+            context.client.api.session.interrupt({
               sessionID: context.openCodeSessionId,
             }),
           ).pipe(
@@ -3334,10 +3370,14 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           });
         }
 
-        yield* runOpenCodeSdk("question.reply", () =>
-          context.client.question.reply({
-            requestID: requestId,
-            answers: toOpenCodeQuestionAnswers(request, answers),
+        yield* runOpenCodeSdk("form.reply", () =>
+          context.client.api.session.form.reply({
+            sessionID: request.sessionID,
+            formID: requestId,
+            answer: openCode2FormAnswer(
+              request as unknown as ReturnType<typeof openCode2FormQuestion>,
+              toOpenCodeQuestionAnswers(request, answers),
+            ),
           }),
         ).pipe(Effect.mapError(toAdapterRequestError));
       });
@@ -3378,27 +3418,17 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
       const readThread: OpenCodeAdapterShape["readThread"] = Effect.fn("readThread")(
         function* (threadId) {
           const context = ensureAdapterSessionContext(threadId);
-          const messages = yield* runOpenCodeSdk("session.messages", () =>
-            context.client.session.messages({
+          const messages = yield* runOpenCodeSdk("session.context", () =>
+            context.client.api.session.context({
               sessionID: context.openCodeSessionId,
             }),
           ).pipe(Effect.mapError(toAdapterRequestError));
 
           return buildOpenCodeThreadSnapshot({
             threadId,
-            messages: (messages.data ?? []).flatMap((entry) =>
-              entry.info.role === "user" || entry.info.role === "assistant"
-                ? [
-                    {
-                      info: {
-                        id: entry.info.id,
-                        role: entry.info.role,
-                      },
-                      parts: entry.parts,
-                    } satisfies OpenCodeMessageSnapshot,
-                  ]
-                : [],
-            ),
+            messages: openCode2ContextMessages(messages) as unknown as ReadonlyArray<
+              OpenCodeMessageSnapshot
+            >,
             cwd: context.directory,
           });
         },
@@ -3407,23 +3437,25 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
       const rollbackThread: OpenCodeAdapterShape["rollbackThread"] = Effect.fn("rollbackThread")(
         function* (threadId, numTurns) {
           const context = ensureAdapterSessionContext(threadId);
-          const messages = yield* runOpenCodeSdk("session.messages", () =>
-            context.client.session.messages({
+          const messages = yield* runOpenCodeSdk("session.context", () =>
+            context.client.api.session.context({
               sessionID: context.openCodeSessionId,
             }),
           ).pipe(Effect.mapError(toAdapterRequestError));
 
-          const assistantMessages = (messages.data ?? []).filter(
-            (entry) => entry.info.role === "assistant",
-          );
-          const targetIndex = assistantMessages.length - numTurns - 1;
-          const target = targetIndex >= 0 ? assistantMessages[targetIndex] : null;
-          yield* runOpenCodeSdk("session.revert", () =>
-            context.client.session.revert({
-              sessionID: context.openCodeSessionId,
-              ...(target ? { messageID: target.info.id } : {}),
-            }),
-          ).pipe(Effect.mapError(toAdapterRequestError));
+          // Dropping the last N turns reverts to the first user message being dropped.
+          const userMessages = messages.filter((entry) => entry.type === "user");
+          const target = userMessages[Math.max(0, userMessages.length - numTurns)];
+          if (target && numTurns > 0)
+            yield* runOpenCodeSdk("session.revert", async () => {
+              await context.client.api.session.revert.stage({
+                sessionID: context.openCodeSessionId,
+                messageID: target.id,
+              });
+              await context.client.api.session.revert.commit({
+                sessionID: context.openCodeSessionId,
+              });
+            }).pipe(Effect.mapError(toAdapterRequestError));
 
           return yield* readThread(threadId);
         },
@@ -3445,52 +3477,54 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
 
           // A cancelled turn stays busy in OpenCode until its run has unwound;
           // summarizing before then fails (2026-11-21, Chore thread).
-          yield* waitForOpenCodeSessionIdle(() =>
-            runOpenCodeSdk("session.status", () => context.client.session.status()).pipe(
-              Effect.map((response) => response.data?.[context.openCodeSessionId]?.type ?? "idle"),
-            ),
-          ).pipe(
+          const sessionStatus = () =>
+            runOpenCodeSdk("session.get", () =>
+              context.client.api.session.get({ sessionID: context.openCodeSessionId }),
+            ).pipe(
+              Effect.map((session) =>
+                openCode2SessionBusy(session) ? ("busy" as const) : ("idle" as const),
+              ),
+            );
+          yield* waitForOpenCodeSessionIdle(sessionStatus).pipe(
             Effect.mapError(toAdapterRequestError),
             Effect.tapError(() => emitContextCompactionFailed(context)),
           );
 
-          const result = yield* runOpenCodeSdk("session.summarize", () =>
-            context.client.session.summarize({
-              sessionID: context.openCodeSessionId,
-              providerID: parsedModel.providerID,
-              modelID: parsedModel.modelID,
-            }),
+          // 2.x queues the compaction like a message and runs it as an execution.
+          const before = yield* runOpenCodeSdk("session.context", () =>
+            context.client.api.session.context({ sessionID: context.openCodeSessionId }),
+          ).pipe(Effect.mapError(toAdapterRequestError));
+          const idleBefore = before.filter((entry) => entry.type === "idle").length;
+          yield* runOpenCodeSdk("session.compact", () =>
+            context.client.api.session.compact({ sessionID: context.openCodeSessionId }),
           ).pipe(
             Effect.mapError(toAdapterRequestError),
             Effect.tapError(() => emitContextCompactionFailed(context)),
           );
-          if (result.error || result.data !== true) {
-            yield* emitContextCompactionFailed(context);
-            return yield* new ProviderAdapterRequestError({
-              provider,
-              method: "session.summarize",
-              detail: `OpenCode compaction failed: ${JSON.stringify(result.error ?? result.data)}`,
-            });
-          }
-          // The event stream can lag behind the HTTP response. Mark completed
-          // summary messages before a subsequent turn makes late events visible.
-          const messages = yield* runOpenCodeSdk("session.messages", () =>
-            context.client.session.messages({ sessionID: context.openCodeSessionId }),
-          ).pipe(
+          const after = yield* runOpenCodeSdk("session.context", async () => {
+            const deadline = Date.now() + 10 * 60_000;
+            for (;;) {
+              const entries = await context.client.api.session.context({
+                sessionID: context.openCodeSessionId,
+              });
+              if (entries.filter((entry) => entry.type === "idle").length > idleBefore)
+                return entries;
+              if (Date.now() > deadline)
+                throw new Error("OpenCode compaction did not finish within 10 minutes.");
+              await new Promise((resolve) => setTimeout(resolve, 250));
+            }
+          }).pipe(
             Effect.mapError(toAdapterRequestError),
             Effect.tapError(() => emitContextCompactionFailed(context)),
           );
-          if (messages.error || !messages.data) {
+          const idle = after.findLast((entry) => entry.type === "idle");
+          if (idle?.type === "idle" && idle.outcome !== "succeeded") {
             yield* emitContextCompactionFailed(context);
             return yield* new ProviderAdapterRequestError({
               provider,
-              method: "session.messages",
-              detail: "Could not read the completed compaction summary.",
+              method: "session.compact",
+              detail: `OpenCode compaction failed: ${idle.error?.message ?? idle.outcome}`,
             });
-          }
-          for (const entry of messages.data) {
-            if (entry.info.role === "assistant" && entry.info.summary === true)
-              context.summaryMessageIds.add(entry.info.id);
           }
           if (context.activeCompactionId !== undefined) yield* emitContextCompacted(context, {});
         });
@@ -3498,7 +3532,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
       const withDiscoveryClient = <A>(
         input: { readonly cwd: string; readonly managedLaunch: ProviderManagedLaunchContext },
         fn: (input: {
-          readonly client: OpencodeClient;
+          readonly client: OpenCode2Client;
           readonly server: OpenCodeServerConnection;
         }) => Effect.Effect<A, ProviderAdapterRequestError>,
       ): Effect.Effect<A, ProviderAdapterRequestError> =>
@@ -3542,86 +3576,35 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         });
 
       const importNativeConversation = (
-        client: OpencodeClient,
-        launch: ProviderManagedLaunchContext,
-        source: OpenCodeStorage,
-        conversation: OpenCodeConversationExport,
+        client: OpenCode2Client,
+        _launch: ProviderManagedLaunchContext,
+        _source: OpenCodeStorage,
+        conversation: OpenCode2Transfer,
         runtimeMode: RuntimeMode,
         assertNoPeers: () => Promise<void>,
         onStep: (step: string) => void = () => {},
       ) =>
         Effect.gen(function* () {
-          onStep("project.current");
-          const project = yield* runOpenCodeSdk("project.current", () => client.project.current());
-          if (!project.data?.worktree)
-            return yield* new OpenCodeRuntimeError({
-              operation: "storage.import",
-              detail: "OpenCode did not report the target worktree.",
-            });
-          return yield* Effect.tryPromise({
-            try: (signal) =>
-              importOpenCodeConversation({
-                conversation,
-                sourceDataRoot: source.data,
-                targetDataRoot: openCodeStorage(launch.profileRoot).data,
-                worktree: project.data!.worktree,
-                temporaryRoot: launch.profileRoot,
-                env: launch.childEnvironment(process.env),
-                signal,
-                onStep,
-                assertNoPeers,
-                verifyPermissions: async () => {
-                  await Effect.runPromise(
-                    enforceSessionPermissions(client, conversation.info.id, runtimeMode),
-                    { signal },
-                  );
-                },
-                onCleanupError: (path, cause) =>
-                  transferLog.error("provider.storage.cleanup-failed", { path, cause }),
-                deleteTarget: async () => {
-                  await assertNoPeers();
-                  const result = await client.session.delete(
-                    { sessionID: conversation.info.id },
-                    { throwOnError: false, signal },
-                  );
-                  if (
-                    result.response.status !== 404 &&
-                    (!result.response.ok || result.data !== true)
-                  )
-                    throw new Error(
-                      `OpenCode target deletion failed (HTTP ${result.response.status}).`,
-                      { cause: result.error },
-                    );
-                },
-                command: (args) =>
-                  Effect.runPromise(
-                    openCodeRuntime.runOpenCodeCommand({
-                      binaryPath: launch.binaryPath,
-                      args,
-                      cwd: conversation.info.directory,
-                      processEnv: launch.childEnvironment(process.env),
-                    }),
-                    { signal },
-                  ),
-                exportConversation: (sessionID) =>
-                  Effect.runPromise(
-                    openCodeRuntime.exportConversation({
-                      binaryPath: launch.binaryPath,
-                      sessionID,
-                      cwd: conversation.info.directory,
-                      processEnv: launch.childEnvironment(process.env),
-                      temporaryRoot: launch.profileRoot,
-                    }),
-                    { signal },
-                  ),
-              }),
-            catch: (cause) =>
-              new OpenCodeRuntimeError({
-                operation: "storage.import",
-                detail: "Could not import and verify the native conversation.",
-                cause,
-              }),
-          });
+          const sessionID = conversation.info.id;
+          onStep("assert-no-peers");
+          yield* runOpenCodeSdk("storage.import", () => assertNoPeers());
+          onStep("session.import");
+          yield* runOpenCodeSdk("session.import", () =>
+            client.api.experimental.session.import(
+              conversation as unknown as Parameters<
+                typeof client.api.experimental.session.import
+              >[0],
+            ),
+          );
+          onStep("session.permissions");
+          yield* enforceSessionPermissions(client, sessionID, runtimeMode).pipe(
+            Effect.tapError(() =>
+              runOpenCodeSdk("session.remove", () => client.api.session.remove({ sessionID })).pipe(
+                Effect.ignore({ log: true }),
+              ),
+            ),
+          );
+          return { messages: conversation.messages.length };
         });
 
       const copyNativeConversation: NonNullable<OpenCodeAdapterShape["copyNativeConversation"]> = (
@@ -3657,7 +3640,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           );
           let copyStep = "connect";
           const copyResult = yield* withDiscoveryClient(
-            { cwd: conversation.info.directory, managedLaunch: input.managedLaunch },
+            { cwd: conversation.info.location.directory, managedLaunch: input.managedLaunch },
             ({ client }) =>
               importNativeConversation(
                 client,
@@ -3687,9 +3670,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             provider,
             nativeSessionId: input.providerSessionId,
             connectionId: input.managedLaunch.connectionId,
-            missingToolOutputs: copyResult.missingToolOutputs.length,
-            missingToolOutputPaths: copyResult.missingToolOutputs,
-            normalizedEmptyErrorRaw: copyResult.normalizedEmptyErrorRaw,
+            messages: copyResult.messages,
           });
           return input.providerSessionId;
         }).pipe(
@@ -3748,33 +3729,11 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                     cliSpec,
                   });
                   yield* runOpenCodeSdk("session.delete", async () => {
-                    const current = await client.session.get(
-                      { sessionID: input.providerSessionId },
-                      { throwOnError: false },
-                    );
-                    if (current.response.status !== 404 && (!current.response.ok || !current.data))
-                      throw new Error(
-                        `OpenCode session read failed (HTTP ${current.response.status}).`,
-                        { cause: current.error },
-                      );
-                    if (current.data?.projectID === "global") {
-                      const name = `${current.data.time.created}-${current.data.slug}.md`;
-                      if (path.basename(name) !== name)
-                        throw new Error("Invalid native plan identity.");
-                      await rm(path.join(store.data, "plans", name), { force: true });
-                    }
-                    const result = await client.session.delete(
-                      { sessionID: input.providerSessionId },
-                      { throwOnError: false },
-                    );
-                    if (
-                      result.response.status !== 404 &&
-                      (!result.response.ok || result.data !== true)
-                    )
-                      throw new Error(
-                        `OpenCode native deletion failed (HTTP ${result.response.status}).`,
-                        { cause: result.error },
-                      );
+                    await client.api.session
+                      .remove({ sessionID: input.providerSessionId })
+                      .catch((cause: unknown) => {
+                        if (!isOpenCode2NotFound(cause)) throw cause;
+                      });
                     await rm(path.join(store.data, "thread-artifacts", input.providerSessionId), {
                       recursive: true,
                       force: true,
@@ -3812,28 +3771,28 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                   method: "auth/probe",
                   detail: "The probe has no owned gateway process.",
                 });
-              const denyAll: PermissionRuleset = [
+              const denyAll = toOpenCode2Permissions([
                 { permission: "*", pattern: "*", action: "deny" },
-              ];
+              ]);
               const created = yield* runOpenCodeSdk("session.create", () =>
-                client.session.create({
-                  directory: input.cwd,
+                client.api.session.create({
+                  location: client.location,
                   title: "Penkra connectivity probe",
                   model: {
                     providerID: parsedModel.providerID,
                     id: parsedModel.modelID,
                     ...(input.effort ? { variant: input.effort } : {}),
                   },
-                  permission: denyAll,
+                  permissions: denyAll,
                 }),
               ).pipe(Effect.mapError(toAdapterRequestError));
-              const sessionID = created.data?.id;
-              if (!sessionID) return false;
-              yield* runOpenCodeSdk("session.get", () =>
-                client.session.get({ sessionID, directory: input.cwd }),
-              ).pipe(
-                Effect.flatMap((result) =>
-                  openCodeSessionRulesEnforce(result.data?.permission, denyAll)
+              const sessionID = created.id;
+              const removeProbeSession = runOpenCodeSdk("session.remove", () =>
+                client.api.session.remove({ sessionID }),
+              ).pipe(Effect.ignore);
+              yield* runOpenCodeSdk("session.get", () => client.api.session.get({ sessionID })).pipe(
+                Effect.flatMap((session) =>
+                  openCode2PermissionsApplied(session.permissions, denyAll)
                     ? Effect.void
                     : Effect.fail(
                         new OpenCodeRuntimeError({
@@ -3843,11 +3802,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                       ),
                 ),
                 Effect.mapError(toAdapterRequestError),
-                Effect.onError(() =>
-                  runOpenCodeSdk("session.delete", () =>
-                    client.session.delete({ sessionID, directory: input.cwd }),
-                  ).pipe(Effect.ignore),
-                ),
+                Effect.onError(() => removeProbeSession),
               );
               const unregisterProbe = yield* Effect.sync(() =>
                 agentGatewayCredentials.processes.registerProbe(
@@ -3855,28 +3810,13 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                   sessionID,
                 ),
               );
-              return yield* runOpenCodeSdk("session.prompt", () =>
-                client.session.prompt({
-                  sessionID,
-                  directory: input.cwd,
-                  model: parsedModel,
-                  ...(input.effort ? { variant: input.effort } : {}),
-                  parts: [{ type: "text", text: "Reply OK." }],
-                }),
+              return yield* runOpenCodeSdk("session.prompt", (signal) =>
+                runOpenCode2Prompt(client, { sessionID, text: "Reply OK.", signal }),
               ).pipe(
                 Effect.ensuring(Effect.sync(unregisterProbe)),
-                Effect.map(
-                  (response) =>
-                    response.data?.info !== undefined &&
-                    response.data.info.error === undefined &&
-                    !response.data.parts.some((part) => part.type === "tool"),
-                ),
+                Effect.map(() => true),
                 Effect.mapError(toAdapterRequestError),
-                Effect.ensuring(
-                  runOpenCodeSdk("session.delete", () =>
-                    client.session.delete({ sessionID, directory: input.cwd }),
-                  ).pipe(Effect.ignore),
-                ),
+                Effect.ensuring(removeProbeSession),
               );
             }),
         ).pipe(
@@ -3901,20 +3841,14 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                   Effect.map(localModelDescriptors),
                 );
               } else if (kinds.has("models")) {
-                const response = yield* runOpenCodeSdk("provider.list", () =>
-                  client.provider.list(),
-                ).pipe(Effect.mapError(toAdapterRequestError));
-                if (!response.data)
-                  return yield* new ProviderAdapterRequestError({
-                    provider,
-                    method: "provider.list",
-                    detail: "OpenCode provider.list returned no catalog.",
-                  });
+                const providerList = yield* openCodeRuntime
+                  .loadOpenCodeProviderList(client)
+                  .pipe(Effect.mapError(toAdapterRequestError));
                 const credentialProviderIDs = yield* openCodeRuntime
                   .loadOpenCodeCredentialProviderIDs(client, adapterConfig.cliSpec)
                   .pipe(Effect.mapError(toAdapterRequestError));
                 data.models = flattenOpenCodeModels({
-                  inventory: { providerList: response.data, consoleState: null },
+                  inventory: { providerList, consoleState: null },
                   credentialProviderIDs,
                   ...(input.scope.connectionId === null ? { freeOnlyProviderID: "opencode" } : {}),
                 }).filter(
@@ -3925,7 +3859,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               }
               if (kinds.has("commands")) {
                 const response = yield* runOpenCodeSdk("command.list", () =>
-                  client.command.list(),
+                  client.api.command.list({ location: client.location }),
                 ).pipe(Effect.mapError(toAdapterRequestError));
                 if (!response.data)
                   return yield* new ProviderAdapterRequestError({
@@ -3936,8 +3870,8 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                 data.commands = flattenOpenCodeCommands(response.data);
               }
               if (kinds.has("agents")) {
-                const response = yield* runOpenCodeSdk("app.agents", () =>
-                  client.app.agents(),
+                const response = yield* runOpenCodeSdk("agent.list", () =>
+                  client.api.agent.list({ location: client.location }),
                 ).pipe(Effect.mapError(toAdapterRequestError));
                 if (!response.data)
                   return yield* new ProviderAdapterRequestError({

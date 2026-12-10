@@ -8,7 +8,7 @@ import type {
   ProviderListCommandsResult,
   ProviderListModelsResult,
 } from "@penkra/contracts";
-import type { Agent, OpencodeClient } from "@opencode-ai/sdk/v2";
+import type { AgentInfo, CommandInfo } from "@opencode/client/promise";
 import { compactionThresholdOptions, parseContextTokenCount } from "@penkra/shared/model";
 
 import { isAuthoritativelyFreeOpenCodeModel } from "./opencodeRuntime.ts";
@@ -447,29 +447,24 @@ export function buildOpenCodeModelContextLimitMap(
 }
 
 export function flattenOpenCodeAgents(
-  agents: ReadonlyArray<Agent>,
+  agents: ReadonlyArray<AgentInfo>,
 ): ProviderListAgentsResult["agents"] {
   return agents
     .filter((agent) => !agent.hidden && (agent.mode === "primary" || agent.mode === "all"))
     .map((agent) => {
-      const displayName = trimNonEmptyString(
-        "displayName" in agent ? agent.displayName : undefined,
-      );
+      // 2.x selects agents by id; `name` is its display label.
+      const displayName = trimNonEmptyString(agent.name);
       return {
-        name: agent.name,
-        displayName: displayName ?? formatOpenCodeIdentifier(agent.name),
+        name: agent.id,
+        displayName: displayName ?? formatOpenCodeIdentifier(agent.id),
         ...(agent.description ? { description: agent.description } : {}),
-        ...(agent.model ? { model: `${agent.model.providerID}/${agent.model.modelID}` } : {}),
+        ...(agent.model ? { model: `${agent.model.providerID}/${agent.model.id}` } : {}),
       };
     })
     .toSorted((left, right) => left.displayName.localeCompare(right.displayName));
 }
 
-type OpenCodeCommand = Awaited<ReturnType<OpencodeClient["command"]["list"]>>["data"] extends
-  | ReadonlyArray<infer TCommand>
-  | undefined
-  ? TCommand
-  : never;
+type OpenCodeCommand = CommandInfo;
 
 export function flattenOpenCodeCommands(
   commands: ReadonlyArray<OpenCodeCommand>,

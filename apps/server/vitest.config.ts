@@ -43,6 +43,7 @@ export default mergeConfig(
         "src/provider/guardedCommit.test.ts",
         "src/provider/orphanedOpenCodeServers.test.ts",
         "src/provider/threadGrounding.test.ts",
+      "src/provider/openCode2Events.test.ts",
         "src/codexAppServerManager.test.ts",
         "src/wsRpc.auth.test.ts",
         "src/auth/Layers/ServerAuth.test.ts",

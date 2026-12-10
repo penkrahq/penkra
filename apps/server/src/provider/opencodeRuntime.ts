@@ -19,7 +19,12 @@ import {
 } from "./providerProcessDiagnostics.ts";
 
 import type { ChatAttachment, RuntimeMode, ProviderConnectionId } from "@penkra/contracts";
-import { makeOpenCode2Client, openCode2Inventory, type OpenCode2Client } from "./openCode2Client.ts";
+import {
+  makeOpenCode2Client,
+  openCode2Inventory,
+  type OpenCode2Client,
+  type OpenCode2Transfer,
+} from "./openCode2Client.ts";
 import type { OpenCodeModelInventory } from "./OpenCodeDiscovery.ts";
 import {
   type FilePartInput,
@@ -150,7 +155,7 @@ export function openCodeRuntimeErrorDetail(cause: unknown): string {
 
 export const runOpenCodeSdk = <A>(
   operation: string,
-  fn: () => Promise<A>,
+  fn: (signal: AbortSignal) => Promise<A>,
 ): Effect.Effect<A, OpenCodeRuntimeError> =>
   Effect.tryPromise({
     try: fn,
@@ -233,9 +238,13 @@ export interface OpenCodeRuntimeShape {
     readonly cwd?: string;
     readonly processEnv?: NodeJS.ProcessEnv;
   }) => Effect.Effect<OpenCodeCommandResult, OpenCodeRuntimeError>;
-  readonly exportConversation: (
-    input: Omit<OpenCodeFileExportInput, "signal">,
-  ) => Effect.Effect<OpenCodeConversationExport, OpenCodeRuntimeError>;
+  readonly exportConversation: (input: {
+    readonly binaryPath: string;
+    readonly sessionID: string;
+    readonly cwd: string;
+    readonly processEnv: NodeJS.ProcessEnv;
+    readonly temporaryRoot?: string;
+  }) => Effect.Effect<OpenCode2Transfer, OpenCodeRuntimeError>;
   readonly createOpenCodeSdkClient: (input: {
     readonly baseUrl: string;
     readonly directory: string;
@@ -555,29 +564,32 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       });
     yield* Effect.addFinalizer(() => stopExports().pipe(Effect.orDie));
 
+    // 2.x exports through its API: serve the source store briefly and read the transfer.
     const exportConversation: OpenCodeRuntimeShape["exportConversation"] = (input) =>
-      Effect.tryPromise({
-        try: (signal) => {
-          if (disposed || stoppingAll > 0) throw new Error("OpenCode runtime is stopping.");
-          return exportOpenCodeConversation(
-            { ...input, signal },
-            {
-              registerOwner: (owner) => {
-                exportOwners.add(owner);
-                return () => {
-                  exportOwners.delete(owner);
-                };
-              },
-            },
-          );
-        },
-        catch: (cause) =>
-          new OpenCodeRuntimeError({
-            operation: "storage.export",
-            detail: cause instanceof Error ? cause.message : "OpenCode export failed.",
-            cause,
-          }),
-      });
+      Effect.scoped(
+        Effect.gen(function* () {
+          if (disposed || stoppingAll > 0)
+            return yield* new OpenCodeRuntimeError({
+              operation: "storage.export",
+              detail: "OpenCode runtime is stopping.",
+            });
+          const server = yield* startOpenCodeServerProcess({
+            binaryPath: input.binaryPath,
+            cwd: input.cwd,
+            processEnv: input.processEnv,
+          });
+          const client = createOpenCodeSdkClient({ baseUrl: server.url, directory: input.cwd });
+          return yield* Effect.tryPromise({
+            try: () => client.api.experimental.session.export({ sessionID: input.sessionID }),
+            catch: (cause) =>
+              new OpenCodeRuntimeError({
+                operation: "storage.export",
+                detail: cause instanceof Error ? cause.message : "OpenCode export failed.",
+                cause,
+              }),
+          });
+        }),
+      );
 
     const runOpenCodeCommand: OpenCodeRuntimeShape["runOpenCodeCommand"] = (input) =>
       Effect.gen(function* () {

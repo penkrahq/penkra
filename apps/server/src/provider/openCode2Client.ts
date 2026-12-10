@@ -6,7 +6,10 @@
 import { pathToFileURL } from "node:url";
 
 import { OpenCode, type OpenCodeClient } from "@opencode/client/promise";
-import type { ModelInfo, ProviderInfo } from "@opencode/client/promise";
+import type { ModelInfo, ProviderInfo, SessionTransferData } from "@opencode/client/promise";
+
+/** A whole session as 2.x exports and imports it. */
+export type OpenCode2Transfer = SessionTransferData;
 
 import type { OpenCodeModelInventory } from "./OpenCodeDiscovery.ts";
 
@@ -193,5 +196,69 @@ export function openCode2PermissionsApplied(
       tail[index]!.action === rule.action &&
       tail[index]!.resource === rule.resource &&
       tail[index]!.effect === rule.effect,
+  );
+}
+
+/** True when the user message `promptId` is in the context and an `idle` entry follows it. */
+export function openCode2PromptCompleted(
+  context: ReadonlyArray<{ readonly type: string; readonly id?: string }>,
+  promptId: string,
+): boolean {
+  const index = context.findIndex((entry) => entry.type === "user" && entry.id === promptId);
+  return index >= 0 && context.slice(index + 1).some((entry) => entry.type === "idle");
+}
+
+/** The 2.x session context as 1.x-shaped `{info, parts}` messages: user and assistant text only. */
+export function openCode2ContextMessages(
+  context: ReadonlyArray<{ readonly type: string; readonly id: string }>,
+) {
+  return context.flatMap<{
+    readonly info: { readonly id: string; readonly role: "user" | "assistant" };
+    readonly parts: ReadonlyArray<{
+      readonly id: string;
+      readonly type: "text";
+      readonly text: string;
+    }>;
+  }>((entry) => {
+    if (entry.type === "user" && "text" in entry && typeof entry.text === "string")
+      return [
+        {
+          info: { id: entry.id, role: "user" as const },
+          parts: [{ id: `${entry.id}:text`, type: "text" as const, text: entry.text }],
+        },
+      ];
+    if (entry.type === "assistant" && "content" in entry && Array.isArray(entry.content))
+      return [
+        {
+          info: { id: entry.id, role: "assistant" as const },
+          parts: (
+            entry.content as ReadonlyArray<{ readonly type: string; readonly text?: string }>
+          ).flatMap((part, index) =>
+            part.type === "text" && part.text
+              ? [{ id: `${entry.id}:${index}`, type: "text" as const, text: part.text }]
+              : [],
+          ),
+        },
+      ];
+    return [];
+  });
+}
+
+/** 2.x has no status call; a session is busy when it went busy after it last went idle. */
+export function openCode2SessionBusy(session: {
+  readonly time: { readonly busy?: number; readonly idle?: number };
+}): boolean {
+  const { busy, idle } = session.time;
+  return busy !== undefined && (idle === undefined || busy > idle);
+}
+
+/** True when a 2.x client call failed because the thing asked for does not exist. */
+export function isOpenCode2NotFound(cause: unknown): boolean {
+  if (!cause || typeof cause !== "object") return false;
+  const record = cause as { status?: unknown; response?: { status?: unknown }; _tag?: unknown };
+  return (
+    record.status === 404 ||
+    record.response?.status === 404 ||
+    (typeof record._tag === "string" && record._tag.toLowerCase().includes("notfound"))
   );
 }
