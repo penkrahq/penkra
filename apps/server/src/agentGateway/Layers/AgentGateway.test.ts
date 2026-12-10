@@ -1299,33 +1299,46 @@ describe("AgentGateway", () => {
   
 });
 
-const stubTool = "const tool=Object.assign((d)=>d,{schema:{string:()=>({min:()=>({describe:()=>({})})})}});";
-
 async function loadPlugin() {
   const source = openCodeGatewayPluginSource([
     { name: PENKRA_EXEC_COMMAND_NAME, description: "Run a Penkra command.", inputSchema: { type: "object" } },
-  ] as never).replace("import {tool} from '@opencode-ai/plugin';", stubTool);
+  ] as never);
   const dir = await mkdtemp(path.join(os.tmpdir(), "penkra-gateway-plugin-"));
   const file = path.join(dir, "plugin.mjs");
   await writeFile(file, source);
-  const module = (await import(pathToFileURL(file).href)) as { PenkraGateway: () => Promise<Record<string, unknown>> };
-  return module.PenkraGateway();
+  const module = (await import(pathToFileURL(file).href)) as {
+    default: { id: string; setup: (ctx: unknown) => Promise<void> };
+  };
+  const tools: Array<{ name: string; input: unknown }> = [];
+  const hooks: Record<string, (request: unknown) => Promise<void>> = {};
+  await module.default.setup({
+    tool: { transform: async (cb: (editor: unknown) => void) => cb({ add: (tool: never) => tools.push(tool) }) },
+    session: {
+      hook: async (name: string, cb: (request: unknown) => Promise<void>) => {
+        hooks[name] = cb;
+      },
+    },
+  });
+  return { id: module.default.id, tools, hooks };
 }
 
-describe("OpenCode gateway plugin system hook", () => {
-  it("adds the command server instructions once when OpenCode runs the hook twice", async () => {
+describe("OpenCode gateway plugin", () => {
+  it("registers the host tool and adds the server instructions once per request", async () => {
     const instructions = `${PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER}\n\nUse penkra_exec_command.`;
     const fetch = vi.fn(async () => new Response(JSON.stringify({ result: { instructions } })));
     vi.stubGlobal("fetch", fetch);
     vi.stubEnv("PENKRA_GATEWAY_URL", "http://127.0.0.1:1/gateway");
-    const hooks = await loadPlugin();
-    vi.unstubAllEnvs();
-    const transform = hooks["experimental.chat.system.transform"] as (input: unknown, output: { system: string[] }) => Promise<void>;
-    const output = { system: ["You are an assistant."] };
-    await transform({ sessionID: "s1" }, output);
-    await transform({ sessionID: "s1" }, output);
-    expect(output.system.filter((part) => part.includes(PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER))).toHaveLength(1);
+    const plugin = await loadPlugin();
+    expect(plugin.id).toBe("penkra-gateway");
+    expect(plugin.tools.map((tool) => tool.name)).toEqual([PENKRA_EXEC_COMMAND_NAME]);
+    const request = { sessionID: "s1", system: [{ type: "text", text: "You are an assistant." }] };
+    await plugin.hooks.context!(request);
+    await plugin.hooks.context!(request);
+    expect(
+      request.system.filter((part) => part.text.includes(PENKRA_MCP_SERVER_INSTRUCTIONS_MARKER)),
+    ).toHaveLength(1);
     expect(fetch).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 });
