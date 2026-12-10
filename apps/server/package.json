@@ -32,6 +32,7 @@
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
     "@opencode-ai/sdk": "1.19.6",
+    "@opencode/client": "2.5.1",
     "@penkra/sdk": "workspace:*",
     "@pierre/diffs": "^1.2.12",
     "@xterm/headless": "^6.0.0",

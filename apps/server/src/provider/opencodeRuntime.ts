@@ -3,6 +3,7 @@
 // Layer: Provider runtime utility
 // Exports: OpenCodeRuntime, OpenCodeRuntimeLive, model/auth parsers, SDK helpers
 
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   exportOpenCodeConversation,
@@ -56,6 +57,8 @@ import { trackOpenCodeServer } from "./orphanedOpenCodeServers.ts";
 import { isWindowsShellCommandMissingResult } from "../shell-command-detection.ts";
 
 const DEFAULT_OPENCODE_SERVER_TIMEOUT_MS = 20_000;
+/** Passwords of the OpenCode servers this process started, by server URL. */
+const managedServerPasswords = new Map<string, string>();
 const DEFAULT_HOSTNAME = "127.0.0.1";
 const OPENCODE_STARTUP_OUTPUT_MAX_CHARS = 4_000;
 const REDACTED_STARTUP_SECRET = "[redacted]";
@@ -77,7 +80,8 @@ export interface OpenCodeCompatibleCliSpec {
 export const OPENCODE_CLI_SPEC: OpenCodeCompatibleCliSpec = {
   defaultBinaryPath: "opencode",
   displayName: "OpenCode",
-  serverReadyPrefix: "opencode server listening",
+  // 1.x printed "opencode server listening on <url>"; 2.x prints "server listening on <url>".
+  serverReadyPrefix: "server listening",
   managedServerArgs: [],
   configContentEnvVar: "OPENCODE_CONFIG_CONTENT",
   dataDirectoryName: "opencode",
@@ -250,7 +254,7 @@ export interface OpenCodeRuntimeShape {
 
 function parseServerUrlFromOutput(output: string, readyPrefix: string): string | null {
   for (const line of output.split("\n")) {
-    if (!line.startsWith(readyPrefix)) {
+    if (!line.includes(readyPrefix)) {
       continue;
     }
     const match = line.match(/on\s+(https?:\/\/[^\s]+)/);
@@ -647,17 +651,21 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
           String(port),
         ];
 
+        // OpenCode 2.x serves only with a password; Penkra sets one per server it starts.
+        const serverPassword = randomBytes(24).toString("base64url");
         const child = yield* spawner
           .spawn(
             ChildProcess.make(input.binaryPath, args, {
-              env:
-                input.processEnv ??
-                buildOpenCodeServerProcessEnv({
-                  cliSpec,
-                  ...(input.experimentalWebSockets !== undefined
-                    ? { experimentalWebSockets: input.experimentalWebSockets }
-                    : {}),
-                }),
+              env: {
+                ...(input.processEnv ??
+                  buildOpenCodeServerProcessEnv({
+                    cliSpec,
+                    ...(input.experimentalWebSockets !== undefined
+                      ? { experimentalWebSockets: input.experimentalWebSockets }
+                      : {}),
+                  })),
+                OPENCODE_SERVER_PASSWORD: serverPassword,
+              },
               ...(input.cwd ? { cwd: input.cwd } : {}),
               detached: false,
               killSignal: "SIGKILL",
@@ -725,6 +733,10 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
               return parsed
                 ? Effect.gen(function* () {
                     yield* Ref.set(serverReadyRef, true);
+                    managedServerPasswords.set(parsed, serverPassword);
+                    void Effect.runPromise(Effect.exit(child.exitCode)).then(() =>
+                      managedServerPasswords.delete(parsed),
+                    );
                     void diagnostics.sampleMemory();
                     yield* Deferred.succeed(readyDeferred, parsed).pipe(Effect.ignore);
                   })
@@ -1129,19 +1141,21 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       });
     };
 
-    const createOpenCodeSdkClient: OpenCodeRuntimeShape["createOpenCodeSdkClient"] = (input) =>
-      createOpencodeClient({
+    const createOpenCodeSdkClient: OpenCodeRuntimeShape["createOpenCodeSdkClient"] = (input) => {
+      const serverPassword = input.serverPassword ?? managedServerPasswords.get(input.baseUrl);
+      return createOpencodeClient({
         baseUrl: input.baseUrl,
         directory: input.directory,
-        ...(input.serverPassword
+        ...(serverPassword
           ? {
               headers: {
-                Authorization: `Basic ${Buffer.from(`${(input.cliSpec ?? OPENCODE_CLI_SPEC).serverAuthUsername}:${input.serverPassword}`, "utf8").toString("base64")}`,
+                Authorization: `Basic ${Buffer.from(`${(input.cliSpec ?? OPENCODE_CLI_SPEC).serverAuthUsername}:${serverPassword}`, "utf8").toString("base64")}`,
               },
             }
           : {}),
         throwOnError: true,
       });
+    };
 
     const loadOpenCodeProviderList: OpenCodeRuntimeShape["loadOpenCodeProviderList"] = (client) =>
       runOpenCodeSdk("provider.list", () => client.provider.list()).pipe(

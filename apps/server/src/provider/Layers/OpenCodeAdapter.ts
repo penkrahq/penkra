@@ -3735,7 +3735,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               store.root,
               Effect.scoped(
                 Effect.gen(function* () {
-                  const cliSpec = { ...adapterConfig.cliSpec, managedServerArgs: ["--pure"] };
+                  const cliSpec = adapterConfig.cliSpec;
                   const server = yield* openCodeRuntime.startOpenCodeServerProcess({
                     binaryPath: input.binaryPath,
                     cliSpec,
