@@ -38,13 +38,12 @@ Pins only move when someone bumps them, and 0.14.x through 0.15.1 shipped five w
 - Before every release, run `bun run providers:check`, then bump or consciously skip each provider
   with a newer version. "Unchanged" in the release notes must be a decision. Nothing checks or
   bumps on a schedule.
-- **OpenCode 2.x is skipped for now.** `providers:check` reports 2.x because it
-  is GitHub's latest, but npm `latest` is still 1.x and there is no matching `@opencode-ai/sdk`.
-  `providers:bump opencode 2.4.2 --sdk-version=1.19.6` runs the contract gate against it and
-  fails: 2.x removes `--pure` and the `export`/`import` commands the adapter uses, serves from
-  a background service with a server password, and the session-routing and
-  question/interrupt/request-failure contracts time out. Moving to 2.x is an adapter port, not
-  a bump. The contract harness accepts the `v` prefix 2.x prints (`opencode v2.4.2`).
+- **OpenCode is on 2.x** (2.5.1 since 0.15.4). The SDK is `@opencode/client` at the binary's
+  version (`providers:bump opencode <x.y.z>` pins both). 2.x serves only with a password
+  (Penkra sets one per server), has no `--pure` or `import`/`export` CLI (Penkra uses the
+  `experimental.session.import/export` API), loads plugins as default-exported `{ id, setup }`,
+  and rebuilds a session's context on compaction. The contract harness accepts the `v` prefix
+  2.x prints (`opencode v2.5.1`).
 
 Include a **Provider runtimes** section in release notes, listing `old → new` for Codex, Claude
 Code (and Agent SDK), and OpenCode (and SDK); write `unchanged` where applicable. A new model

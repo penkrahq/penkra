@@ -31,8 +31,8 @@ export function bumpArguments(args: readonly string[]): {
   version: string;
   sdkVersion?: string;
 } {
-  // OpenCode 2.x has no matching SDK on npm. The operator may pair it with an
-  // explicit SDK; the real-binary contract tests are then the gate for that pairing.
+  // OpenCode 2.x publishes `@opencode/client` at the binary's version; an explicit
+  // pairing remains possible, and the real-binary contract tests gate it.
   const sdkFlag = args.find((arg) => arg.startsWith("--sdk-version="));
   const sdkVersion = sdkFlag?.slice("--sdk-version=".length);
   const [provider, version] = args.filter((arg) => arg !== sdkFlag);
@@ -156,7 +156,7 @@ export async function bumpProvider(args: readonly string[]) {
       : provider === "opencode"
         ? (requestedSdkVersion ?? version)
         : undefined;
-  if (provider === "opencode") await registryMetadata("@opencode-ai/sdk", sdkVersion);
+  if (provider === "opencode") await registryMetadata("@opencode/client", sdkVersion);
   candidate.providers[provider] = {
     ...previous,
     version,
@@ -193,7 +193,7 @@ export async function bumpProvider(args: readonly string[]) {
     await writeJson(manifestPath, candidate);
     if (sdkVersion) {
       const name =
-        provider === "claudeAgent" ? "@anthropic-ai/claude-agent-sdk" : "@opencode-ai/sdk";
+        provider === "claudeAgent" ? "@anthropic-ai/claude-agent-sdk" : "@opencode/client";
       for (const relative of provider === "claudeAgent"
         ? ["apps/server/package.json", "scripts/package.json"]
         : ["apps/server/package.json"]) {
