@@ -199,6 +199,9 @@ interface OpenCodeSessionContext {
   activeCompactionId?: string;
   // Set by a 2.x compaction.failed event; the run itself still ends "succeeded".
   compactionFailure?: string;
+  // Plan mode declined a tool: 2.x then fails the step and interrupts the run. The declined
+  // tool row already says why, so that ending is not reported as a provider error.
+  policyRejectedTurnId?: TurnId;
   readonly messageSnapshotKeyById: Map<string, string>;
   readonly partById: Map<string, Part>;
   readonly toolTurnById: Map<string, TurnId>;
@@ -2114,6 +2117,9 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                   ),
                 );
                 if (Exit.isSuccess(replyExit)) {
+                  if (policyReply === "reject" && turnId !== undefined) {
+                    context.policyRejectedTurnId = turnId;
+                  }
                   yield* Effect.logInfo("provider.permission.policy", {
                     threadId: context.session.threadId,
                     permission: event.properties.permission,
@@ -2672,6 +2678,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           case "session.next.step.failed": {
             // A user stop fails the running step; interruptTurn reports the stop itself.
             if (context.pendingAbortErrorTurnId !== undefined) break;
+            if (turnId !== undefined && context.policyRejectedTurnId === turnId) break;
             const message = event.properties.error.message || "OpenCode session failed.";
             if (turnId) {
               yield* completeOpenCodeTurn(context, {
@@ -2731,6 +2738,11 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           }
 
           case "session.error": {
+            if (turnId !== undefined && context.policyRejectedTurnId === turnId) {
+              delete context.policyRejectedTurnId;
+              yield* completeOpenCodeTurn(context, { turnId, raw: event });
+              break;
+            }
             const message = sessionErrorMessage(event.properties.error);
             if (isOpenCodeContextOverflowError(event.properties.error)) {
               updateProviderSession(
