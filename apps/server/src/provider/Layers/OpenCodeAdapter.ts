@@ -39,13 +39,13 @@ import { Cause, Deferred, Effect, Exit, Layer, Option, Queue, Ref, Scope, Stream
 import * as SqlClient from "effect/sql/SqlClient";
 import type {
   AssistantMessage,
-  OpencodeClient,
   Part,
   PermissionRuleset,
   PermissionRequest,
   QuestionRequest,
   Todo,
-} from "@opencode-ai/sdk/v2";
+  Event as OpenCodeSubscribedEvent,
+} from "../openCodeEventShapes.ts";
 
 import { resolveProviderAttachmentPath } from "../providerAttachmentPaths.ts";
 import { PENDING_INTERACTION_NOT_FOUND_FAILURE_CODE } from "@penkra/shared/threadSummary";
@@ -172,13 +172,6 @@ function openCodeActionableWarningMessage(
       return message;
   }
 }
-
-type OpenCodeSubscribedEvent =
-  Awaited<ReturnType<OpencodeClient["event"]["subscribe"]>> extends {
-    readonly stream: AsyncIterable<infer TEvent>;
-  }
-    ? TEvent
-    : never;
 
 interface OpenCodeTurnSnapshot {
   readonly id: TurnId;
