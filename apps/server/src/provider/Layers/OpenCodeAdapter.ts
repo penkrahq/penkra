@@ -784,6 +784,17 @@ function openCodeEventItemType(properties: object) {
 }
 
 /** Completion keeps what the call was (command, path) alongside its result. */
+// Search tools (glob/grep) say what they looked for; their output is a result list.
+function openCodeSearchToolDetail(properties: object): string | undefined {
+  const { input } = properties as { input?: unknown };
+  if (!input || typeof input !== "object") return undefined;
+  const { pattern, path } = input as { pattern?: unknown; path?: unknown };
+  if (typeof pattern !== "string" || pattern.trim().length === 0) return undefined;
+  return typeof path === "string" && path.trim().length > 0 && path !== "."
+    ? `${pattern} in ${path}`
+    : pattern;
+}
+
 function openCodeEventToolData(properties: object): Record<string, unknown> {
   const { toolName, input } = properties as { toolName?: unknown; input?: unknown };
   return {
@@ -2505,7 +2516,9 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           case "session.next.tool.progress":
           case "session.next.tool.success": {
             const turnId = context.toolTurnById.get(event.properties.callID);
-            const detail = openCodeToolContentText(event.properties.content);
+            const detail =
+              openCodeSearchToolDetail(event.properties) ??
+              openCodeToolContentText(event.properties.content);
             yield* emit(context, {
               ...buildEventBase({
                 threadId: context.session.threadId,
