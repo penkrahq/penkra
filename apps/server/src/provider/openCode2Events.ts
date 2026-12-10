@@ -16,10 +16,12 @@ export interface LegacyOpenCodeEvent {
 export interface OpenCode2EventState {
   /** Tool names by call id: 2.x names the tool on `tool.input.started`, not on `tool.called`. */
   readonly toolNames: Map<string, string>;
+  /** Tool input by call id, so completion can keep what the call was (command, path). */
+  readonly toolInputs: Map<string, unknown>;
 }
 
 export function makeOpenCode2EventState(): OpenCode2EventState {
-  return { toolNames: new Map() };
+  return { toolNames: new Map(), toolInputs: new Map() };
 }
 
 const legacy = (type: string, properties: Record<string, unknown>): LegacyOpenCodeEvent => ({
@@ -131,6 +133,7 @@ export function translateOpenCode2Event(
       return [];
 
     case "session.tool.called":
+      state.toolInputs.set(event.data.id, event.data.input);
       return [
         legacy("session.next.tool.called", {
           sessionID: event.data.sessionID,
@@ -156,13 +159,18 @@ export function translateOpenCode2Event(
     }
 
     case "session.tool.success": {
-      const tool = openCode2ToolTitle(state.toolNames.get(event.data.id), event.data.metadata);
+      const toolName = state.toolNames.get(event.data.id);
+      const tool = openCode2ToolTitle(toolName, event.data.metadata);
+      const input = state.toolInputs.get(event.data.id);
       state.toolNames.delete(event.data.id);
+      state.toolInputs.delete(event.data.id);
       return [
         legacy("session.next.tool.success", {
           sessionID: event.data.sessionID,
           callID: event.data.id,
           ...(tool ? { tool } : {}),
+          ...(toolName ? { toolName } : {}),
+          ...(input !== undefined ? { input } : {}),
           content: toolText(event.data.content),
           structured: event.data.metadata,
           timestamp,
@@ -171,8 +179,11 @@ export function translateOpenCode2Event(
     }
 
     case "session.tool.failed": {
+      const toolName = state.toolNames.get(event.data.id);
+      const input = state.toolInputs.get(event.data.id);
+      state.toolInputs.delete(event.data.id);
       const tool = openCode2ToolTitle(
-        state.toolNames.get(event.data.id),
+        toolName,
         (event.data as { metadata?: unknown }).metadata,
       );
       state.toolNames.delete(event.data.id);
@@ -181,6 +192,8 @@ export function translateOpenCode2Event(
           sessionID: event.data.sessionID,
           callID: event.data.id,
           ...(tool ? { tool } : {}),
+          ...(toolName ? { toolName } : {}),
+          ...(input !== undefined ? { input } : {}),
           error: legacyError(event.data.error),
           timestamp,
         }),

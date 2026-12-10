@@ -187,3 +187,20 @@ describe("Code Mode tool titles", () => {
     expect(openCode2ToolTitle("shell", undefined)).toBe("shell");
   });
 });
+
+describe("tool completion keeps the call", () => {
+  it("carries the tool name and input from the call to its completion", async () => {
+    const { makeOpenCode2EventState, translateOpenCode2Event } = await import("./openCode2Events.ts");
+    const state = makeOpenCode2EventState();
+    const base = { id: "e", created: 1, location: { directory: "/w" } };
+    const data = { sessionID: "s", assistantMessageID: "m", id: "c1" };
+    translateOpenCode2Event({ ...base, type: "session.tool.input.started", data: { ...data, name: "shell" } } as never, state);
+    translateOpenCode2Event({ ...base, type: "session.tool.called", data: { ...data, input: { command: "date" }, executed: false } } as never, state);
+    const [done] = translateOpenCode2Event(
+      { ...base, type: "session.tool.success", data: { ...data, content: [{ type: "text", text: "ok" }], metadata: {} } } as never,
+      state,
+    ) as unknown as Array<{ properties: Record<string, unknown> }>;
+    expect(done!.properties).toMatchObject({ tool: "shell", toolName: "shell", input: { command: "date" } });
+    expect(state.toolInputs.size).toBe(0);
+  });
+});

@@ -777,6 +777,21 @@ function openCodeEventToolTitle(properties: object): string | undefined {
   return typeof tool === "string" && tool.length > 0 ? tool : undefined;
 }
 
+/** Completion keeps the call's own type, so a command or file row stays one. */
+function openCodeEventItemType(properties: object) {
+  const name = (properties as { toolName?: unknown }).toolName;
+  return typeof name === "string" ? toToolLifecycleItemType(name) : ("dynamic_tool_call" as const);
+}
+
+/** Completion keeps what the call was (command, path) alongside its result. */
+function openCodeEventToolData(properties: object): Record<string, unknown> {
+  const { toolName, input } = properties as { toolName?: unknown; input?: unknown };
+  return {
+    ...(typeof toolName === "string" ? { tool: toolName, toolName } : {}),
+    ...(input !== undefined ? { input } : {}),
+  };
+}
+
 function isoFromOpenCodeTimestamp(value: unknown): string | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? new Date(value).toISOString()
@@ -2501,13 +2516,14 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               }),
               type: event.type === "session.next.tool.success" ? "item.completed" : "item.updated",
               payload: {
-                itemType: "dynamic_tool_call",
+                itemType: openCodeEventItemType(event.properties),
                 status: event.type === "session.next.tool.success" ? "completed" : "inProgress",
                 ...(openCodeEventToolTitle(event.properties)
                   ? { title: openCodeEventToolTitle(event.properties)! }
                   : {}),
                 ...(detail ? { detail } : {}),
                 data: {
+                  ...openCodeEventToolData(event.properties),
                   toolCallId: event.properties.callID,
                   callID: event.properties.callID,
                   structured: event.properties.structured,
@@ -2533,13 +2549,14 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               }),
               type: "item.completed",
               payload: {
-                itemType: "dynamic_tool_call",
+                itemType: openCodeEventItemType(event.properties),
                 ...(openCodeEventToolTitle(event.properties)
                   ? { title: openCodeEventToolTitle(event.properties)! }
                   : {}),
                 status: "failed",
                 detail: event.properties.error.message,
                 data: {
+                  ...openCodeEventToolData(event.properties),
                   toolCallId: event.properties.callID,
                   callID: event.properties.callID,
                   error: event.properties.error,
