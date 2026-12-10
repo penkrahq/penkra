@@ -784,8 +784,24 @@ function openCodeEventItemType(properties: object) {
 }
 
 /** Completion keeps what the call was (command, path) alongside its result. */
+export function openCodeTodoWriteTasks(properties: object): ReturnType<typeof normalizeOpenCodeTodoTasks> {
+  const { toolName, input } = properties as { toolName?: unknown; input?: unknown };
+  if (toolName !== "todowrite" || !input || typeof input !== "object") return null;
+  const { todos } = input as { todos?: unknown };
+  if (!Array.isArray(todos)) return null;
+  return normalizeOpenCodeTodoTasks(
+    todos.filter(
+      (todo): todo is Todo =>
+        !!todo &&
+        typeof todo === "object" &&
+        typeof (todo as { content?: unknown }).content === "string" &&
+        typeof (todo as { status?: unknown }).status === "string",
+    ),
+  );
+}
+
 // Search tools (glob/grep) say what they looked for; their output is a result list.
-function openCodeSearchToolDetail(properties: object): string | undefined {
+export function openCodeSearchToolDetail(properties: object): string | undefined {
   const { input } = properties as { input?: unknown };
   if (!input || typeof input !== "object") return undefined;
   const { pattern, path } = input as { pattern?: unknown; path?: unknown };
@@ -2516,6 +2532,18 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           case "session.next.tool.progress":
           case "session.next.tool.success": {
             const turnId = context.toolTurnById.get(event.properties.callID);
+            // 2.x has no todo event: the todowrite input is the whole list.
+            const todoTasks =
+              event.type === "session.next.tool.success"
+                ? openCodeTodoWriteTasks(event.properties)
+                : null;
+            if (todoTasks) {
+              yield* emit(context, {
+                ...buildEventBase({ threadId: context.session.threadId, turnId, raw: event }),
+                type: "turn.tasks.updated",
+                payload: todoTasks,
+              });
+            }
             const detail =
               openCodeSearchToolDetail(event.properties) ??
               openCodeToolContentText(event.properties.content);

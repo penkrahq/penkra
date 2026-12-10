@@ -58,5 +58,7 @@ export async function loadOpenCodeConfigContent(homeDir: string): Promise<string
   return JSON.stringify({
     ...(Object.keys(shared).length > 0 ? { mcp: shared } : {}),
     tool_output: { max_bytes: INLINE_TOOL_RESULT_BYTES, max_lines: INLINE_TOOL_RESULT_BYTES },
+    // 2.x ships todowrite off by default; Penkra shows it as the thread's task list.
+    experimental: { todo: true },
   });
 }
