@@ -20,7 +20,7 @@ export type ThreadSettings = {
   disabledPluginIds: Array<string>;
   cwd: AbsolutePathBuf;
   /**
-   * Environments configured for future turns, in priority order, primary first.
+   * Environments configured for future turns. Only a sole selection is the default.
    * `null` means the server does not expose the selection; [] means none are selected.
    */
   environments: Array<ThreadEnvironment> | null;

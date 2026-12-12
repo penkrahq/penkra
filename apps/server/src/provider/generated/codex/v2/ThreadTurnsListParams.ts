@@ -20,6 +20,7 @@ export type ThreadTurnsListParams = {
   sortDirection?: SortDirection | null;
   /**
    * How much item detail to include for each returned turn; defaults to summary.
+   * With experimental API enabled, summary turns can also carry saved metadata.
    */
   itemsView?: TurnItemsView | null;
 };

@@ -28,6 +28,10 @@ export type ConfigRequirements = {
    */
   modelProvider: string | null;
   /**
+   * Permitted inference provider IDs. An empty list permits no inference.
+   */
+  allowedModelProviders: Array<string> | null;
+  /**
    * Complete required provider definitions, using config.toml field names.
    */
   modelProviders: { [key in string]?: JsonValue } | null;
@@ -50,6 +54,11 @@ export type ConfigRequirements = {
   allowBrowserAndComputerUse: boolean | null;
   allowAppshots: boolean | null;
   allowRemoteControl: boolean | null;
+  /**
+   * Whether managed requirements allow local Codex sessions. Defaults to true,
+   * including when an older server omits this field.
+   */
+  allowLocal?: boolean;
   computerUse: ComputerUseRequirements | null;
   browserUse: BrowserUseRequirements | null;
   inAppBrowser: InAppBrowserRequirements | null;

@@ -12,6 +12,7 @@ import type { InitializeParams } from "./InitializeParams";
 import type { RequestId } from "./RequestId";
 import type { AccountSessionsListParams } from "./v2/AccountSessionsListParams";
 import type { AccountSessionsSwitchParams } from "./v2/AccountSessionsSwitchParams";
+import type { AccountVoiceSettingsReadParams } from "./v2/AccountVoiceSettingsReadParams";
 import type { AccountVoiceSettingsWriteParams } from "./v2/AccountVoiceSettingsWriteParams";
 import type { AppsInstalledParams } from "./v2/AppsInstalledParams";
 import type { AppsListParams } from "./v2/AppsListParams";
@@ -41,6 +42,7 @@ import type { FeedbackSaveParams } from "./v2/FeedbackSaveParams";
 import type { FeedbackUploadParams } from "./v2/FeedbackUploadParams";
 import type { FsCopyParams } from "./v2/FsCopyParams";
 import type { FsCreateDirectoryParams } from "./v2/FsCreateDirectoryParams";
+import type { FsCreateUniqueDirectoryParams } from "./v2/FsCreateUniqueDirectoryParams";
 import type { FsGetMetadataParams } from "./v2/FsGetMetadataParams";
 import type { FsReadDirectoryParams } from "./v2/FsReadDirectoryParams";
 import type { FsReadFileParams } from "./v2/FsReadFileParams";
@@ -121,6 +123,7 @@ import type { ThreadBackgroundTerminalsTerminateParams } from "./v2/ThreadBackgr
 import type { ThreadCompactStartParams } from "./v2/ThreadCompactStartParams";
 import type { ThreadDecrementElicitationParams } from "./v2/ThreadDecrementElicitationParams";
 import type { ThreadDeleteParams } from "./v2/ThreadDeleteParams";
+import type { ThreadEnvironmentAttachParams } from "./v2/ThreadEnvironmentAttachParams";
 import type { ThreadForkParams } from "./v2/ThreadForkParams";
 import type { ThreadGoalClearParams } from "./v2/ThreadGoalClearParams";
 import type { ThreadGoalGetParams } from "./v2/ThreadGoalGetParams";
@@ -134,6 +137,7 @@ import type { ThreadListParams } from "./v2/ThreadListParams";
 import type { ThreadLoadedListParams } from "./v2/ThreadLoadedListParams";
 import type { ThreadMemoryModeSetParams } from "./v2/ThreadMemoryModeSetParams";
 import type { ThreadMemoryReadParams } from "./v2/ThreadMemoryReadParams";
+import type { ThreadMetadataListParams } from "./v2/ThreadMetadataListParams";
 import type { ThreadMetadataUpdateParams } from "./v2/ThreadMetadataUpdateParams";
 import type { ThreadPredictionRequestParams } from "./v2/ThreadPredictionRequestParams";
 import type { ThreadPrepareApprovedPlanParams } from "./v2/ThreadPrepareApprovedPlanParams";
@@ -233,6 +237,7 @@ export type ClientRequest =
     }
   | { method: "thread/attachment/remove"; id: RequestId; params: ThreadAttachmentRemoveParams }
   | { method: "thread/section/move"; id: RequestId; params: ThreadSectionMoveParams }
+  | { method: "thread/environment/attach"; id: RequestId; params: ThreadEnvironmentAttachParams }
   | { method: "thread/settings/update"; id: RequestId; params: ThreadSettingsUpdateParams }
   | { method: "thread/memoryMode/set"; id: RequestId; params: ThreadMemoryModeSetParams }
   | { method: "thread/memory/read"; id: RequestId; params: ThreadMemoryReadParams }
@@ -284,6 +289,7 @@ export type ClientRequest =
   | { method: "thread/read"; id: RequestId; params: ThreadReadParams }
   | { method: "thread/readState/update"; id: RequestId; params: ThreadReadStateUpdateParams }
   | { method: "thread/turns/list"; id: RequestId; params: ThreadTurnsListParams }
+  | { method: "thread/metadata/list"; id: RequestId; params: ThreadMetadataListParams }
   | { method: "thread/items/list"; id: RequestId; params: ThreadItemsListParams }
   | { method: "thread/items/read"; id: RequestId; params: ThreadItemsReadParams }
   | { method: "thread/guardianReview"; id: RequestId; params: ThreadGuardianReviewParams }
@@ -312,6 +318,7 @@ export type ClientRequest =
   | { method: "fs/readFile"; id: RequestId; params: FsReadFileParams }
   | { method: "fs/writeFile"; id: RequestId; params: FsWriteFileParams }
   | { method: "fs/createDirectory"; id: RequestId; params: FsCreateDirectoryParams }
+  | { method: "fs/createUniqueDirectory"; id: RequestId; params: FsCreateUniqueDirectoryParams }
   | { method: "fs/getMetadata"; id: RequestId; params: FsGetMetadataParams }
   | { method: "fs/readDirectory"; id: RequestId; params: FsReadDirectoryParams }
   | { method: "fs/remove"; id: RequestId; params: FsRemoveParams }
@@ -431,7 +438,7 @@ export type ClientRequest =
       params: ConsumeAccountRateLimitResetCreditParams;
     }
   | { method: "account/usage/read"; id: RequestId; params?: GetAccountTokenUsageParams | undefined }
-  | { method: "account/voiceSettings/read"; id: RequestId; params: undefined }
+  | { method: "account/voiceSettings/read"; id: RequestId; params?: AccountVoiceSettingsReadParams }
   | {
       method: "account/voiceSettings/write";
       id: RequestId;

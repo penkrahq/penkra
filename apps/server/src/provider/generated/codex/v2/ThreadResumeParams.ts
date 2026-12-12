@@ -27,6 +27,13 @@ import type { ThreadResumeInitialTurnsPageParams } from "./ThreadResumeInitialTu
  * Prefer using thread_id whenever possible.
  */
 export type ThreadResumeParams = {
+  /**
+   * Select MCP with true or native web search with false.
+   * If Apps is unavailable or managed settings require standalone search,
+   * Core uses native routing, including its existing hosted fallback.
+   * Omit to use existing routing.
+   */
+  useSearchMcp?: boolean | null;
   threadId: string;
   /**
    * [UNSTABLE] FOR CODEX CLOUD - DO NOT USE.

@@ -7,5 +7,10 @@ export type DynamicToolFunctionSpec = {
   name: string;
   description: string;
   inputSchema: JsonValue;
+  /**
+   * JSON Schema for the `structuredContent` payload. Supply this for tools
+   * that return `structuredContent` on success and `errorMessage` on failure in Code Mode.
+   */
+  outputSchema?: JsonValue;
   deferLoading?: boolean;
 };

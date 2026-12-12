@@ -16,6 +16,13 @@ import type { ThreadStartSource } from "./ThreadStartSource";
 import type { TurnEnvironmentParams } from "./TurnEnvironmentParams";
 
 export type ThreadStartParams = {
+  /**
+   * Select MCP with true or native web search with false.
+   * If Apps is unavailable or managed settings require standalone search,
+   * Core uses native routing, including its existing hosted fallback.
+   * Omit to use existing routing.
+   */
+  useSearchMcp?: boolean | null;
   model?: string | null;
   modelProvider?: string | null;
   /**
@@ -83,8 +90,7 @@ export type ThreadStartParams = {
    *
    * Omitted selects the default environment when environment access is
    * enabled. Empty disables environment access for turns that do not
-   * provide a turn override. Non-empty selects the first environment as the
-   * current turn environment.
+   * provide a turn override. Only a sole selection is the default.
    */
   environments?: Array<TurnEnvironmentParams> | null;
   dynamicTools?: Array<DynamicToolSpec> | null;

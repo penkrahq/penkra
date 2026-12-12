@@ -6,6 +6,7 @@ import type { OtelTlsConfig } from "./OtelTlsConfig";
 
 export type OtelExporter =
   | "none"
+  | "gateway"
   | "statsig"
   | {
       "otlp-http": {

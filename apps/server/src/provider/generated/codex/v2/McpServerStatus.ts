@@ -26,6 +26,11 @@ export type McpServerStatus = {
    * Excludes credentials, path, query, and fragment; null for non-HTTP transports.
    */
   httpOrigin: string | null;
+  /**
+   * Full configured HTTP endpoint URL, including any path and query. Null for stdio.
+   * Older servers omit this field.
+   */
+  httpUrl?: string | null;
   serverInfo: McpServerInfo | null;
   /**
    * Capabilities advertised by the initialized MCP server; null when unavailable.

@@ -14,7 +14,7 @@ export type ImageGenerationItem = {
   failure: ImageGenerationFailure | null;
   savedPath?: AbsolutePathBuf;
   /**
-   * Observed local inputs for a completed generation, absent on older items.
+   * Observed file inputs for a completed generation, absent on older items.
    */
   inputImages?: Array<ImageGenerationInputImage>;
   /**
