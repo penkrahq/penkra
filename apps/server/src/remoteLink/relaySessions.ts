@@ -42,7 +42,7 @@ export class RelaySessions {
           .catch((cause) => this.#report(cause));
         return;
       }
-      const entry: Entry = { controller, work, peerClosed: false };
+      const entry: Entry = { key, controller, work, peerClosed: false };
       this.#current.set(key, entry);
       this.#all.add(entry);
       void work.finished
@@ -87,6 +87,11 @@ export class RelaySessions {
     return this.#closing;
   }
 
+  /** Sessions whose work has not finished, for teardown diagnostics. */
+  pending(): string[] {
+    return [...this.#all].map((entry) => entry.key);
+  }
+
   #report(error: unknown): void {
     try {
       this.input.observeFailure(error);
@@ -97,6 +102,7 @@ export class RelaySessions {
 }
 
 interface Entry {
+  key: string;
   controller: AbortController;
   work: RelaySessionWork;
   peerClosed: boolean;

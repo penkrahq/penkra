@@ -33,6 +33,7 @@ export function makeSessionRelay(
       },
       onOpen: (socket) => {
         const reconciliation = new AbortController();
+        let reconcilePending = true;
         const reconciled = run(input.registry.reconcile, { signal: reconciliation.signal }).catch(
           (error) => {
             if (!reconciliation.signal.aborted) {
@@ -43,7 +44,9 @@ export function makeSessionRelay(
               }
             }
           },
-        );
+        ).finally(() => {
+          reconcilePending = false;
+        });
         const sessions = new RelaySessions({
           start: start(socket),
           closePeer: (sessionId, peerId) =>
@@ -59,9 +62,48 @@ export function makeSessionRelay(
         return async () => {
           if (owner === sessions) owner = undefined;
           reconciliation.abort();
-          await Promise.all([sessions.close(), reconciled]);
+          const startedAt = Date.now();
+          // A teardown that never settles keeps the reconnect loop from retrying,
+          // so report what it is still waiting on.
+          const stall = setInterval(() => {
+            try {
+              input.observeFailure(
+                new RelayTeardownStalled({
+                  elapsedMs: Date.now() - startedAt,
+                  pendingSessions: sessions.pending(),
+                  reconcilePending,
+                }),
+              );
+            } catch {
+              /* Diagnostics do not own teardown. */
+            }
+          }, RELAY_TEARDOWN_STALL_MS);
+          try {
+            await Promise.all([sessions.close(), reconciled]);
+          } finally {
+            clearInterval(stall);
+          }
         };
       },
     });
   });
+}
+
+export const RELAY_TEARDOWN_STALL_MS = 10_000;
+
+export class RelayTeardownStalled extends Error {
+  override readonly name = "RelayTeardownStalled";
+  constructor(
+    readonly detail: {
+      elapsedMs: number;
+      pendingSessions: string[];
+      reconcilePending: boolean;
+    },
+  ) {
+    super(
+      `Relay teardown still waiting after ${detail.elapsedMs}ms: ` +
+        `${detail.pendingSessions.length} session(s) [${detail.pendingSessions.join(", ")}], ` +
+        `reconcile ${detail.reconcilePending ? "pending" : "done"}`,
+    );
+  }
 }

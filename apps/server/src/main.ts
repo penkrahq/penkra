@@ -50,6 +50,10 @@ import { startDesktopRemoteRuntime } from "./remoteLink/desktopRuntime";
 import { RemotePairingControl } from "./remoteLink/pairingControl";
 import { RemoteDevicesControl } from "./remoteLink/devicesControl";
 import { RemoteViewingState } from "./remoteLink/viewingState";
+import { RelayTeardownStalled } from "./remoteLink/sessionRelay";
+
+// Per-request traffic; lifecycle events (opened, closed, failed, cancelled) are logged.
+const QUIET_REMOTE_SESSION_EVENTS = new Set(["received", "sent", "upload", "download", "response-sent"]);
 import { formatHostForUrl, isLoopbackHost, isWildcardHost } from "./startupAccess";
 import { AnalyticsServiceLayerLive } from "./telemetry/Layers/AnalyticsService";
 import { AnalyticsService } from "./telemetry/Services/AnalyticsService";
@@ -441,6 +445,14 @@ const makeServerProgram = (input: CliInput) => {
         const pairing = yield* RemotePairingControl;
         const devices = yield* RemoteDevicesControl;
         const viewing = new RemoteViewingState();
+        const runRemoteLog = Effect.runForkWith(yield* Effect.context<never>());
+        const logRemote = (log: Effect.Effect<void>) => {
+          try {
+            runRemoteLog(log);
+          } catch {
+            /* Diagnostics do not own the remote runtime. */
+          }
+        };
         stopRemote = yield* startDesktopRemoteRuntime({
           relayUrl: process.env.PENKRA_REMOTE_RELAY_URL ?? "wss://relay.penkra.com/v1",
           origin: `http://${loopback}:${address.port}`,
@@ -450,13 +462,25 @@ const makeServerProgram = (input: CliInput) => {
           isViewing: (phoneId, threadId) => viewing.viewing(phoneId, threadId),
           publisher: yield* ThreadPublisher,
           devices,
-          observeSocket: (event) => console.info("[remote-link] relay", event),
-          observeReconnect: (state) => console.info("[remote-link] reconnect", state),
-          observeSession: (event) => console.info("[remote-link] session", event),
+          // These go to server.log: backend stdout is not kept for a Dock-launched app.
+          observeSocket: (event) => {
+            if (event.event === "opened" || event.event === "closed")
+              logRemote(Effect.logInfo("[remote-link] relay", event));
+          },
+          observeReconnect: (state) => logRemote(Effect.logInfo("[remote-link] reconnect", state)),
+          observeSession: (event) => {
+            if (!QUIET_REMOTE_SESSION_EVENTS.has(event.event))
+              logRemote(Effect.logInfo("[remote-link] session", event));
+          },
           observeFailure: (error) =>
-            console.error("[remote-link] runtime failure", {
-              kind: error instanceof Error ? error.name : "unknown",
-            }),
+            logRemote(
+              Effect.logError(
+                "[remote-link] runtime failure",
+                error instanceof RelayTeardownStalled
+                  ? { kind: error.name, ...error.detail }
+                  : { kind: error instanceof Error ? error.name : "unknown" },
+              ),
+            ),
         });
       } else {
         yield* Effect.logError("RemoteLink unavailable: the HTTP listener has no TCP address.");
