@@ -101,7 +101,10 @@ import {
   PENKRA_EXEC_COMMAND_NAME,
 } from "../hostToolContract.ts";
 import { renderPenkraMcpServerInstructions } from "../harnessPolicy.ts";
+import { resolve } from "node:path";
 import { presentFile, resolvePresentFileCwd } from "../presentFile.ts";
+import { readFolderIcon } from "../folderIcon.ts";
+import { updateNavigation } from "../../cleanCore/navigation.ts";
 import { ThreadSender } from "../../cleanCore/ThreadSender.ts";
 
 function isPenkraExecImage(
@@ -622,10 +625,65 @@ export const makeAgentGateway = Effect.gen(function* () {
         });
       }).pipe(Effect.catch((error) => Effect.succeed(mcpToolErrorResult(error)))),
   };
+  const setFolderIconTool: ToolEntry = {
+    requiredCapability: "thread:write",
+    requiresThreadAuthority: true,
+    requiresActiveTurn: true,
+    definition: {
+      name: "penkra_set_folder_icon",
+      description:
+        "Set or remove the sidebar icon of a Penkra folder. Use only when the user asks for it. Pass a local square PNG, JPEG or WebP image of at most 70 KB (128 by 128 pixels is plenty), or remove to restore the default folder icon.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          folderId: folderIdProperty,
+          path: { type: "string", minLength: 1, description: "Local image file." },
+          remove: { type: "boolean", description: "Remove the current icon." },
+        },
+        additionalProperties: false,
+      },
+      annotations: { title: "Set a folder icon", ...IDEMPOTENT_WRITE_TOOL_ANNOTATIONS },
+    },
+    handler: (args, context) =>
+      Effect.gen(function* () {
+        const requestedPath = readStringArg(args, "path");
+        if ((requestedPath === undefined) === (args.remove !== true))
+          return yield* Effect.fail(new ToolInputError("Pass exactly one of --path or --remove."));
+        const folder = yield* resolveRulesFolder(args, context.callerThreadId);
+        let iconDataUrl: string | null = null;
+        if (requestedPath !== undefined) {
+          const caller = yield* requireCanonicalThread(context.callerThreadId);
+          const own = yield* snapshotQuery.getFolderShellById(caller.folderId);
+          const cwd = resolvePresentFileCwd({
+            threadId: caller.id,
+            projectCwd: Option.isSome(own) ? own.value.workspaceRoot : null,
+            stateDir: serverConfig.stateDir,
+          });
+          iconDataUrl = yield* Effect.tryPromise({
+            try: () => readFolderIcon(resolve(cwd, requestedPath)),
+            catch: (cause) =>
+              new ToolInputError(cause instanceof Error ? cause.message : String(cause)),
+          });
+        }
+        yield* context.assertCallerTurnActive();
+        yield* updateNavigation({
+          update: { action: "folder.update", folderId: folder.id, iconDataUrl },
+        }).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.provideService(ThreadPublisher, publisher),
+        );
+        return mcpToolResultJson({
+          folderId: folder.id,
+          title: folder.title,
+          icon: iconDataUrl === null ? "removed" : "set",
+        });
+      }).pipe(Effect.catch((error) => Effect.succeed(mcpToolErrorResult(error)))),
+  };
   const internalCommandTools = [
     ...readTools,
     readFolderRulesTool,
     writeFolderRulesTool,
+    setFolderIconTool,
     createThread,
     sendMessage,
     steerMessage,
@@ -720,6 +778,11 @@ export const makeAgentGateway = Effect.gen(function* () {
       ["folders", "rules", "write"],
       requireInternalTool("penkra_write_folder_rules"),
       "penkra folders rules write --text '- Keep the ledger in TODO.md current.'",
+    ),
+    command(
+      ["folders", "icon", "set"],
+      requireInternalTool("penkra_set_folder_icon"),
+      "penkra folders icon set --folder-id <folder-id> --path ./icon.png",
     ),
     command(
       ["threads", "list"],

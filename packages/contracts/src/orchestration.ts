@@ -37,7 +37,7 @@ export type ProviderSandboxMode = typeof ProviderSandboxMode.Type;
 export const DEFAULT_PROVIDER_KIND: ProviderKind = "codex";
 
 export const FolderIconDataUrl = Schema.String.check(
-  Schema.isPattern(/^data:image\/(?:webp|jpeg);base64,/),
+  Schema.isPattern(/^data:image\/(?:webp|jpeg|png);base64,/),
 ).check(Schema.isMaxLength(100_000));
 export type FolderIconDataUrl = typeof FolderIconDataUrl.Type;
 

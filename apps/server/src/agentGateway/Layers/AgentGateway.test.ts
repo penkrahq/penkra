@@ -215,6 +215,7 @@ const TEST_TOOL_COMMANDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   penkra_list_connections: ["penkra", "connections", "list"],
   penkra_list_models: ["penkra", "models", "list"],
   penkra_list_folders: ["penkra", "folders", "list"],
+  penkra_set_folder_icon: ["penkra", "folders", "icon", "set"],
   penkra_list_threads: ["penkra", "threads", "list"],
   penkra_read_thread: ["penkra", "threads", "read"],
   penkra_create_thread: ["penkra", "threads", "create"],
@@ -1132,19 +1133,9 @@ describe("AgentGateway", () => {
     makeThreadShell("thread-child"),
     makeThreadShell("thread-archived", { archivedAt: NOW }),
   ];
-  
 
   for (const projection of ["terminal", "missing", "running"] as const) {
-    
   }
-
-  
-
-  
-
-  
-
-  
 
   it.effect("rejects requests without a valid bearer token", () => {
     const { gatewayLayer, makeHarness } = makeHarnessLayer(baseThreads);
@@ -1164,14 +1155,7 @@ describe("AgentGateway", () => {
   });
 
   for (const replacement of ["same-native-steer", "different-execution"] as const) {
-    
   }
-
-  
-
-  
-
-  
 
   it.effect("rejects a provider-scoped token that no longer owns the thread", () => {
     const { gatewayLayer, makeHarness } = makeHarnessLayer(baseThreads);
@@ -1185,82 +1169,6 @@ describe("AgentGateway", () => {
     }).pipe(Effect.provide(gatewayLayer));
   });
 
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
   for (const [message, code] of [
     [
       "This thread uses a different provider. To use another provider, start a new thread.",
@@ -1271,37 +1179,16 @@ describe("AgentGateway", () => {
     ["This thread has no provider set.", "thread_binding_missing"],
     ["Could not read the thread's runtime binding.", "selection_failed"],
   ] as const) {
-    
   }
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
 });
 
 async function loadPlugin() {
   const source = openCodeGatewayPluginSource([
-    { name: PENKRA_EXEC_COMMAND_NAME, description: "Run a Penkra command.", inputSchema: { type: "object" } },
+    {
+      name: PENKRA_EXEC_COMMAND_NAME,
+      description: "Run a Penkra command.",
+      inputSchema: { type: "object" },
+    },
   ] as never);
   const dir = await mkdtemp(path.join(os.tmpdir(), "penkra-gateway-plugin-"));
   const file = path.join(dir, "plugin.mjs");
@@ -1312,7 +1199,10 @@ async function loadPlugin() {
   const tools: Array<{ name: string; input: unknown }> = [];
   const hooks: Record<string, (request: unknown) => Promise<void>> = {};
   await module.default.setup({
-    tool: { transform: async (cb: (editor: unknown) => void) => cb({ add: (tool: never) => tools.push(tool) }) },
+    tool: {
+      transform: async (cb: (editor: unknown) => void) =>
+        cb({ add: (tool: never) => tools.push(tool) }),
+    },
     session: {
       hook: async (name: string, cb: (request: unknown) => Promise<void>) => {
         hooks[name] = cb;
