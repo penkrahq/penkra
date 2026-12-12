@@ -9,7 +9,7 @@ Apps, npm packages or the hosted backend.
 ### Provider runtimes
 
 Each desktop release pins the provider CLIs in `providerRuntimes.json`, including official
-artifact SHA-256 hashes. There are no automatic provider upgrades or latest-version advisories.
+artifact SHA-256 hashes. There are no automatic provider upgrades; the release workflow refuses stale pins (below).
 Before preparing a release:
 
 ```sh
@@ -36,8 +36,9 @@ Pins only move when someone bumps them, and 0.14.x through 0.15.1 shipped five w
 (Codex 0.163.0 while 0.172.0 was out, which hid GPT-6.2: it needs client 0.166.0). So:
 
 - Before every release, run `bun run providers:check`, then bump or consciously skip each provider
-  with a newer version. "Unchanged" in the release notes must be a decision. Nothing checks or
-  bumps on a schedule.
+  with a newer version. "Unchanged" in the release notes must be a decision. The release
+  workflow enforces this: its first job (before the approval gate) fails when a provider is
+  behind its latest version, unless the run's `skip_provider_updates` input names it.
 - **OpenCode is on 2.x** (2.5.1 since 0.15.4). The SDK is `@opencode/client` at the binary's
   version (`providers:bump opencode <x.y.z>` pins both). 2.x serves only with a password
   (Penkra sets one per server), has no `--pure` or `import`/`export` CLI (Penkra uses the

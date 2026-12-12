@@ -11,6 +11,11 @@ on:
         description: Exact main commit to certify and release
         required: true
         type: string
+      skip_provider_updates:
+        description: Providers deliberately left behind their latest version, comma-separated (codex, claudeAgent, opencode)
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: penkra-desktop-${{ inputs.release_version }}
@@ -28,7 +33,28 @@ permissions:
   contents: read
 
 jobs:
+  provider_currency:
+    # Runs before the approval gate: a release never ships stale provider pins by accident.
+    name: Check provider pins are current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_commit }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --backend=copyfile
+      - name: Fail if a provider is behind without a recorded skip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKIP_PROVIDER_UPDATES: ${{ inputs.skip_provider_updates }}
+        run: bun apps/server/scripts/providers-check.ts --require-current --skip "$SKIP_PROVIDER_UPDATES"
+
   build:
+    needs: provider_currency
     name: Build ${{ matrix.name }} release
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -482,6 +508,9 @@ jobs:
             if [[ "$RELEASE_VERSION" == "0.14.10" ]]; then
               release_notes+=$'\n\n**Context slider:** Penkra compacts between messages when the selected threshold is exceeded. One large turn or a long tool run can exceed it before then. Compaction retains a summary, so exact details can be lost, especially at lower settings. Token use can affect cost or subscription limits; the slider does not guarantee savings.'
               release_notes+=$'\n\n**Provider runtimes:** Codex, Claude Code and Agent SDK, and OpenCode and SDK are unchanged.'
+            fi
+            if [[ "$RELEASE_VERSION" == "0.15.7" ]]; then
+              release_notes+=$'\n\n**Provider runtimes:** Codex 0.174.0 → 0.177.3; Claude Code and Agent SDK 2.1.337 → 2.1.346; OpenCode and SDK unchanged (2.5.1, current).'
             fi
             gh release create "$RELEASE_TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "Penkra $RELEASE_TAG" \
               --notes "$release_notes"
