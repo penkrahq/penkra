@@ -26,9 +26,11 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
   const fixture = await contractFixture("opencode");
   let blocked!: () => void;
   const blockStarted = new Promise<void>((resolve) => (blocked = resolve));
+  const requestBodies: string[] = [];
   const model = http.createServer(async (req, res) => {
     let text = "";
     for await (const part of req) text += part;
+    requestBodies.push(text);
     const body = JSON.parse(text) as { messages: { role: string; content: unknown }[] };
     const user = JSON.stringify(body.messages.findLast((m) => m.role === "user")?.content ?? "");
     const answered = body.messages.some((m) => m.role === "tool");
@@ -130,6 +132,23 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
     assert.equal(await runOpenCode2Prompt(client, { sessionID: plain.id, text: "PLAIN" }), "CONTRACT_DONE");
     await waitFor((e) => e.type === "session.inbox.delivered" && e.data.sessionID === plain.id);
     await waitFor((e) => e.type === "session.execution.succeeded" && e.data.sessionID === plain.id);
+
+    // Session instructions entries: a string value reaches the model on every turn (Penkra's
+    // host policy and folder rules live here so they survive compaction).
+    const instructed = await create();
+    await client.api.experimental.session.instructions.entry.put({
+      sessionID: instructed.id,
+      key: "penkra",
+      value: "INSTRUCTIONS_CONTRACT_MARKER",
+    });
+    const bodiesBefore = requestBodies.length;
+    assert.equal(await runOpenCode2Prompt(client, { sessionID: instructed.id, text: "PLAIN" }), "CONTRACT_DONE");
+    const sent = requestBodies.slice(bodiesBefore).join("\n");
+    assert.match(sent, /INSTRUCTIONS_CONTRACT_MARKER/);
+    const firstUser = (JSON.parse(requestBodies.at(-1)!) as { messages: { role: string; content: unknown }[] }).messages.find((m) => m.role === "user");
+    assert.doesNotMatch(JSON.stringify(firstUser?.content ?? ""), /INSTRUCTIONS_CONTRACT_MARKER/);
+    const listed = await client.api.experimental.session.instructions.entry.list({ sessionID: instructed.id });
+    assert.deepEqual(listed.map((e: { key: unknown }) => e.key), ["penkra"]);
 
     // A plugin tool: named by tool.input.started, runs with the native sessionID.
     const tooled = await create();

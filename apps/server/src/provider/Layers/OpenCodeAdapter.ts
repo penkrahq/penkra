@@ -179,6 +179,8 @@ interface OpenCodeTurnSnapshot {
   readonly items: Array<unknown>;
 }
 
+const PENKRA_OPENCODE_INSTRUCTIONS_KEY = "penkra";
+
 interface OpenCodeSessionContext {
   readonly connectionId: ProviderConnectionId | null;
   hostPolicyDelivered?: boolean;
@@ -1744,6 +1746,8 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           readonly promptInput: {
             readonly sessionID: string;
             readonly text: string;
+            /** Penkra host policy + folder rules, kept as a session instructions entry. */
+            readonly instructions?: string;
             readonly model: { readonly providerID: string; readonly modelID: string };
             readonly agent?: string;
             readonly variant?: string;
@@ -1764,6 +1768,14 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             await context.client.api.session.switchAgent({
               sessionID: promptInput.sessionID,
               agent: promptInput.agent,
+            });
+          // Keyed instructions are re-sent with every model request and survive compaction,
+          // unlike text prepended to the first message. Putting the same key replaces it.
+          if (promptInput.instructions)
+            await context.client.api.experimental.session.instructions.entry.put({
+              sessionID: promptInput.sessionID,
+              key: PENKRA_OPENCODE_INSTRUCTIONS_KEY,
+              value: promptInput.instructions,
             });
           const delivered = await context.client.api.session.prompt({
             sessionID: promptInput.sessionID,
@@ -3351,7 +3363,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           });
         }
         const hostPolicyBlock = takePenkraHostPolicyForSession(context);
-        // The first message is OpenCode's only standing context; the folder rules travel with it.
+        // Sent once per provider session as a session instructions entry (see submit).
         const hostPolicy = hostPolicyBlock
           ? [
               hostPolicyBlock,
@@ -3364,7 +3376,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               .filter(Boolean)
               .join("\n\n")
           : null;
-        const providerText = [hostPolicy, text].filter(Boolean).join("\n\n");
+        const providerText = text;
 
         const requestedAgent =
           input.modelSelection?.provider === provider
@@ -3418,6 +3430,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           promptInput: {
             sessionID: context.openCodeSessionId,
             text: providerText,
+            ...(hostPolicy ? { instructions: hostPolicy } : {}),
             model: parsedModel,
             ...(context.activeAgent ? { agent: context.activeAgent } : {}),
             ...(context.activeVariant ? { variant: context.activeVariant } : {}),
