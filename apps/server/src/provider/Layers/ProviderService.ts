@@ -79,6 +79,8 @@ import {
   isStartedTurnApplicable,
 } from "../terminalTurnApplicability.ts";
 import { makeThreadRuntime } from "../ThreadRuntime.ts";
+import { ServerConfig } from "../../config.ts";
+import { ensureDurableThreadWorkspace, isExistingDirectory } from "../../scratchWorkspaces.ts";
 import { carryProviderAttachmentPaths } from "../providerAttachmentPaths.ts";
 import { providerNativeResumeIdentity } from "../nativeResumeIdentity.ts";
 
@@ -422,6 +424,7 @@ const makeProviderService = (options?: ProviderServiceLiveOptions) =>
           });
         }
       });
+    const serverConfig = Option.getOrUndefined(yield* Effect.serviceOption(ServerConfig));
     const lifecycle = makeThreadRuntime({
       retireNativeContinuation: (threadId, provider) =>
         withNativeCommitLock(
@@ -449,6 +452,20 @@ const makeProviderService = (options?: ProviderServiceLiveOptions) =>
           ),
         ),
     });
+    // A folder can outlive its directory. The session then starts in the thread's default
+    // workspace; the folder keeps its saved path, so it is used again if the directory returns.
+    const startNative: typeof lifecycle.startNative = (adapter, input) =>
+      Effect.gen(function* () {
+        if (!serverConfig || !input.cwd || isExistingDirectory(input.cwd))
+          return yield* lifecycle.startNative(adapter, input);
+        const cwd = ensureDurableThreadWorkspace(input.threadId, serverConfig.stateDir);
+        yield* Effect.logWarning("provider.session.directory-missing", {
+          threadId: input.threadId,
+          missing: input.cwd,
+          using: cwd,
+        });
+        return yield* lifecycle.startNative(adapter, { ...input, cwd });
+      });
     for (const binding of yield* directory.listBindings()) {
       if (binding.lifecycleGeneration !== undefined) {
         lifecycle.adoptCurrent(binding.threadId, binding.lifecycleGeneration, binding.provider);
@@ -1334,7 +1351,7 @@ const makeProviderService = (options?: ProviderServiceLiveOptions) =>
           const persistedCwd = readPersistedCwd(binding.runtimePayload);
           const persistedModelSelection = readPersistedModelSelection(binding.runtimePayload);
           const persistedProviderOptions = readPersistedProviderOptions(binding.runtimePayload);
-          const resumed = yield* lifecycle.startNative(adapter, {
+          const resumed = yield* startNative(adapter, {
             threadId: binding.threadId,
             provider: binding.provider,
             lifecycleGeneration: lease.generation,
@@ -1487,7 +1504,7 @@ const makeProviderService = (options?: ProviderServiceLiveOptions) =>
             const adapter = yield* registry.getByProvider(input.provider);
             let replacementStarted = false;
             const startAndPersistReplacement = Effect.gen(function* () {
-              const session = yield* lifecycle.startNative(adapter, {
+              const session = yield* startNative(adapter, {
                 ...input,
                 ...(managedLaunch !== undefined ? { managedLaunch } : {}),
                 lifecycleGeneration: lease.generation,

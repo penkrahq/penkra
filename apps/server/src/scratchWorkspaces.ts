@@ -6,7 +6,7 @@
 // Exports: ensureDurableThreadWorkspace
 
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -57,4 +57,12 @@ export function ensureDurableThreadWorkspace(
   }
 
   return workspaceDir;
+}
+
+export function isExistingDirectory(directory: string): boolean {
+  try {
+    return statSync(directory).isDirectory();
+  } catch {
+    return false;
+  }
 }

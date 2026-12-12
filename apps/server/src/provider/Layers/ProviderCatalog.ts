@@ -10,6 +10,7 @@ import { Effect, Layer, Option, Scope, Stream } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import path from "node:path";
 import { ServerConfig } from "../../config.ts";
+import { isExistingDirectory } from "../../scratchWorkspaces.ts";
 import { makeInvalidationHub } from "../../cleanCore/invalidationHub.ts";
 import { ThreadPublisher } from "../../cleanCore/ThreadPublisher.ts";
 import { ProviderConnectionRepository } from "../../persistence/Services/ProviderConnections.ts";
@@ -92,6 +93,8 @@ export function mergeProviderCatalogRoutes(
 const make = Effect.gen(function* () {
   const registry = yield* ProviderAdapterRegistry;
   const config = yield* ServerConfig;
+  const folderCwd = (workspaceRoot: string | null) =>
+    workspaceRoot && isExistingDirectory(workspaceRoot) ? workspaceRoot : config.cwd;
   const connections = yield* ProviderConnectionRepository;
   const installations = yield* ProviderInstallationRepository;
   const resolver = yield* ProviderLaunchResolver;
@@ -241,14 +244,16 @@ const make = Effect.gen(function* () {
           spaceId: string;
         }>`SELECT workspace_root AS "workspaceRoot", space_id AS "spaceId" FROM projection_folders WHERE folder_id=${scope.folderId} AND deleted_at IS NULL`;
         if (!folder) return yield* fail("The catalog's folder no longer exists.");
-        cwd = folder.workspaceRoot ?? config.cwd;
+        cwd = folderCwd(folder.workspaceRoot);
         spaceId = folder.spaceId;
         folderRoots.set(scope.folderId, { cwd, spaceId });
       }
       const manifest = getProviderConnectionManifest(scope.provider);
       if (!manifest) return yield* fail("This provider has no managed catalog.");
       const installation = (yield* installations.list()).find(
-        (candidate) => candidate.harness === installationHarnessFor(scope.provider) && candidate.lifecycle === "active",
+        (candidate) =>
+          candidate.harness === installationHarnessFor(scope.provider) &&
+          candidate.lifecycle === "active",
       );
       if (!installation)
         return yield* fail("The provider's managed installation is not available.");
@@ -455,7 +460,7 @@ const make = Effect.gen(function* () {
             folderRoots.delete(id);
           } else if (
             previous &&
-            (previous.cwd !== (row.workspaceRoot ?? config.cwd) || previous.spaceId !== row.spaceId)
+            (previous.cwd !== folderCwd(row.workspaceRoot) || previous.spaceId !== row.spaceId)
           ) {
             releaseWatches((scope) => scope.folderId === id);
             yield* invalidate((scope) => scope.folderId === id);
