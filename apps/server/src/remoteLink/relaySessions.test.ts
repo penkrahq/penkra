@@ -48,3 +48,20 @@ describe("relay session ownership", () => {
     expect(closePeer).not.toHaveBeenCalled();
   });
 });
+
+describe("relay teardown diagnostics", () => {
+  it("lists sessions whose work has not finished until they settle", async () => {
+    const done = Promise.withResolvers<void>();
+    const router = new RelaySessions({
+      start: () => ({ receive: () => undefined, finished: done.promise }),
+      closePeer: async () => undefined,
+      observeFailure: () => undefined,
+    });
+    router.receive(frame(RelayFrameType.OPEN, "phone", "stuck"));
+    const closing = router.close();
+    expect(router.pending()).toEqual(["phone:stuck"]);
+    done.resolve();
+    await closing;
+    expect(router.pending()).toEqual([]);
+  });
+});
