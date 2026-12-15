@@ -1197,11 +1197,12 @@ async function loadPlugin() {
     default: { id: string; setup: (ctx: unknown) => Promise<void> };
   };
   const tools: Array<{ name: string; input: unknown }> = [];
+  const removed: string[] = [];
   const hooks: Record<string, (request: unknown) => Promise<void>> = {};
   await module.default.setup({
     tool: {
       transform: async (cb: (editor: unknown) => void) =>
-        cb({ add: (tool: never) => tools.push(tool) }),
+        cb({ add: (tool: never) => tools.push(tool), remove: (id: string) => removed.push(id) }),
     },
     session: {
       hook: async (name: string, cb: (request: unknown) => Promise<void>) => {
@@ -1209,7 +1210,7 @@ async function loadPlugin() {
       },
     },
   });
-  return { id: module.default.id, tools, hooks };
+  return { id: module.default.id, tools, removed, hooks };
 }
 
 describe("OpenCode gateway plugin", () => {
@@ -1221,6 +1222,7 @@ describe("OpenCode gateway plugin", () => {
     const plugin = await loadPlugin();
     expect(plugin.id).toBe("penkra-gateway");
     expect(plugin.tools.map((tool) => tool.name)).toEqual([PENKRA_EXEC_COMMAND_NAME]);
+    expect(plugin.removed).toEqual(["opencode_session_move"]);
     const request = { sessionID: "s1", system: [{ type: "text", text: "You are an assistant." }] };
     await plugin.hooks.context!(request);
     await plugin.hooks.context!(request);
