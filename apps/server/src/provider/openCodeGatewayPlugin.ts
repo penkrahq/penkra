@@ -10,6 +10,13 @@ import {
   PENKRA_EXEC_COMMAND_ZOD_SHAPE,
 } from "../agentGateway/hostToolContract.ts";
 
+// Penkra decides where a thread's session runs. OpenCode 2.x gives the agent a built-in tool
+// that moves its own session to another directory (and prompts it to after creating a
+// worktree); once that directory is deleted, every prompt to the session fails. Penkra's
+// plugin removes it. Shared with the real-binary contract, which checks it on 2.5.1.
+export const OPENCODE_REMOVED_TOOL_IDS = ["opencode_session_move"] as const;
+export const OPENCODE_REMOVE_TOOLS_SOURCE = `for(const id of ${JSON.stringify(OPENCODE_REMOVED_TOOL_IDS)})tools.remove(id);`;
+
 export function openCodeGatewayPluginSource(definitions: ReadonlyArray<McpToolDefinition>): string {
   const definition = definitions[0];
   if (definitions.length !== 1 || definition?.name !== PENKRA_EXEC_COMMAND_NAME)
@@ -72,6 +79,7 @@ async function instructions(sessionID){
 export default {
   id:'penkra-gateway',
   setup:async(ctx)=>{
+    await ctx.tool.transform(tools=>{${OPENCODE_REMOVE_TOOLS_SOURCE}});
     await ctx.tool.transform(tools=>tools.add({
       name:${JSON.stringify(definition.name)},
       description:${JSON.stringify(definition.description)},

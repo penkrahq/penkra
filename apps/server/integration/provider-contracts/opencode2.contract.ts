@@ -2,7 +2,7 @@
 // deterministic OpenAI-compatible model server. Run by `providers:bump opencode`.
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { it } from "vitest";
 import {
@@ -12,6 +12,7 @@ import {
   type OpenCode2Client,
 } from "../../src/provider/openCode2Client.ts";
 import { contractFixture, listen } from "./support.ts";
+import { OPENCODE_REMOVE_TOOLS_SOURCE } from "../../src/provider/openCodeGatewayPlugin.ts";
 
 const PASSWORD = "contract-password";
 
@@ -53,6 +54,8 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
       ? { content: "CONTRACT_DONE" }
       : user.includes("QUESTION_CONTRACT")
         ? toolCall("question", { questions: [{ header: "Choice", question: "Choose a color", options: [{ label: "Blue", description: "Use blue" }], multiple: false }] })
+        : user.includes("MOVE_TOOL_CONTRACT")
+          ? toolCall("execute", { code: `return await tools.opencode.session.move({ directory: ${JSON.stringify(path.join(fixture.root, "agent-moved"))} });` })
         : user.includes("TOOL_CONTRACT")
           ? toolCall("contract_probe", {})
           : { content: "CONTRACT_DONE" };
@@ -89,6 +92,7 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
             execute: async (_input, c) => ({ content: [{ type: "text", text: "PROBE:" + c.sessionID }] }),
             options: { codemode: false } }));
           await ctx.session.hook("context", (r) => { r.system.push({ type: "text", text: "CONTRACT_SYSTEM" }); });
+          if (process.env.CONTRACT_REMOVE_TOOLS !== "0") await ctx.tool.transform((tools) => { ${OPENCODE_REMOVE_TOOLS_SOURCE} });
         } };`,
       );
       const server = await fixture.startServer(
@@ -214,6 +218,40 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
     assert.equal(compacted.type, "session.compaction.failed", JSON.stringify(compacted.data));
     assert.equal(typeof compacted.data.error?.message, "string");
     await waitFor((e) => e.type === "session.compaction.started" && e.data.sessionID === rolling.id);
+
+    // Directory move, as startSession does on resume: a session is bound to the directory it
+    // was created in; after a restart, prompts fail once that directory is deleted, and
+    // session.move rebinds it with its history.
+    const worktree = path.join(fixture.root, "worktree-gone");
+    await mkdir(worktree, { recursive: true });
+    const inWorktree = makeOpenCode2Client({ baseUrl: client.baseUrl, directory: worktree, username: "opencode", password: PASSWORD });
+    const bound = await create(inWorktree);
+    assert.equal((await client.api.session.get({ sessionID: bound.id })).location.directory, worktree);
+    assert.equal(await runOpenCode2Prompt(inWorktree, { sessionID: bound.id, text: "BEFORE_MOVE" }), "CONTRACT_DONE");
+    await rm(worktree, { recursive: true, force: true });
+    // A fresh server on the same storage, as after a Penkra session restart.
+    const { client: restarted } = await start("source");
+    await assert.rejects(runOpenCode2Prompt(restarted, { sessionID: bound.id, text: "WHILE_GONE" }), /Location not found/);
+    await restarted.api.session.move({ sessionID: bound.id, directory: fixture.root });
+    assert.equal((await restarted.api.session.get({ sessionID: bound.id })).location.directory, fixture.root);
+    assert.equal(await runOpenCode2Prompt(restarted, { sessionID: bound.id, text: "AFTER_MOVE" }), "CONTRACT_DONE");
+    const movedText = JSON.stringify(await restarted.api.session.context({ sessionID: bound.id }));
+    assert(movedText.includes("BEFORE_MOVE") && movedText.includes("AFTER_MOVE"), movedText);
+
+    // The agent cannot move its own session: Penkra's plugin removes OpenCode's built-in
+    // opencode.session.move (OPENCODE_REMOVE_TOOLS_SOURCE), so the call fails and the
+    // session stays where Penkra put it.
+    await mkdir(path.join(fixture.root, "agent-moved"), { recursive: true });
+    const pinned = await create();
+    await runOpenCode2Prompt(client, { sessionID: pinned.id, text: "MOVE_TOOL_CONTRACT" });
+    const pinnedAt = (await client.api.session.get({ sessionID: pinned.id })).location.directory;
+    const moveCall = JSON.stringify(await client.api.session.context({ sessionID: pinned.id }));
+    if (process.env.CONTRACT_REMOVE_TOOLS === "0") {
+      assert.equal(pinnedAt, path.join(fixture.root, "agent-moved"), moveCall);
+    } else {
+      assert.equal(pinnedAt, fixture.root, moveCall);
+      assert(!moveCall.includes('"location-switched"'), moveCall);
+    }
 
     // Transfer: export from one server, import into another with separate storage.
     const exported = await client.api.experimental.session.export({ sessionID: plain.id });

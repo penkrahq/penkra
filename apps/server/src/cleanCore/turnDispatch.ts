@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { parseContextTokenCount, resolveCompactionThreshold } from "@penkra/shared/model";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerConfig } from "../config.ts";
+import { isExistingDirectory } from "../scratchWorkspaces.ts";
 import { ProviderService } from "../provider/Services/ProviderService.ts";
 import { ProviderLaunchResolver } from "../provider/Services/ProviderLaunchResolver.ts";
 import type { ResolvedProviderTurnSelection } from "../provider/Services/ProviderTurnSelectionResolver.ts";
@@ -92,6 +93,12 @@ export const TurnDispatchLive = Layer.effect(
             if (!input.nativeSteer) {
               if (session && session.runtimeMode !== runtimeMode) {
                 yield* provider.stop({ threadId, reason: "runtime-mode-change" });
+                session = undefined;
+              }
+              // A running session whose directory was deleted (e.g. a removed worktree) restarts;
+              // the start resolves the thread's directory again and moves the native session.
+              if (session?.cwd !== undefined && !isExistingDirectory(session.cwd)) {
+                yield* provider.stop({ threadId, reason: "directory-missing" });
                 session = undefined;
               }
               if (!session) {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import http, { type ServerResponse } from "node:http";
 import path from "node:path";
 import { it } from "vitest";
@@ -394,6 +394,42 @@ it("reports native completion, rollout path, steer, questions, interrupt and loc
       (await completed(normal, compaction.params.turn as NativeTurn)).status,
       "completed",
     );
+    // A thread started in a worktree that is later deleted resumes in another directory with
+    // its turns, and its next turn runs there (Penkra resolves the directory on every start).
+    const worktree = path.join(fixture.root, "worktree-gone");
+    await mkdir(worktree, { recursive: true });
+    const bound = (
+      await rpc.request<{ thread: NativeThread }>("thread/start", {
+        cwd: worktree,
+        model: "contract",
+        modelProvider: "contract",
+        approvalPolicy: "never",
+        sandbox: "read-only",
+      })
+    ).thread;
+    const beforeMove = await start(bound, "Reply hello.");
+    assert.equal((await completed(bound, beforeMove)).status, "completed");
+    await rpc.request("thread/unsubscribe", { threadId: bound.id });
+    await rm(worktree, { recursive: true, force: true });
+    const moved = await rpc.request<{ thread: NativeThread & { turns: NativeTurn[] }; cwd: string }>(
+      "thread/resume",
+      {
+        threadId: bound.id,
+        cwd: fixture.root,
+        model: "contract",
+        modelProvider: "contract",
+        approvalPolicy: "never",
+        sandbox: "read-only",
+        excludeTurns: false,
+      },
+    );
+    assert.equal(moved.cwd, fixture.root);
+    assert(
+      moved.thread.turns.some((turn) => turn.id === beforeMove.id),
+      "Resuming in a new directory must keep the thread's turns.",
+    );
+    const afterMove = await start(bound, "Reply again.");
+    assert.equal((await completed(bound, afterMove)).status, "completed");
     const missing = (await requiredCodexMethods()).filter(
       (method) => !rpc!.successfulMethods.has(method),
     );

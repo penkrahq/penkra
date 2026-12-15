@@ -891,19 +891,6 @@ function extractResumeSessionId(resumeCursor: unknown): string | undefined {
   return undefined;
 }
 
-function extractResumeCwd(resumeCursor: unknown): string | undefined {
-  if (
-    resumeCursor &&
-    typeof resumeCursor === "object" &&
-    "cwd" in resumeCursor &&
-    typeof resumeCursor.cwd === "string" &&
-    resumeCursor.cwd.trim().length > 0
-  ) {
-    return resumeCursor.cwd.trim();
-  }
-  return undefined;
-}
-
 function openCodeRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -1168,6 +1155,34 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         options?.agentGatewayCredentials;
       const gatewayToolBridge = yield* AgentGatewayToolBridge;
       const provider = adapterConfig.provider;
+      // OpenCode binds a session to the directory it was created in and, after a restart,
+      // refuses prompts once that directory is gone (e.g. a deleted worktree). Penkra decides
+      // the directory, so a resumed session is moved to it.
+      const moveSessionToDirectory = (
+        client: OpenCode2Client,
+        sessionID: string,
+        directory: string,
+        threadId: ThreadId,
+      ) =>
+        Effect.gen(function* () {
+          const info = yield* runOpenCodeSdk("session.get", () =>
+            client.api.session.get({ sessionID }),
+          );
+          const from = info.location.directory;
+          if (path.resolve(from) === path.resolve(directory)) return sessionID;
+          yield* runOpenCodeSdk("session.move", () =>
+            client.api.session.move({ sessionID, directory }),
+          );
+          yield* Effect.logInfo("provider.session.directory-moved", {
+            threadId,
+            provider,
+            nativeSessionId: sessionID,
+            from,
+            to: directory,
+          });
+          return sessionID;
+        });
+
       const enforceSessionPermissions = (
         client: OpenCode2Client,
         sessionID: string,
@@ -2992,8 +3007,9 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
             adapterConfig.providerOptionsKey === "opencode"
               ? input.providerOptions?.opencode?.experimentalWebSockets
               : undefined;
-          const resumeDirectory = extractResumeCwd(input.resumeCursor);
-          const directory = input.cwd ?? resumeDirectory ?? serverConfig.cwd;
+          // Penkra owns the working directory (ProviderService resolves it and checks it exists).
+          // A resumed session is moved there; the resume cursor carries identity only.
+          const directory = input.cwd ?? serverConfig.cwd;
           const initialParsedModel =
             input.modelSelection?.provider === adapterConfig.provider
               ? parseOpenCodeModelSlug(input.modelSelection.model)
@@ -3164,6 +3180,11 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                           ),
                         );
                     const verifiedSessionId = createSessionId.pipe(
+                      Effect.flatMap((sessionID) =>
+                        resumedSessionId === undefined
+                          ? Effect.succeed(sessionID)
+                          : moveSessionToDirectory(client, sessionID, directory, input.threadId),
+                      ),
                       Effect.flatMap((sessionID) =>
                         enforceSessionPermissions(
                           client,

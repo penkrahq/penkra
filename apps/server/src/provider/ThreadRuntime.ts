@@ -41,6 +41,7 @@ export type ThreadRuntimeStopReason =
   | "delete"
   | "selection-change"
   | "runtime-mode-change"
+  | "directory-missing"
   | "connection-removed"
   | "runtime-update"
   | "idle"

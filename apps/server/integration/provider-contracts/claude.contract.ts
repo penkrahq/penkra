@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { EventEmitter, on } from "node:events";
 import http from "node:http";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -93,6 +95,225 @@ it("classifies the pinned SDK's real missing-resume error", async () => {
     assert.equal(isClaudeMissingResumeConversationCause(Cause.fail(failure)), true);
   } finally {
     runtime.close();
+    await fixture.close();
+  }
+});
+
+it("resumes a session in a new directory after its first one is deleted, with its history", async () => {
+  // A resume does not depend on the directory the session started in (e.g. a deleted worktree).
+  // Checked with and without Penkra's per-thread CLAUDE_CODE_PROJECT_DIR_NAME on 2.1.346.
+  const fixture = await contractFixture("claudeAgent");
+  const requests: string[] = [];
+  const model = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    if (req.url?.includes("count_tokens")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ input_tokens: 10 }));
+      return;
+    }
+    requests.push(raw);
+    const body = JSON.parse(raw) as { model: string };
+    const event = (type: string, data: unknown) =>
+      res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    event("message_start", {
+      type: "message_start",
+      message: { id: `msg_move_${requests.length}`, type: "message", role: "assistant", content: [], model: body.model, stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } },
+    });
+    event("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+    event("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "CONTRACT_DONE" } });
+    event("content_block_stop", { type: "content_block_stop", index: 0 });
+    event("message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } });
+    event("message_stop", { type: "message_stop" });
+    res.end();
+  });
+  try {
+    const upstream = await listen(model);
+    const env = {
+      ...fixture.environment("source", {
+        ANTHROPIC_BASE_URL: upstream,
+        CLAUDE_CONFIG_DIR: path.join(fixture.root, "claude-config"),
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        CLAUDE_CODE_PROJECT_DIR_NAME: "thread_contract_move",
+      }),
+      ANTHROPIC_API_KEY: "contract-only",
+    };
+    const run = async (prompt: string, cwd: string, resume?: string) => {
+      const runtime = query({
+        prompt,
+        options: {
+          cwd,
+          pathToClaudeCodeExecutable: fixture.binary,
+          env,
+          settingSources: [],
+          model: "sonnet",
+          tools: [],
+          ...(resume ? { resume } : {}),
+          spawnClaudeCodeProcess: (options) => fixture.startProcess(options.args, cwd, options.env!),
+        },
+      });
+      try {
+        let result: SDKMessage | undefined;
+        for await (const message of runtime) if (message.type === "result") result = message;
+        assert(result?.type === "result" && result.subtype === "success", JSON.stringify(result));
+        return result.session_id;
+      } finally {
+        runtime.close();
+      }
+    };
+    const worktree = path.join(fixture.root, "worktree-gone");
+    await mkdir(worktree, { recursive: true });
+    const sessionId = await run("BEFORE_MOVE", worktree);
+    await rm(worktree, { recursive: true, force: true });
+    assert.equal(await run("AFTER_MOVE", fixture.root, sessionId), sessionId);
+    const last = requests.at(-1)!;
+    assert(last.includes("BEFORE_MOVE") && last.includes("AFTER_MOVE"), last);
+  } finally {
+    model.closeAllConnections();
+    model.close();
+    await fixture.close();
+  }
+});
+
+it("delivers to a session after the agent's own worktree (EnterWorktree) is deleted", async () => {
+  const fixture = await contractFixture("claudeAgent");
+  const requests: string[] = [];
+  const model = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    if (req.url?.includes("count_tokens")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ input_tokens: 10 }));
+      return;
+    }
+    requests.push(raw);
+    const body = JSON.parse(raw) as { model: string; messages: { role: string; content: unknown }[] };
+    const conversation = JSON.stringify(body.messages);
+    const enter = conversation.includes("ENTER_WORKTREE") && !conversation.includes("tool_result") && !conversation.includes("AFTER_DELETE");
+    const event = (type: string, data: unknown) =>
+      res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    event("message_start", {
+      type: "message_start",
+      message: { id: `msg_wt_${requests.length}`, type: "message", role: "assistant", content: [], model: body.model, stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } },
+    });
+    if (enter) {
+      event("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_wt", name: "EnterWorktree", input: {} } });
+      event("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ name: "contract-wt" }) } });
+      event("content_block_stop", { type: "content_block_stop", index: 0 });
+      event("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 5 } });
+    } else {
+      event("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+      event("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "CONTRACT_DONE" } });
+      event("content_block_stop", { type: "content_block_stop", index: 0 });
+      event("message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } });
+    }
+    event("message_stop", { type: "message_stop" });
+    res.end();
+  });
+  try {
+    const upstream = await listen(model);
+    const repo = path.join(fixture.root, "repo");
+    await mkdir(repo, { recursive: true });
+    const git = (...args: string[]) => {
+      const r = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+    };
+    git("init", "-q", "-b", "main");
+    git("-c", "user.email=c@c", "-c", "user.name=c", "commit", "-q", "--allow-empty", "-m", "init");
+    const env = {
+      ...fixture.environment("source", {
+        ANTHROPIC_BASE_URL: upstream,
+        CLAUDE_CONFIG_DIR: path.join(fixture.root, "claude-config"),
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        CLAUDE_CODE_PROJECT_DIR_NAME: "thread_contract_worktree",
+      }),
+      ANTHROPIC_API_KEY: "contract-only",
+    };
+    const run = async (prompt: string, resume?: string) => {
+      const runtime = query({
+        prompt,
+        options: {
+          cwd: repo,
+          pathToClaudeCodeExecutable: fixture.binary,
+          env,
+          settingSources: [],
+          model: "sonnet",
+          tools: ["EnterWorktree", "Bash"],
+          permissionMode: "bypassPermissions",
+          allowDangerouslySkipPermissions: true,
+          ...(resume ? { resume } : {}),
+          spawnClaudeCodeProcess: (options) => fixture.startProcess(options.args, repo, options.env!),
+        },
+      });
+      const seen: SDKMessage[] = [];
+      try {
+        for await (const message of runtime) seen.push(message);
+      } finally {
+        runtime.close();
+      }
+      const result = seen.find((m) => m.type === "result");
+      assert(result?.type === "result" && result.subtype === "success", JSON.stringify(seen.slice(-3)));
+      return { sessionId: result.session_id, seen };
+    };
+    const first = await run("ENTER_WORKTREE");
+    const toolResult = JSON.stringify(first.seen.filter((m) => m.type === "user"));
+    const worktrees = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout;
+    const entered = worktrees.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((d) => d !== repo && !d.endsWith("/repo"));
+    assert.equal(entered.length, 1, `EnterWorktree made no worktree: ${toolResult} ${worktrees}`);
+    await rm(entered[0]!, { recursive: true, force: true });
+    git("worktree", "prune");
+    // Restart: Penkra resumes in its own directory.
+    const after = await run("AFTER_DELETE", first.sessionId);
+    assert.equal(after.sessionId, first.sessionId);
+    assert(requests.at(-1)!.includes("AFTER_DELETE") && requests.at(-1)!.includes("ENTER_WORKTREE"));
+
+    // Still running: Penkra keeps one process per thread and streams later turns into it.
+    const turns = new PassThrough({ objectMode: true });
+    const say = (text: string) =>
+      turns.write({ type: "user", session_id: "", parent_tool_use_id: null, message: { role: "user", content: [{ type: "text", text }] } } satisfies SDKUserMessage);
+    const live = query({
+      prompt: turns as unknown as AsyncIterable<SDKUserMessage>,
+      options: {
+        cwd: repo,
+        pathToClaudeCodeExecutable: fixture.binary,
+        env,
+        settingSources: [],
+        model: "sonnet",
+        tools: ["EnterWorktree", "Bash"],
+        permissionMode: "bypassPermissions",
+        allowDangerouslySkipPermissions: true,
+        spawnClaudeCodeProcess: (options) => fixture.startProcess(options.args, repo, options.env!),
+      },
+    });
+    try {
+      const results = live[Symbol.asyncIterator]();
+      const nextResult = async () => {
+        for (;;) {
+          const { value, done } = await results.next();
+          assert(!done, "The live session ended early.");
+          if (value.type === "result") return value;
+        }
+      };
+      say("ENTER_WORKTREE live");
+      assert.equal((await nextResult()).subtype, "success");
+      const liveTree = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout
+        .split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((d) => !d.endsWith("/repo"));
+      assert.equal(liveTree.length, 1, "EnterWorktree made no worktree in the live session.");
+      await rm(liveTree[0]!, { recursive: true, force: true });
+      git("worktree", "prune");
+      say("AFTER_DELETE live");
+      const liveAfter = await nextResult();
+      assert.equal(liveAfter.subtype, "success", JSON.stringify(liveAfter));
+      assert(requests.at(-1)!.includes("AFTER_DELETE live"));
+    } finally {
+      turns.end();
+      live.close();
+    }
+  } finally {
+    model.closeAllConnections();
+    model.close();
     await fixture.close();
   }
 });
