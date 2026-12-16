@@ -173,8 +173,11 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
     const blocking = await create();
     await client.api.session.prompt({ sessionID: blocking.id, text: "BLOCK_CONTRACT" });
     await blockStarted;
-    await client.api.session.interrupt({ sessionID: blocking.id });
+    // `interrupted` says whether an execution was running; the adapter ends the turn itself on false
+    // (a runner that died, e.g. on a full disk, leaves the session busy with nothing to interrupt).
+    assert.equal((await client.api.session.interrupt({ sessionID: blocking.id })).interrupted, true);
     await waitFor((e) => e.type === "session.execution.interrupted" && e.data.sessionID === blocking.id);
+    assert.equal((await client.api.session.interrupt({ sessionID: blocking.id })).interrupted, false);
 
     // A rejected model request fails the turn.
     const failing = await create();

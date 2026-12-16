@@ -207,6 +207,10 @@ interface OpenCodeSessionContext {
   readonly messageSnapshotKeyById: Map<string, string>;
   readonly partById: Map<string, Part>;
   readonly toolTurnById: Map<string, TurnId>;
+  // The turn each native step (assistant message) ran in. A step's events can arrive after
+  // its turn ended: a runner that died is closed out (`step.failed`) when the next
+  // execution starts, ahead of the new prompt.
+  readonly stepTurnByMessageId: Map<string, TurnId>;
   readonly childTurnBySessionId: Map<string, TurnId>;
   readonly partSnapshotKeyById: Map<string, string>;
   readonly emittedTextByPartId: Map<string, string>;
@@ -1886,6 +1890,24 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           },
         });
 
+        const stepMessageId = (event as { properties?: { assistantMessageID?: unknown } }).properties
+          ?.assistantMessageID;
+        if (typeof stepMessageId === "string") {
+          const stepTurnId = context.stepTurnByMessageId.get(stepMessageId);
+          if (event.type === "session.next.step.ended" || event.type === "session.next.step.failed")
+            context.stepTurnByMessageId.delete(stepMessageId);
+          else if (stepTurnId === undefined && turnId !== undefined)
+            context.stepTurnByMessageId.set(stepMessageId, turnId);
+          // A step of a turn that already ended: tool events still settle their own turn's rows
+          // (routed by call id); the step's other events must not touch the current turn.
+          if (
+            stepTurnId !== undefined &&
+            stepTurnId !== turnId &&
+            !event.type.startsWith("session.next.tool.")
+          )
+            return;
+        }
+
         // 2.x compaction lifecycle (no 1.x equivalent in the typed event union).
         const compactionEvent = event as unknown as {
           readonly type: string;
@@ -3283,6 +3305,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
                   pendingTextDeltasByPartId: new Map(),
                   partById: new Map(),
                   toolTurnById: new Map(),
+                  stepTurnByMessageId: new Map(),
                   childTurnBySessionId: new Map(),
                   partSnapshotKeyById: new Map(),
                   emittedTextByPartId: new Map(),
@@ -3487,7 +3510,7 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
           const activeTurnId = turnId ?? context.activeTurnId;
           const settled = context.turnSettled;
           context.pendingAbortErrorTurnId = activeTurnId;
-          yield* runOpenCodeSdk("session.interrupt", () =>
+          const result = yield* runOpenCodeSdk("session.interrupt", () =>
             context.client.api.session.interrupt({
               sessionID: context.openCodeSessionId,
             }),
@@ -3501,6 +3524,30 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
               }),
             ),
           );
+          // `interrupted: false`: OpenCode runs nothing for this session (e.g. its runner died
+          // writing to a full disk; the session then reads busy forever and never goes idle).
+          // The turn ends here; the next prompt starts a new execution.
+          if (
+            activeTurnId &&
+            result.interrupted === false &&
+            context.activeTurnId === activeTurnId
+          ) {
+            context.pendingAbortErrorTurnId = undefined;
+            clearActiveTurnState(context);
+            updateProviderSession(context, { status: "ready" }, { clearActiveTurnId: true });
+            yield* Effect.logWarning("provider.turn.interrupt-without-execution", {
+              threadId,
+              provider,
+              nativeSessionId: context.openCodeSessionId,
+              turnId: activeTurnId,
+            });
+            yield* emit(context, {
+              ...buildEventBase({ threadId, turnId: activeTurnId }),
+              type: "turn.aborted",
+              payload: { reason: "Interrupted by user." },
+            });
+            return;
+          }
           // The abort RPC is an acknowledgement; native idle settles the turn.
           if (activeTurnId && settled !== undefined) yield* Deferred.await(settled);
         },

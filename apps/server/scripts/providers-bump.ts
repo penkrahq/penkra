@@ -230,7 +230,7 @@ export async function bumpProvider(args: readonly string[]) {
         ? ["codex.contract.ts"]
         : provider === "claudeAgent"
           ? ["claude.contract.ts"]
-          : ["opencode2.contract.ts"];
+          : ["opencode2.contract.ts", "opencode2-dead-runner.contract.ts"];
     await command(
       process.execPath,
       [
