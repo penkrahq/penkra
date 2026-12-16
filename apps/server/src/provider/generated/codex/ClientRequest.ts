@@ -10,6 +10,7 @@ import type { GetConversationSummaryParams } from "./GetConversationSummaryParam
 import type { GitDiffToRemoteParams } from "./GitDiffToRemoteParams";
 import type { InitializeParams } from "./InitializeParams";
 import type { RequestId } from "./RequestId";
+import type { AccountSessionsAddParams } from "./v2/AccountSessionsAddParams";
 import type { AccountSessionsListParams } from "./v2/AccountSessionsListParams";
 import type { AccountSessionsSwitchParams } from "./v2/AccountSessionsSwitchParams";
 import type { AccountVoiceSettingsReadParams } from "./v2/AccountVoiceSettingsReadParams";
@@ -129,6 +130,7 @@ import type { ThreadGoalClearParams } from "./v2/ThreadGoalClearParams";
 import type { ThreadGoalGetParams } from "./v2/ThreadGoalGetParams";
 import type { ThreadGoalSetParams } from "./v2/ThreadGoalSetParams";
 import type { ThreadGuardianReviewParams } from "./v2/ThreadGuardianReviewParams";
+import type { ThreadImageReadParams } from "./v2/ThreadImageReadParams";
 import type { ThreadIncrementElicitationParams } from "./v2/ThreadIncrementElicitationParams";
 import type { ThreadInjectItemsParams } from "./v2/ThreadInjectItemsParams";
 import type { ThreadItemsListParams } from "./v2/ThreadItemsListParams";
@@ -292,6 +294,7 @@ export type ClientRequest =
   | { method: "thread/metadata/list"; id: RequestId; params: ThreadMetadataListParams }
   | { method: "thread/items/list"; id: RequestId; params: ThreadItemsListParams }
   | { method: "thread/items/read"; id: RequestId; params: ThreadItemsReadParams }
+  | { method: "thread/images/read"; id: RequestId; params: ThreadImageReadParams }
   | { method: "thread/guardianReview"; id: RequestId; params: ThreadGuardianReviewParams }
   | { method: "thread/inject_items"; id: RequestId; params: ThreadInjectItemsParams }
   | { method: "thread/prepareApprovedPlan"; id: RequestId; params: ThreadPrepareApprovedPlanParams }
@@ -423,6 +426,7 @@ export type ClientRequest =
       params: BedrockCheckGovCloudRequirementsParams;
     }
   | { method: "account/login/cancel"; id: RequestId; params: CancelLoginAccountParams }
+  | { method: "accountSession/add"; id: RequestId; params: AccountSessionsAddParams }
   | { method: "accountSession/list"; id: RequestId; params: AccountSessionsListParams }
   | { method: "accountSession/switch"; id: RequestId; params: AccountSessionsSwitchParams }
   | { method: "account/logout"; id: RequestId; params: undefined }

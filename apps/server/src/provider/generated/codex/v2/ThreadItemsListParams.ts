@@ -8,6 +8,10 @@ import type { ThreadItemsListCursor } from "./ThreadItemsListCursor";
 export type ThreadItemsListParams = {
   threadId: string;
   /**
+   * Replace eligible inline images on this page with references. Defaults to false.
+   */
+  deferImages?: boolean;
+  /**
    * Optional turn id to filter by. When omitted, returns items across the thread.
    */
   turnId?: string | null;

@@ -4,6 +4,10 @@
 import type { AccountSession } from "./AccountSession";
 
 export type AccountSessionsResponse = {
+  /**
+   * Older servers only support selecting workspaces within the active login.
+   */
+  supportsChatgptAccountSwitching: boolean;
   activeSessionId: string | null;
   sessions: Array<AccountSession>;
 };

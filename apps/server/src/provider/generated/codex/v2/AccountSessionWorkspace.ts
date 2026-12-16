@@ -8,4 +8,7 @@ export type AccountSessionWorkspace = {
   name: string | null;
   imageUrl: string | null;
   kind: AccountSessionWorkspaceKind | null;
+  isDeactivated: boolean;
+  isFedrampCompliantWorkspace: boolean;
+  canAccessWithSession: boolean | null;
 };

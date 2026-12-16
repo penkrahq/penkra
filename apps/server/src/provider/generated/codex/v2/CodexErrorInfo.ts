@@ -16,6 +16,7 @@ export type CodexErrorInfo =
   | "apiKeySpendLimitExceeded"
   | "projectSpendLimitExceeded"
   | "organizationSpendLimitExceeded"
+  | "gatewaySpendLimitExceeded"
   | "rateLimitExceeded"
   | "flexUnavailable"
   | "serverOverloaded"

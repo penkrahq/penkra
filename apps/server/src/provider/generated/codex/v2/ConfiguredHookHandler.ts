@@ -14,6 +14,10 @@ export type ConfiguredHookHandler =
       statusMessage: string | null;
       onFailure: ConfiguredHookFailurePolicy | null;
       /**
+       * Request authoritative workspace roots in supported hook events.
+       */
+      includeWorkspaceRoots?: boolean;
+      /**
        * Approximate token threshold for spilling this hook's `additionalContext` to disk.
        * `null` uses 2,500 tokens; `0` disables spilling for this hook. The threshold is
        * evaluated against the original context; a spilled preview also includes recovery
@@ -29,6 +33,10 @@ export type ConfiguredHookHandler =
       timeoutSec: bigint | null;
       statusMessage: string | null;
       onFailure: ConfiguredHookFailurePolicy | null;
+      /**
+       * Request authoritative workspace roots in supported hook events.
+       */
+      includeWorkspaceRoots?: boolean;
       /**
        * Approximate token threshold for spilling plaintext `additionalContext` to disk.
        * Defaults to 2,500. For MCP hooks, `0` and values above 10,000
