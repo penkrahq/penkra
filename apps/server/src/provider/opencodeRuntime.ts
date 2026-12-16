@@ -14,7 +14,12 @@ import {
   redactProviderProcessOutput,
 } from "./providerProcessDiagnostics.ts";
 
-import type { ChatAttachment, RuntimeMode, ProviderConnectionId } from "@penkra/contracts";
+import type {
+  ChatAttachment,
+  ProviderCatalogKind,
+  ProviderConnectionId,
+  RuntimeMode,
+} from "@penkra/contracts";
 import {
   makeOpenCode2Client,
   openCode2Inventory,
@@ -45,6 +50,7 @@ import {
   Stream,
 } from "effect";
 import { makeKeyedLock } from "../keyedLock.ts";
+import { makeInvalidationHub } from "../cleanCore/invalidationHub.ts";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { prepareWindowsSafeProcess } from "@penkra/shared/windowsProcess";
@@ -105,6 +111,22 @@ export interface OpenCodeGatewayProcessCredential {
   readonly issue: () => string;
   readonly revoke: (token: string) => void;
 }
+
+export interface OpenCodeCatalogChange {
+  readonly connectionId: ProviderConnectionId | null;
+  readonly kinds: ReadonlyArray<ProviderCatalogKind>;
+}
+
+// The OpenCode events that announce a change to what each catalog kind lists.
+const OPENCODE_CATALOG_EVENT_KINDS: Readonly<Record<string, ReadonlyArray<ProviderCatalogKind>>> = {
+  "integration.updated": ["models"],
+  "credential.updated": ["models"],
+  "credential.switched": ["models"],
+  "provider.updated": ["models"],
+  "model.updated": ["models"],
+  "agent.updated": ["agents"],
+  "command.updated": ["commands"],
+};
 
 interface PooledOpenCodeServer {
   readonly key: string;
@@ -247,6 +269,8 @@ export interface OpenCodeRuntimeShape {
     readonly cliSpec?: OpenCodeCompatibleCliSpec;
     readonly serverPassword?: string;
   }) => OpenCode2Client;
+  /** OpenCode's own catalog-change events, per Connection of each pooled server. */
+  readonly catalogChanges: Stream.Stream<OpenCodeCatalogChange>;
   readonly loadOpenCodeProviderList: (
     client: OpenCode2Client,
   ) => Effect.Effect<OpenCodeModelInventory["providerList"], OpenCodeRuntimeError>;
@@ -600,6 +624,10 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
     let stoppingAll = 0;
     let disposed = false;
     const pooledServers = new Map<string, PooledOpenCodeServer>();
+    const catalogChanges = makeInvalidationHub<OpenCodeCatalogChange>((change) =>
+      JSON.stringify([change.connectionId, change.kinds]),
+    );
+    yield* Effect.addFinalizer(() => catalogChanges.close);
     // 2.x exports through its API: serve the source store briefly and read the transfer.
     const exportConversation: OpenCodeRuntimeShape["exportConversation"] = (input) =>
       Effect.scoped(
@@ -977,6 +1005,67 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       pooledServer.exitWatchFiber = exitWatchFiber;
     });
 
+    // A server fills its catalog after it starts listening and changes it when integrations
+    // change. Its events say so; the subscription is open before anyone reads the catalog,
+    // so every read is either current or followed by an invalidation.
+    const watchPooledServerCatalog = Effect.fn("watchPooledServerCatalog")(function* (
+      pooledServer: PooledOpenCodeServer,
+      cliSpec: OpenCodeCompatibleCliSpec | undefined,
+    ) {
+      const client = createOpenCodeSdkClient({
+        baseUrl: pooledServer.server.url,
+        directory: process.cwd(),
+        ...(cliSpec !== undefined ? { cliSpec } : {}),
+      });
+      const controller = new AbortController();
+      yield* Scope.addFinalizer(pooledServer.scope, Effect.sync(() => controller.abort()));
+      const connected = yield* Deferred.make<void, OpenCodeRuntimeError>();
+      const publish = (kinds: ReadonlyArray<ProviderCatalogKind>) => {
+        const ids = pooledServer.connectionIds.size > 0 ? [...pooledServer.connectionIds] : [null];
+        for (const connectionId of ids) catalogChanges.publish({ connectionId, kinds });
+      };
+      yield* Stream.fromAsyncIterable(
+        client.api.event.subscribe({ signal: controller.signal }),
+        (cause) =>
+          new OpenCodeRuntimeError({
+            operation: "event.subscribe",
+            detail: openCodeRuntimeErrorDetail(cause),
+            cause,
+          }),
+      ).pipe(
+        Stream.runForEach((event) =>
+          Effect.sync(() => {
+            if (event.type === "server.connected") Deferred.doneUnsafe(connected, Effect.void);
+            const kinds = OPENCODE_CATALOG_EVENT_KINDS[event.type];
+            if (kinds) publish(kinds);
+          }),
+        ),
+        // The stream lives as long as the server; ending any other way leaves the catalog unwatched.
+        Effect.onExit((exit) =>
+          controller.signal.aborted
+            ? Effect.void
+            : Deferred.fail(
+                connected,
+                new OpenCodeRuntimeError({
+                  operation: "event.subscribe",
+                  detail: "OpenCode's event stream ended while its server was running.",
+                  cause: Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
+                }),
+              ).pipe(
+                Effect.andThen(
+                  Effect.logWarning("provider.opencode.catalog-events-ended", {
+                    url: pooledServer.server.url,
+                    ...(Exit.isFailure(exit) ? { cause: Cause.pretty(exit.cause) } : {}),
+                  }),
+                ),
+              ),
+        ),
+        Effect.ignore,
+        Effect.forkIn(pooledServer.scope),
+      );
+      yield* Deferred.await(connected);
+    });
+
     const acquirePooledServer = (input: {
       readonly binaryPath: string;
       readonly cliSpec?: OpenCodeCompatibleCliSpec;
@@ -1082,6 +1171,13 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
                 refCount: 1,
                 exitWatchFiber: null,
               };
+              const watchExit = yield* Effect.exit(
+                restore(watchPooledServerCatalog(pooledServer, input.cliSpec)),
+              );
+              if (Exit.isFailure(watchExit)) {
+                yield* Scope.close(serverScope, Exit.void).pipe(Effect.ignore);
+                return yield* Effect.failCause(watchExit.cause);
+              }
               pooledServers.set(key, pooledServer);
               yield* watchPooledServerExit(pooledServer);
               return pooledServer;
@@ -1215,19 +1311,13 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       });
 
     const loadOpenCodeProviderList: OpenCodeRuntimeShape["loadOpenCodeProviderList"] = (client) =>
-      // A fresh 2.x server fills its model catalog a few seconds after it starts listening.
-      runOpenCodeSdk("provider.list", async (signal) => {
-        const deadline = Date.now() + 15_000;
-        for (;;) {
-          const [providers, models] = await Promise.all([
-            client.api.provider.list({ location: client.location }),
-            client.api.model.list({ location: client.location }),
-          ]);
-          if (models.data.length > 0 || Date.now() > deadline)
-            return openCode2Inventory({ providers: providers.data, models: models.data });
-          signal.throwIfAborted();
-          await new Promise((resolve) => setTimeout(resolve, 300));
-        }
+      // What the server lists now; `catalogChanges` reports when that changes.
+      runOpenCodeSdk("provider.list", async () => {
+        const [providers, models] = await Promise.all([
+          client.api.provider.list({ location: client.location }),
+          client.api.model.list({ location: client.location }),
+        ]);
+        return openCode2Inventory({ providers: providers.data, models: models.data });
       });
 
     // 2.x reports stored credentials through its API, one entry per integration.
@@ -1246,6 +1336,7 @@ const makeOpenCodeRuntime = (options?: OpenCodeRuntimeLiveOptions) =>
       runOpenCodeCommand,
       exportConversation,
       createOpenCodeSdkClient,
+      catalogChanges: catalogChanges.stream(),
       loadOpenCodeProviderList,
       loadOpenCodeCredentialProviderIDs,
     } satisfies OpenCodeRuntimeShape;

@@ -273,3 +273,66 @@ it("serves sessions, tools, forms, interrupts, failures and transfer as the adap
     await fixture.close();
   }
 });
+
+it("announces every catalog change after the event handshake", async () => {
+  // Penkra subscribes before it reads the catalog, waits for `server.connected`, and reloads
+  // on these events. A fresh server fills its catalog after it starts listening, so a read
+  // right after the handshake can be partial; it must then be followed by one of them.
+  const fixture = await contractFixture("opencode");
+  const config = JSON.stringify({
+    enabled_providers: ["contract"],
+    provider: {
+      contract: {
+        npm: "@ai-sdk/openai-compatible",
+        name: "Contract",
+        options: { baseURL: "http://127.0.0.1:9/v1", apiKey: "contract-only" },
+        models: { contract: { name: "contract", limit: { context: 200000, output: 4096 } } },
+      },
+    },
+  });
+  const env = fixture.environment("catalog", { OPENCODE_CONFIG_CONTENT: config, OPENCODE_SERVER_PASSWORD: PASSWORD });
+  const server = await fixture.startServer(
+    ["serve", "--port", "0", "--hostname", "127.0.0.1"],
+    fixture.root,
+    env,
+    /server listening on (http:\/\/[^\s]+)/,
+  );
+  const client = makeOpenCode2Client({ baseUrl: server.origin, directory: fixture.root, username: "opencode", password: PASSWORD });
+  const events: string[] = [];
+  let connected!: () => void;
+  const handshake = new Promise<void>((resolve) => (connected = resolve));
+  const controller = new AbortController();
+  void (async () => {
+    for await (const e of client.api.event.subscribe({ signal: controller.signal })) {
+      events.push(e.type);
+      if (e.type === "server.connected") connected();
+    }
+  })().catch(() => {});
+  try {
+    await handshake;
+    assert.equal(events[0], "server.connected", "The handshake is the first event.");
+    const complete = async () => {
+      const [providers, models] = await Promise.all([
+        client.api.provider.list({ location: client.location }),
+        client.api.model.list({ location: client.location }),
+      ]);
+      return (
+        providers.data.some((p: { id: string }) => p.id === "contract") &&
+        models.data.some((m: { providerID: string }) => m.providerID === "contract")
+      );
+    };
+    const seen = events.length;
+    if (!(await complete())) {
+      for (let i = 0; ; i++) {
+        const announced = events
+          .slice(seen)
+          .some((type) => ["provider.updated", "model.updated", "integration.updated"].includes(type));
+        if (announced && (await complete())) break;
+        assert(i < 200, `The catalog changed without an event. Seen: ${events.join(", ")}`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+  } finally {
+    controller.abort();
+  }
+});

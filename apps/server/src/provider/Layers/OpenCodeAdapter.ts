@@ -4177,6 +4177,9 @@ function makeOpenCodeCompatibleAdapter(options?: OpenCodeAdapterLiveOptions) {
         probeTurnEndpoint,
         getComposerCapabilities,
         loadCatalog,
+        catalogChanges: openCodeRuntime.catalogChanges.pipe(
+          Stream.map((change) => ({ ...change, provider })),
+        ),
         get streamEvents() {
           return Stream.fromQueue(runtimeEvents);
         },
