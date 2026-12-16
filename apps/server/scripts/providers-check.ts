@@ -5,6 +5,15 @@ import {
   PINNED_PROVIDER_RUNTIMES,
 } from "../src/provider/pinnedProviderRuntimes.ts";
 
+// GitHub rate-limits anonymous API calls per IP; shared CI runners hit that limit.
+const githubFetch = (url: string, init?: RequestInit) => {
+  const headers = new Headers(init?.headers);
+  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
+  if (token && new URL(url).hostname === "api.github.com")
+    headers.set("Authorization", `Bearer ${token}`);
+  return fetch(url, { ...init, headers });
+};
+
 // This operator command is deliberately read-only. Startup uses the committed
 // manifest, not the results of this query.
 const results = await Promise.all(
@@ -12,7 +21,7 @@ const results = await Promise.all(
     const pinned = PINNED_PROVIDER_RUNTIMES.providers[provider].version;
     try {
       const latest = await Effect.runPromise(
-        resolveManagedProviderArtifact({ provider, version: "latest" }),
+        resolveManagedProviderArtifact({ provider, version: "latest", fetch: githubFetch }),
       );
       return { provider, pinned, latest: latest.version, error: null };
     } catch (error) {
