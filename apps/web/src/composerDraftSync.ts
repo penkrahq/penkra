@@ -149,8 +149,13 @@ export function createComposerDraftSync(input: {
       await flush();
       return;
     }
-    if (draft !== null && !disposed && updatedAt === appliedUpdatedAt)
+    if (draft !== null && !disposed && updatedAt === appliedUpdatedAt) {
+      // Another client (the phone) may write the same draft in a different JSON
+      // layout. Record it as this window serializes it, so applying it is not
+      // mistaken for a local edit and saved back under a newer version.
+      knownPayload = serialize(input.threadId, draft);
       input.applyServerDraft(draft);
+    }
   };
 
   const writePending = async (): Promise<void> => {
