@@ -22,6 +22,7 @@ const INSTALL_TIMEOUT = Duration.minutes(5);
 const COMMAND_OUTPUT_LIMIT = 64 * 1024;
 const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024;
 const GENERATION_MANIFEST_SCHEMA_VERSION = 1;
+const WINDOWS_RENAME_WAIT_MS = 30_000;
 
 export interface ManagedProviderGenerationManifest {
   readonly schemaVersion: typeof GENERATION_MANIFEST_SCHEMA_VERSION;
@@ -138,6 +139,25 @@ function downloadArtifact(input: { readonly url: string; readonly destination: s
     },
     catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
   });
+}
+
+/**
+ * Windows refuses to rename a file or directory while anything inside it is
+ * open. A just-unpacked executable is briefly held by its own exit after the
+ * version probe and by antivirus scanning, so wait for that to end.
+ */
+export async function renameWhenReleased(from: string, to: string): Promise<void> {
+  const deadline = Date.now() + WINDOWS_RENAME_WAIT_MS;
+  while (true) {
+    try {
+      return await rename(from, to);
+    } catch (cause) {
+      const code = (cause as NodeJS.ErrnoException).code ?? "";
+      const held = process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(code);
+      if (!held || Date.now() >= deadline) throw cause;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
 }
 
 function sha256File(filePath: string) {
@@ -423,7 +443,7 @@ export function installManagedProviderArtifact(
         yield* Effect.tryPromise({
           try: async () => {
             await mkdir(path.dirname(stagedExecutable), { recursive: true, mode: 0o700 });
-            await rename(archivePath, stagedExecutable);
+            await renameWhenReleased(archivePath, stagedExecutable);
           },
           catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
         });
@@ -463,7 +483,7 @@ export function installManagedProviderArtifact(
       yield* Effect.tryPromise({
         try: async () => {
           await mkdir(path.dirname(versionDirectory), { recursive: true, mode: 0o700 });
-          await rename(stagingDirectory, versionDirectory);
+          await renameWhenReleased(stagingDirectory, versionDirectory);
         },
         catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
       });
