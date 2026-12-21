@@ -34,8 +34,6 @@ import {
   type ProviderSessionStartInput,
   type ProviderTurnStartResult,
   RuntimeMode,
-  type ServerVoiceTranscriptionInput,
-  type ServerVoiceTranscriptionResult,
   type UserInputQuestion,
 } from "@penkra/contracts";
 import {
@@ -83,7 +81,6 @@ import {
   redactProviderProcessOutput,
   type ProviderProcessDiagnostics,
 } from "./provider/providerProcessDiagnostics.ts";
-import { transcribeVoiceWithChatGptSession } from "./voiceTranscription.ts";
 import {
   CodexAppServerTransportError,
   CodexJsonlFramer,
@@ -313,11 +310,6 @@ interface CodexAccountSnapshot {
   readonly type: "apiKey" | "chatgpt" | "unknown";
   readonly planType: CodexPlanType | null;
   readonly sparkEnabled: boolean;
-}
-
-interface CodexVoiceTranscriptionAuthContext {
-  readonly authMethod: "chatgpt" | "chatgptAuthTokens";
-  readonly token: string;
 }
 
 export interface CodexAppServerSendTurnInput {
@@ -2489,23 +2481,6 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
     }
   }
 
-  async transcribeVoice(
-    input: ServerVoiceTranscriptionInput & {
-      readonly managedLaunch?: ProviderManagedLaunchContext;
-    },
-  ): Promise<ServerVoiceTranscriptionResult> {
-    return transcribeVoiceWithChatGptSession({
-      request: input,
-      resolveAuth: (refreshToken) =>
-        this.resolveVoiceTranscriptionAuth({
-          cwd: input.cwd,
-          ...(input.threadId ? { threadId: input.threadId } : {}),
-          ...(input.managedLaunch ? { managedLaunch: input.managedLaunch } : {}),
-          refreshToken,
-        }),
-    });
-  }
-
   getComposerCapabilities(): ProviderComposerCapabilities {
     return {
       provider: "codex",
@@ -2548,81 +2523,6 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
       !stdin.writableEnded &&
       !stdin.destroyed
     );
-  }
-
-  private async requireVoiceThreadAccountProcess(
-    threadId?: string,
-    cwd?: string,
-  ): Promise<CodexAccountProcess> {
-    const normalizedThreadId = threadId?.trim();
-    const normalizedCwd = cwd?.trim() || undefined;
-    if (!normalizedThreadId) {
-      throw new Error("Voice transcription requires an exact active thread session.");
-    }
-    const session = this.requireSession(ThreadId.make(normalizedThreadId));
-    if (normalizedCwd && session.session.cwd !== normalizedCwd) {
-      throw new Error("The active Codex session does not match the requested working folder.");
-    }
-    return session.transport;
-  }
-
-  private async resolveVoiceTranscriptionAuth(input: {
-    readonly cwd?: string;
-    readonly threadId?: string;
-    readonly refreshToken: boolean;
-    readonly managedLaunch?: ProviderManagedLaunchContext;
-  }): Promise<CodexVoiceTranscriptionAuthContext> {
-    const transport = input.managedLaunch
-      ? await this.getOrCreateManagedProcess(
-          input.cwd?.trim() || process.cwd(),
-          input.managedLaunch,
-        )
-      : input.threadId?.trim()
-        ? await this.requireVoiceThreadAccountProcess(input.threadId, input.cwd)
-        : null;
-    if (transport === null) {
-      throw new Error("Voice transcription requires an exact active Connection session.");
-    }
-    const readAuthStatus = async (refreshToken: boolean) => {
-      const response = await this.sendRequest<Record<string, unknown>>(
-        transport,
-        null,
-        "getAuthStatus",
-        {
-          includeToken: true,
-          refreshToken,
-        },
-      );
-      const authMethod = this.readString(response, "authMethod");
-      return {
-        authMethod,
-        token: this.readString(response, "authToken"),
-      };
-    };
-
-    let { authMethod, token } = await readAuthStatus(input.refreshToken);
-    if (!token && !input.refreshToken) {
-      ({ authMethod, token } = await readAuthStatus(true));
-    }
-
-    if (!token) {
-      throw new Error("No ChatGPT session token is available. Sign in to ChatGPT in Codex.");
-    }
-    if (authMethod !== "chatgpt" && authMethod !== "chatgptAuthTokens") {
-      throw new Error("Voice transcription requires a ChatGPT-authenticated Codex session.");
-    }
-
-    log.info("voice transcription auth available", {
-      authMethod,
-      refreshToken: input.refreshToken,
-      hasThreadId: Boolean(input.threadId?.trim()),
-      usedManagedLaunch: input.managedLaunch !== undefined,
-    });
-
-    return {
-      authMethod,
-      token,
-    };
   }
 
   private async getOrCreateManagedProcess(

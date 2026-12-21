@@ -2,7 +2,7 @@
 // Purpose: Captures the shell inputs and derived status behind sidebar work chrome.
 // Layer: Web sidebar diagnostics
 
-export type SidebarDiagnosticWorkStatus = "idle" | "running" | "done" | "attention" | "recording";
+export type SidebarDiagnosticWorkStatus = "idle" | "running" | "done" | "attention";
 
 export interface SidebarLifecycleDiagnosticState {
   readonly threadId: string;

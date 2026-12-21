@@ -1,4 +1,4 @@
-// One native assertion: server-owned working threads OR voice in any renderer.
+// One native assertion, held while the server reports working threads.
 export interface DisplaySleepBlocker {
   start(type: "prevent-display-sleep"): number;
   stop(id: number): void;
@@ -8,12 +8,10 @@ export interface ActiveWorkPowerBlockerOptions {
   readonly onError?: (message: string, error: unknown) => void;
   readonly onStateChange?: (state: {
     working: ReadonlyArray<string>;
-    voiceOwners: ReadonlyArray<number>;
     blocksDisplaySleep: boolean;
   }) => void;
 }
 export class ActiveWorkPowerBlocker {
-  readonly #voiceOwners = new Set<number>();
   readonly #options: ActiveWorkPowerBlockerOptions;
   #working: ReadonlyArray<string> = [];
   #blockerId: number | null = null;
@@ -27,29 +25,17 @@ export class ActiveWorkPowerBlocker {
     if (changed) this.#report();
     this.#sync();
   }
-  setVoice(ownerId: number, active: boolean): void {
-    const changed = this.#voiceOwners.has(ownerId) !== active;
-    if (active) this.#voiceOwners.add(ownerId);
-    else this.#voiceOwners.delete(ownerId);
-    if (changed) this.#report();
-    this.#sync();
-  }
-  releaseOwner(ownerId: number): void {
-    this.setVoice(ownerId, false);
-  }
   shutdown(): void {
     this.#working = [];
-    this.#voiceOwners.clear();
     this.#report();
     this.#sync();
   }
   #hasWork(): boolean {
-    return this.#working.length > 0 || this.#voiceOwners.size > 0;
+    return this.#working.length > 0;
   }
   #report(): void {
     this.#options.onStateChange?.({
       working: this.#working,
-      voiceOwners: [...this.#voiceOwners],
       blocksDisplaySleep: this.#hasWork(),
     });
   }

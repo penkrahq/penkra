@@ -51,7 +51,6 @@ import {
   ServerProviderUsageChange,
   ServerProviderStatusesUpdatedPayload,
   ServerSettingsUpdatedPayload,
-  ServerVoiceTranscriptionInput,
 } from "./server";
 import {
   ProviderGetComposerCapabilitiesInput,
@@ -148,7 +147,6 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   serverListProviderUsage: "server.listProviderUsage",
   serverSubscribeProviderUsage: "server.subscribeProviderUsage",
-  serverTranscribeVoice: "server.transcribeVoice",
   subscribeServerLifecycle: "server.subscribeLifecycle",
   subscribeServerConfig: "server.subscribeConfig",
   subscribeServerProviderStatuses: "server.subscribeProviderStatuses",
@@ -275,7 +273,6 @@ const WebSocketRequestBody = Schema.Union([
   tagRequestBody(WS_METHODS.serverRefreshProviders, Schema.Struct({})),
   tagRequestBody(WS_METHODS.serverListProviderUsage, ServerListProviderUsageInput),
   tagRequestBody(WS_METHODS.serverSubscribeProviderUsage, Schema.Struct({})),
-  tagRequestBody(WS_METHODS.serverTranscribeVoice, ServerVoiceTranscriptionInput),
 
   // Provider discovery
   tagRequestBody(WS_METHODS.providerGetComposerCapabilities, ProviderGetComposerCapabilitiesInput),

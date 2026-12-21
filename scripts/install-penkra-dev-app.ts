@@ -38,7 +38,7 @@ import {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const microphoneUsageDescription =
-  "Penkra needs microphone access so you can record voice notes and transcribe them into the chat composer.";
+  "Penkra needs microphone access so websites and Apps you open in Penkra can use your microphone when you allow it.";
 
 export function resolvePenkraDevPrimaryCheckoutRoot(
   repositoryRoot: string,

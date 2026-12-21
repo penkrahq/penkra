@@ -14,7 +14,6 @@ describe("RemoteLink tunnel paths", () => {
     "/attachments/",
     "/attachments/file\n",
     "/api/attachments/upload/extra",
-    "/api/voice/transcribe/",
     "/healthz",
     "/api/auth/sessions",
   ])("refuses forbidden paths: %s", (path) => {
@@ -36,11 +35,7 @@ describe("RemoteLink tunnel paths", () => {
     expect(() =>
       resolveTunnelPath({ kind: "http", method: "POST", path: "/attachments/file" }),
     ).toThrow();
-    for (const path of [
-      "/api/attachments/upload/extra",
-      "/api/voice/transcribe/",
-      "/api/attachments/cancel/extra",
-    ])
+    for (const path of ["/api/attachments/upload/extra", "/api/attachments/cancel/extra"])
       expect(() => resolveTunnelPath({ kind: "http", method: "POST", path })).toThrow();
     expect(
       resolveTunnelPath({

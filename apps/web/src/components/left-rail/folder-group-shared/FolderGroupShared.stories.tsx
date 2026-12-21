@@ -36,9 +36,6 @@ export const ClosedDone: Story = {
 export const ClosedNeedsAttention: Story = {
   args: { defaultExpanded: false, workStatus: "attention" },
 };
-export const ClosedRecording: Story = {
-  args: { defaultExpanded: false, workStatus: "recording" },
-};
 export const Running: Story = {
   args: {
     threads: threads.map((thread, index) =>
@@ -57,13 +54,6 @@ export const NeedsAttention: Story = {
   args: {
     threads: threads.map((thread, index) =>
       index === 1 ? { ...thread, workStatus: "attention" as const } : thread,
-    ),
-  },
-};
-export const Recording: Story = {
-  args: {
-    threads: threads.map((thread, index) =>
-      index === 1 ? { ...thread, workStatus: "recording" as const } : thread,
     ),
   },
 };

@@ -657,35 +657,6 @@ export const createComposerDraftStoreState =
         return { draftsByThreadId: nextDraftsByThreadId };
       });
     },
-    applyVoiceTranscript: (threadId, jobId, transcript) => {
-      if (threadId.length === 0 || jobId.length === 0) return null;
-      const normalizedTranscript = transcript.trim();
-      if (normalizedTranscript.length === 0) return null;
-      let appliedPrompt: string | null = null;
-      set((state) => {
-        const existing = state.draftsByThreadId[threadId] ?? createEmptyThreadDraft();
-        if (existing.appliedVoiceJobIds?.includes(jobId)) {
-          appliedPrompt = existing.prompt;
-          return state;
-        }
-        const currentPrompt = existing.prompt.trimEnd();
-        appliedPrompt =
-          currentPrompt.length > 0
-            ? `${currentPrompt}\n\n${normalizedTranscript}`
-            : normalizedTranscript;
-        return {
-          draftsByThreadId: {
-            ...state.draftsByThreadId,
-            [threadId]: {
-              ...existing,
-              prompt: appliedPrompt,
-              appliedVoiceJobIds: [...(existing.appliedVoiceJobIds ?? []), jobId],
-            },
-          },
-        };
-      });
-      return appliedPrompt;
-    },
     setPromptHistorySavedDraft: (threadId, savedDraft) => {
       if (threadId.length === 0) {
         return;
@@ -1674,7 +1645,6 @@ export const createComposerDraftStoreState =
         const nextDraft: ComposerThreadDraftState = {
           ...current,
           prompt: "",
-          appliedVoiceJobIds: [],
           promptHistorySavedDraft: null,
           images: [],
           files: [],

@@ -2,7 +2,6 @@ import { WS_BOOTSTRAP_PATH, WS_FEATURE_PATH, WS_COMPATIBILITY_QUERY } from "@pen
 import {
   ATTACHMENT_UPLOAD_ROUTE_PATH,
   ATTACHMENT_CANCEL_ROUTE_PATH,
-  VOICE_TRANSCRIPTION_UPLOAD_ROUTE_PATH,
 } from "@penkra/shared/binaryTransfer";
 import { ATTACHMENTS_ROUTE_PREFIX } from "../attachmentPaths";
 
@@ -51,11 +50,9 @@ export function resolveTunnelPath(input: {
       url.pathname.length > ATTACHMENTS_ROUTE_PREFIX.length + 1;
     const upload =
       input.method === "POST" &&
-      [
-        ATTACHMENT_UPLOAD_ROUTE_PATH,
-        ATTACHMENT_CANCEL_ROUTE_PATH,
-        VOICE_TRANSCRIPTION_UPLOAD_ROUTE_PATH,
-      ].some((path) => path === url.pathname);
+      [ATTACHMENT_UPLOAD_ROUTE_PATH, ATTACHMENT_CANCEL_ROUTE_PATH].some(
+        (path) => path === url.pathname,
+      );
     const exportIDs = url.searchParams.getAll("threadId");
     const threadExport =
       input.method === "GET" &&

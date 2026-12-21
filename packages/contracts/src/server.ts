@@ -14,9 +14,6 @@ import { ModelSelection, ProviderKind, ProviderStartOptions } from "./orchestrat
 import { ServerSettingsPatch, ServerSettingsView } from "./settings";
 import { ExecutionEnvironmentDescriptor } from "./environment";
 
-export const SERVER_VOICE_TRANSCRIPTION_MAX_AUDIO_BYTES = 10 * 1024 * 1024;
-const SERVER_VOICE_TRANSCRIPTION_MAX_AUDIO_BASE64_CHARS = 14_000_000;
-
 export const ServerProviderStatusState = Schema.Literals(["ready", "warning", "error"]);
 export type ServerProviderStatusState = typeof ServerProviderStatusState.Type;
 
@@ -34,7 +31,6 @@ export const ServerProviderStatus = Schema.Struct({
   authStatus: ServerProviderAuthStatus,
   authType: Schema.optional(TrimmedNonEmptyString),
   authLabel: Schema.optional(TrimmedNonEmptyString),
-  voiceTranscriptionAvailable: Schema.optional(Schema.Boolean),
   version: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   checkedAt: IsoDateTime,
   message: Schema.optional(TrimmedNonEmptyString),
@@ -121,25 +117,6 @@ export type ServerListProviderUsageInput = typeof ServerListProviderUsageInput.T
 
 export const ServerListProviderUsageResult = Schema.Array(ServerProviderUsageSnapshot);
 export type ServerListProviderUsageResult = typeof ServerListProviderUsageResult.Type;
-
-export const ServerVoiceTranscriptionInput = Schema.Struct({
-  provider: ProviderKind,
-  connectionId: ProviderConnectionId,
-  cwd: TrimmedNonEmptyString,
-  threadId: Schema.optional(ThreadId),
-  mimeType: TrimmedNonEmptyString.check(Schema.isMaxLength(100)),
-  sampleRateHz: NonNegativeInt,
-  durationMs: NonNegativeInt,
-  audioBase64: TrimmedNonEmptyString.check(
-    Schema.isMaxLength(SERVER_VOICE_TRANSCRIPTION_MAX_AUDIO_BASE64_CHARS),
-  ),
-});
-export type ServerVoiceTranscriptionInput = typeof ServerVoiceTranscriptionInput.Type;
-
-export const ServerVoiceTranscriptionResult = Schema.Struct({
-  text: TrimmedNonEmptyString,
-});
-export type ServerVoiceTranscriptionResult = typeof ServerVoiceTranscriptionResult.Type;
 
 export const ServerConfigUpdatedPayload = Schema.Struct({
   providers: ServerProviderStatuses,

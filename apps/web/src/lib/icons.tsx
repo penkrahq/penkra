@@ -225,7 +225,6 @@ export const Minimize2 = adaptIcon(IconMinimize);
 export const MessageCircleIcon = adaptIcon(IconMessageCircle);
 export const MinusIcon = adaptIcon(IconMinus);
 export const ChatBubbleIcon: LucideIcon = centralIconWrapper("bubble-text");
-export const MicIcon: LucideIcon = centralIconWrapper("microphone");
 export const SidebarHiddenRightWideIcon = centralIconWrapper("sidebar-hidden-right-wide");
 export const PanelLeftIcon = centralIconWrapper("sidebar-simple-left-wide");
 export const PanelRightCloseIcon = SidebarHiddenRightWideIcon;

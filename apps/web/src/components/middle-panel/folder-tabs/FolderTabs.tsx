@@ -47,7 +47,6 @@ import {
   useSidebarThreadRowsById,
 } from "~/sidebarThreadRows";
 import type { Thread } from "~/types";
-import { useVoiceSessionCoordinatorStore } from "~/voiceSessionCoordinator";
 import { CentralIcon } from "~/lib/central-icons";
 import { cn } from "~/lib/utils";
 import { isPrimaryThreadActivationIntent } from "~/threadActivation.logic";
@@ -182,9 +181,6 @@ function CanonicalFolderTabs(props: FolderTabsProps & { folderId: FolderId }) {
   const rowsById = useSidebarThreadRowsById();
   const draftThreadsByThreadId = useComposerDraftStore((state) => state.draftThreadsByThreadId);
   const composerDraftsByThreadId = useComposerDraftStore((state) => state.draftsByThreadId);
-  const recordingThreadId = useVoiceSessionCoordinatorStore(
-    (state) => state.capture?.origin.threadId ?? null,
-  );
   const folderId = props.folderId;
   const folder = folders.find((value) => value.id === folderId);
   useEffect(() => {
@@ -303,7 +299,6 @@ function CanonicalFolderTabs(props: FolderTabsProps & { folderId: FolderId }) {
         harness: thread.modelSelection.provider,
         workStatus: resolveVisibleThreadWorkStatus({
           status,
-          isRecording: thread.id === recordingThreadId,
           projectedWorkStatus: thread.workStatus,
         }),
         createdAt: thread.createdAt,
@@ -328,7 +323,7 @@ function CanonicalFolderTabs(props: FolderTabsProps & { folderId: FolderId }) {
             (threadId === props.activeThread.id
               ? props.activeComposerProvider
               : props.defaultComposerProvider),
-          workStatus: threadId === recordingThreadId ? "recording" : "idle",
+          workStatus: "idle",
           createdAt: draft.createdAt,
         }),
       )
@@ -339,7 +334,6 @@ function CanonicalFolderTabs(props: FolderTabsProps & { folderId: FolderId }) {
     rows,
     composerDraftsByThreadId,
     draftThreadsByThreadId,
-    recordingThreadId,
     props.activeComposerProvider,
     props.activeThread.id,
     props.defaultComposerProvider,

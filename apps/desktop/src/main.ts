@@ -159,10 +159,6 @@ import {
 } from "./macIconCacheRefresh";
 import { openInitialBackendWindow } from "./initialBackendWindowOpen";
 import {
-  isTrustedMediaPermissionRequest,
-  resolveMicrophonePermissionRequest,
-} from "./mediaPermissions";
-import {
   installResumableUpdateDownloader,
   type ResumableDownloaderTarget,
 } from "./resumableUpdateDownload";
@@ -197,7 +193,6 @@ import {
   shouldBroadcastDownloadProgress,
   shouldCheckForUpdatesOnForeground,
 } from "./updateState";
-import { registerDesktopVoiceTranscriptionHandler } from "./voiceTranscription";
 import { ShellWindowRegistry } from "./shellWindowRegistry";
 import { panelFocusState } from "./panelFocus";
 import { ThreadHomeWindow } from "./threadHomeWindow";
@@ -336,7 +331,6 @@ import {
 } from "./desktopStorageMigration";
 import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
 import { ComposerDraftJournal } from "./composerDraftJournal";
-import { resolveVoiceQaAudioInput } from "./voiceQaAudioInput";
 import {
   startDesktopAppRuntime,
   type DesktopAppRuntime,
@@ -533,17 +527,6 @@ if (desktopSmokeUserDataPath && Path.isAbsolute(desktopSmokeUserDataPath)) {
   // Keychain. The temporary profile still exercises safeStorage through Chromium's
   // purpose-built test keychain; normal Dev and production launches use the real one.
   app.commandLine.appendSwitch("use-mock-keychain");
-}
-const voiceQaAudioInput = resolveVoiceQaAudioInput(
-  process.env.PENKRA_VOICE_QA_WAV,
-);
-if (voiceQaAudioInput) {
-  app.commandLine.appendSwitch("no-sandbox");
-  app.commandLine.appendSwitch("use-fake-device-for-media-stream");
-  app.commandLine.appendSwitch(
-    "use-file-for-fake-audio-capture",
-    voiceQaAudioInput,
-  );
 }
 const userDataPath =
   desktopSmokeUserDataPath && Path.isAbsolute(desktopSmokeUserDataPath)
@@ -6056,70 +6039,6 @@ function registerIpcHandlers(): void {
     if (typeof id !== "string") throw new Error("Invalid composer asset id.");
     await composerDraftJournal.deleteAsset(id);
   });
-  ipcMain.handle(
-    IPC.composerDrafts.createVoice,
-    async (event, input: unknown) => {
-      requireMainRenderer(event);
-      if (!input || typeof input !== "object")
-        throw new Error("Invalid voice draft.");
-      const job = input as Parameters<
-        typeof composerDraftJournal.createVoice
-      >[0];
-      if (
-        typeof job.id !== "string" ||
-        typeof job.threadId !== "string" ||
-        typeof job.cwd !== "string" ||
-        typeof job.sampleRateHz !== "number" ||
-        typeof job.createdAt !== "string" ||
-        typeof job.updatedAt !== "string"
-      ) {
-        throw new Error("Invalid voice draft metadata.");
-      }
-      await composerDraftJournal.createVoice(job);
-    },
-  );
-  ipcMain.handle(
-    IPC.composerDrafts.appendVoice,
-    async (event, input: unknown) => {
-      requireMainRenderer(event);
-      if (!input || typeof input !== "object")
-        throw new Error("Invalid voice draft batch.");
-      const candidate = input as Record<string, unknown>;
-      if (
-        typeof candidate.id !== "string" ||
-        typeof candidate.sequence !== "number"
-      ) {
-        throw new Error("Invalid voice draft batch metadata.");
-      }
-      return composerDraftJournal.appendVoice({
-        id: candidate.id,
-        sequence: candidate.sequence,
-        bytes: composerBytesFromIpc(candidate.bytes),
-      });
-    },
-  );
-  ipcMain.handle(
-    IPC.composerDrafts.completeVoice,
-    async (event, id: unknown) => {
-      requireMainRenderer(event);
-      if (typeof id !== "string") throw new Error("Invalid voice draft id.");
-      return composerDraftJournal.completeVoice(id);
-    },
-  );
-  ipcMain.handle(IPC.composerDrafts.listVoices, async (event) => {
-    requireMainRenderer(event);
-    return composerDraftJournal.listVoices();
-  });
-  ipcMain.handle(IPC.composerDrafts.readVoice, async (event, id: unknown) => {
-    requireMainRenderer(event);
-    if (typeof id !== "string") throw new Error("Invalid voice draft id.");
-    return composerDraftJournal.readVoice(id);
-  });
-  ipcMain.handle(IPC.composerDrafts.deleteVoice, async (event, id: unknown) => {
-    requireMainRenderer(event);
-    if (typeof id !== "string") throw new Error("Invalid voice draft id.");
-    await composerDraftJournal.deleteVoice(id);
-  });
 
   ipcMain.removeAllListeners(IPC.storageMigration.read);
   ipcMain.on(IPC.storageMigration.read, (event: IpcMainEvent) => {
@@ -8502,29 +8421,6 @@ function registerIpcHandlers(): void {
       }),
   );
 
-  ipcMain.removeHandler(IPC.mediaRequestMicrophoneAccess);
-  ipcMain.handle(IPC.mediaRequestMicrophoneAccess, async (event) => {
-    if (
-      event.sender.isDestroyed() ||
-      !shellWindowRegistry.hasWebContents(event.sender)
-    ) {
-      return false;
-    }
-    if (
-      desktopPlatform.browserPermissions.microphone !== "macos-system-prompt"
-    ) {
-      return true;
-    }
-    const status = systemPreferences.getMediaAccessStatus("microphone");
-    const allowed = await resolveMicrophonePermissionRequest({
-      status,
-      askForAccess: () => systemPreferences.askForMediaAccess("microphone"),
-    });
-    console.info(
-      `[desktop-media] Explicit microphone access status=${status} allowed=${String(allowed)}.`,
-    );
-    return allowed;
-  });
   // Computer Use permissions (P57 step 5): read the real grants, never just a list entry.
   ipcMain.removeHandler(IPC.systemPermissionsGet);
   ipcMain.handle(IPC.systemPermissionsGet, (event) => {
@@ -8579,23 +8475,6 @@ function registerIpcHandlers(): void {
       throw new Error("Unknown system permission.");
     },
   );
-  ipcMain.removeHandler(IPC.powerSetVoiceActive);
-  ipcMain.handle(IPC.powerSetVoiceActive, (event, input: unknown) => {
-    if (
-      event.sender.isDestroyed() ||
-      !shellWindowRegistry.hasWebContents(event.sender)
-    ) {
-      return;
-    }
-    if (typeof input !== "boolean")
-      throw new Error("Invalid voice power state.");
-    activeWorkPowerBlocker.setVoice(event.sender.id, input);
-  });
-  registerDesktopVoiceTranscriptionHandler({
-    getBackendWsUrl: () =>
-      normalizeDesktopWsUrl(backendWsUrl) ??
-      resolveDesktopWsUrlFromEnv(process.env),
-  });
 }
 
 function getIconOption(): { icon: string } | Record<string, never> {
@@ -8812,7 +8691,7 @@ function createWindow(
     if (desktopSmokeUserDataPath) {
       void window.webContents
         .executeJavaScript(
-          "({ location: location.href, isSecureContext, hasMediaDevices: typeof navigator.mediaDevices !== 'undefined', hasGetUserMedia: typeof navigator.mediaDevices?.getUserMedia === 'function' })",
+          "({ location: location.href, isSecureContext })",
         )
         .then((capabilities) => {
           console.info(
@@ -8948,22 +8827,12 @@ function createWindow(
     );
   }
 
-  window.webContents.on(
-    "did-start-navigation",
-    (_event, _url, isInPlace, isMainFrame) => {
-      if (!isInPlace && isMainFrame) {
-        activeWorkPowerBlocker.releaseOwner(rendererOwnerId);
-      }
-    },
-  );
-
   window.on("closed", () => {
     appTabWindowFocusOrder.close(window.id);
     panelFocusState.delete(window.id);
     threadHomeWindow.close(window.id);
     appTabActivation.cancelWindow(rendererOwnerId);
     void releaseAppTabWindow(rendererOwnerId);
-    activeWorkPowerBlocker.releaseOwner(rendererOwnerId);
     spacesMenuStateByShellRendererId.delete(rendererOwnerId);
     shellWindowRegistry.delete(window);
     if (mainWindow === window) {
@@ -8982,7 +8851,6 @@ function createWindow(
  * crash reloading forever is worse than one blank window.
  */
 function attachRendererCrashRecovery(window: BrowserWindow): void {
-  const rendererOwnerId = window.webContents.id;
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;
   const clearReloadTimer = (): void => {
     if (reloadTimer === null) return;
@@ -8991,7 +8859,6 @@ function attachRendererCrashRecovery(window: BrowserWindow): void {
   };
 
   window.webContents.on("render-process-gone", (_event, details) => {
-    activeWorkPowerBlocker.releaseOwner(rendererOwnerId);
     const description = `reason=${details.reason} exitCode=${details.exitCode}`;
     writeDesktopLogHeader(`renderer process gone ${description}`);
     safeConsoleError(`[desktop] renderer process gone (${description})`);
@@ -9099,69 +8966,14 @@ function presentRendererCrashRecovery(
   rendererCrashDialogInFlight = task;
 }
 
-function configureMediaPermissions(): void {
-  for (const { targetSession, trustedRequester } of [
-    {
-      targetSession: session.defaultSession,
-      trustedRequester: (requester: WebContents) =>
-        shellWindowRegistry.hasWebContents(requester) ? requester : null,
-    },
-  ]) {
-    if (!targetSession) continue;
-
-    targetSession.setPermissionCheckHandler(
-      (webContents, permission, requestingOrigin, details) =>
-        permission === "fullscreen" ||
-        (permission === "media" &&
-        isTrustedMediaPermissionRequest(
-          webContents,
-          webContents ? trustedRequester(webContents) : null,
-          details,
-          requestingOrigin,
-        )),
-    );
-
-    targetSession.setPermissionRequestHandler(
-      (webContents, permission, callback, details) => {
-        // Element fullscreen (video controls) needs a user gesture; always allow.
-        if (permission === "fullscreen") {
-          callback(true);
-          return;
-        }
-        if (
-          permission !== "media" ||
-          !isTrustedMediaPermissionRequest(
-            webContents,
-            trustedRequester(webContents),
-            details,
-          )
-        ) {
-          callback(false);
-          return;
-        }
-
-        if (
-          desktopPlatform.browserPermissions.microphone ===
-          "macos-system-prompt"
-        ) {
-          const status = systemPreferences.getMediaAccessStatus("microphone");
-          void resolveMicrophonePermissionRequest({
-            status,
-            askForAccess: () =>
-              systemPreferences.askForMediaAccess("microphone"),
-          }).then((allowed) => {
-            console.info(
-              `[desktop-media] Microphone permission request status=${status} allowed=${String(allowed)}.`,
-            );
-            callback(allowed);
-          });
-          return;
-        }
-
-        callback(true);
-      },
-    );
-  }
+/** The shell needs only element fullscreen (video controls). Apps decide their own in AppSessionManager. */
+function configureShellPermissions(): void {
+  session.defaultSession.setPermissionCheckHandler(
+    (_webContents, permission) => permission === "fullscreen",
+  );
+  session.defaultSession.setPermissionRequestHandler(
+    (_webContents, permission, callback) => callback(permission === "fullscreen"),
+  );
 }
 
 /** P57: Penkra's Computer Use driver, shipped inside Penkra.app so macOS grants stay Penkra's. */
@@ -10205,7 +10017,7 @@ if (hasSingleInstanceLock) {
       configureAppIdentity();
       applyLegacyMacDockIcon();
       refreshMacIconCacheOnVersionChange();
-      configureMediaPermissions();
+      configureShellPermissions();
       configureApplicationMenu();
       try {
         registerDesktopProtocol();

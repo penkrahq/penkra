@@ -6,7 +6,7 @@
 import { APP_DATA_USAGE_DESCRIPTION, APPLE_EVENTS_USAGE_DESCRIPTION } from "./macos-privacy.ts";
 
 export const MICROPHONE_USAGE_DESCRIPTION =
-  "Penkra needs microphone access so you can record voice notes and transcribe them into the chat composer.";
+  "Penkra needs microphone access so websites and Apps you open in Penkra can use your microphone when you allow it.";
 export const MAC_ENTITLEMENTS_PATH = "apps/desktop/resources/entitlements.mac.plist";
 export const MAC_INHERITED_ENTITLEMENTS_PATH =
   "apps/desktop/resources/entitlements.mac.inherit.plist";

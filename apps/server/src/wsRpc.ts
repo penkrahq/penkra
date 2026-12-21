@@ -58,12 +58,10 @@ import { listProviderConnectionManifests } from "./provider/providerConnectionMa
 import { ProviderDiscoveryService } from "./provider/Services/ProviderDiscoveryService";
 import { ProviderCatalogService } from "./provider/Services/ProviderCatalog.ts";
 import { discoverSkillsCatalog, penkraSkillsDir } from "./provider/skillsCatalog";
-import { ProviderAdapterRegistry } from "./provider/Services/ProviderAdapterRegistry";
 import { ProviderHealth } from "./provider/Services/ProviderHealth";
 import { ProviderService } from "./provider/Services/ProviderService";
 import { ProviderConnectionLifecycle } from "./provider/Services/ProviderConnectionLifecycle";
 import { ProviderConnectionLoginCoordinator } from "./provider/Services/ProviderConnectionLoginCoordinator";
-import { ProviderLaunchResolver } from "./provider/Services/ProviderLaunchResolver";
 import { ProviderConnectionRepository } from "./persistence/Services/ProviderConnections";
 import { ProviderInstallationRepository } from "./persistence/Services/ProviderInstallations";
 import { ProviderUsage } from "./providerUsage/ProviderUsage.ts";
@@ -170,7 +168,6 @@ const makeWsRpcHandlersLayer = () =>
       const open = yield* Open;
       const path = yield* Path.Path;
       const projectionReadModelQuery = yield* ThreadReads;
-      const providerAdapterRegistry = yield* ProviderAdapterRegistry;
       const providerDiscoveryService = yield* ProviderDiscoveryService;
       const providerCatalog = yield* ProviderCatalogService;
       const localModels = yield* LocalModels;
@@ -179,7 +176,6 @@ const makeWsRpcHandlersLayer = () =>
       const providerService = yield* ProviderService;
       const providerConnectionLifecycle = yield* ProviderConnectionLifecycle;
       const providerConnectionLoginCoordinator = yield* ProviderConnectionLoginCoordinator;
-      const providerLaunchResolver = yield* ProviderLaunchResolver;
       const providerConnections = yield* ProviderConnectionRepository;
       const providerInstallations = yield* ProviderInstallationRepository;
       const lifecycleEvents = yield* ServerLifecycleEvents;
@@ -753,38 +749,6 @@ const makeWsRpcHandlersLayer = () =>
           ),
         [WS_METHODS.serverSubscribeProviderUsage]: (_, { client: { id: clientId } }) =>
           streamAdmission.guard(clientId, { key: "server.providerUsage" }, providerUsage.changes),
-        [WS_METHODS.serverTranscribeVoice]: (input) =>
-          rpcEffect(
-            Effect.gen(function* () {
-              const adapter = yield* providerAdapterRegistry.getByProvider(input.provider);
-              if (!adapter.transcribeVoice) {
-                return yield* Effect.fail(
-                  new Error(`Voice transcription is unavailable for provider '${input.provider}'.`),
-                );
-              }
-              const installation = (yield* providerInstallations.list()).find(
-                (candidate) =>
-                  candidate.harness === input.provider && candidate.lifecycle === "active",
-              );
-              if (!installation) {
-                return yield* Effect.fail(
-                  new Error("Voice transcription requires an active managed provider runtime."),
-                );
-              }
-              const managedLaunch = yield* providerLaunchResolver.resolveProfile({
-                harness: input.provider,
-                connectionId: input.connectionId,
-                installationId: installation.id,
-                internalProviderId: null,
-                nativeStateIdentity: `voice-transcription:${input.connectionId}`,
-              });
-              return yield* adapter.transcribeVoice({
-                ...input,
-                managedLaunch,
-              });
-            }),
-            "Voice transcription failed",
-          ),
         [WS_METHODS.subscribeServerLifecycle]: (_, { client: { id: clientId } }) =>
           streamAdmission.guard(
             clientId,

@@ -34,9 +34,6 @@ export interface DesktopPlatformAdapter {
     readonly externalRegistration: "none";
     readonly unresolvedAppIntent: "operating-system";
   };
-  readonly browserPermissions: {
-    readonly microphone: "macos-system-prompt" | "chromium-grant";
-  };
   readonly notifications: {
     readonly icon: "bundle" | "ico" | "png";
     readonly supportsDockOrTaskbarBadge: boolean;
@@ -84,7 +81,6 @@ const MACOS: DesktopPlatformAdapter = {
     externalRegistration: "none",
     unresolvedAppIntent: "operating-system",
   },
-  browserPermissions: { microphone: "macos-system-prompt" },
   notifications: { icon: "bundle", supportsDockOrTaskbarBadge: true },
   icons: {
     window: null,
@@ -126,7 +122,6 @@ const WINDOWS: DesktopPlatformAdapter = {
     externalRegistration: "none",
     unresolvedAppIntent: "operating-system",
   },
-  browserPermissions: { microphone: "chromium-grant" },
   notifications: { icon: "ico", supportsDockOrTaskbarBadge: true },
   icons: {
     window: "ico",
@@ -169,7 +164,6 @@ const LINUX: DesktopPlatformAdapter = {
     externalRegistration: "none",
     unresolvedAppIntent: "operating-system",
   },
-  browserPermissions: { microphone: "chromium-grant" },
   notifications: { icon: "png", supportsDockOrTaskbarBadge: true },
   icons: {
     window: "png",

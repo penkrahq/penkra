@@ -23,7 +23,6 @@ import {
   type ServerProviderStatusesUpdatedPayload,
   type ServerLifecycleStreamEvent,
   type ServerSettingsUpdatedPayload,
-  type ServerVoiceTranscriptionResult,
   CLEAN_CORE_WS_CHANNELS,
   ORCHESTRATION_WS_METHODS,
   type ContextMenuItem,
@@ -33,14 +32,12 @@ import {
   WS_METHODS,
   type WsWelcomePayload,
 } from "@penkra/contracts";
-import { VOICE_TRANSCRIPTION_UPLOAD_ROUTE_PATH } from "@penkra/shared/binaryTransfer";
 
 import { showConfirmDialogFallback } from "./confirmDialogFallback";
 import { showContextMenuFallback } from "./contextMenuFallback";
 import { requireHttpExternalUrl } from "./lib/externalUrl";
 import { WsTransport, type WsThreadStreamFailure } from "./wsTransport";
 import { emitWsCompatibilityIssue, emitWsTransportState } from "./wsTransportEvents";
-import { resolveWsHttpUrl } from "./lib/wsHttpUrl";
 import { applyProviderUsage, clearProviderUsage } from "./providerUsageStore";
 
 export type { WsThreadStreamFailure } from "./wsTransport";
@@ -145,46 +142,6 @@ async function requestAuthJson<T>(
     throw new Error(message);
   }
   return payload as T;
-}
-
-async function requestVoiceTranscriptionUpload(
-  input: Parameters<NativeApi["server"]["transcribeVoice"]>[0],
-) {
-  const desktopTranscription = window.desktopBridge?.voice?.transcribeWithServer;
-  if (desktopTranscription) {
-    return desktopTranscription(input);
-  }
-  const params = new URLSearchParams({
-    provider: input.provider,
-    connectionId: input.connectionId,
-    cwd: input.cwd,
-    mimeType: input.mimeType,
-    sampleRateHz: String(input.sampleRateHz),
-    durationMs: String(input.durationMs),
-    ...(input.threadId ? { threadId: input.threadId } : {}),
-  });
-  const decoded = atob(input.audioBase64);
-  const bytes = new Uint8Array(decoded.length);
-  for (let index = 0; index < decoded.length; index += 1) {
-    bytes[index] = decoded.charCodeAt(index);
-  }
-  const audioBody = new Blob([bytes], { type: input.mimeType });
-  const response = await fetch(
-    resolveWsHttpUrl(`${VOICE_TRANSCRIPTION_UPLOAD_ROUTE_PATH}?${params.toString()}`),
-    { method: "POST", credentials: "include", body: audioBody },
-  );
-  const payload = (await response.json().catch(() => null)) as
-    | ServerVoiceTranscriptionResult
-    | { readonly error?: unknown }
-    | null;
-  if (!response.ok || !payload || !("text" in payload)) {
-    const message =
-      payload && "error" in payload && typeof payload.error === "string"
-        ? payload.error
-        : `Voice transcription failed with status ${response.status}.`;
-    throw new Error(message);
-  }
-  return payload;
 }
 
 /**
@@ -456,7 +413,6 @@ export function createWsNativeApi(): NativeApi {
       },
       refreshProviders: () => transport.request(WS_METHODS.serverRefreshProviders),
       listProviderUsage: (input) => transport.request(WS_METHODS.serverListProviderUsage, input),
-      transcribeVoice: requestVoiceTranscriptionUpload,
     },
     remote: {
       subscribePairing: (onRequest, onError) => transport.subscribePairing(onRequest, onError),

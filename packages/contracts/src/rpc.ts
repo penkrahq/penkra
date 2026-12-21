@@ -72,8 +72,6 @@ import {
   ServerUpdateSettingsResult,
   ServerSpaceNavigationState,
   ServerUpdateSpaceNavigationStateInput,
-  ServerVoiceTranscriptionInput,
-  ServerVoiceTranscriptionResult,
 } from "./server";
 import {
   CleanCoreThreadRuntimeInput,
@@ -337,12 +335,6 @@ export const WsServerSubscribeProviderUsageRpc = Rpc.make(WS_METHODS.serverSubsc
   success: ServerProviderUsageChange,
   error: WsRpcError,
   stream: true,
-});
-
-export const WsServerTranscribeVoiceRpc = Rpc.make(WS_METHODS.serverTranscribeVoice, {
-  payload: ServerVoiceTranscriptionInput,
-  success: ServerVoiceTranscriptionResult,
-  error: WsRpcError,
 });
 
 export const WsSubscribeServerLifecycleRpc = Rpc.make(WS_METHODS.subscribeServerLifecycle, {
@@ -698,7 +690,6 @@ export const WsFeatureRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsServerListProviderUsageRpc,
   WsServerSubscribeProviderUsageRpc,
-  WsServerTranscribeVoiceRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeServerProviderStatusesRpc,

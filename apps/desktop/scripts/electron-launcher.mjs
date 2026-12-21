@@ -38,7 +38,7 @@ const APP_DISPLAY_NAME = desktopIdentity.displayName;
 const APP_BUNDLE_ID = desktopIdentity.bundleId;
 const LAUNCHER_VERSION = 12;
 const MICROPHONE_USAGE_DESCRIPTION =
-  "Penkra needs microphone access so you can record voice notes and transcribe them into the chat composer.";
+  "Penkra needs microphone access so websites and Apps you open in Penkra can use your microphone when you allow it.";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const desktopDir = resolve(__dirname, "..");

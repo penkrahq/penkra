@@ -25,8 +25,6 @@ import type {
   ProviderSession,
   ProviderSessionStartInput,
   RuntimeMode,
-  ServerVoiceTranscriptionInput,
-  ServerVoiceTranscriptionResult,
   ThreadId,
   ProviderTurnStartResult,
   TurnId,
@@ -111,10 +109,6 @@ export interface ProviderManagedLaunchContext {
 }
 
 export type ProviderAdapterSessionStartInput = ProviderSessionStartInput & {
-  readonly managedLaunch?: ProviderManagedLaunchContext;
-};
-
-export type ProviderAdapterVoiceTranscriptionInput = ServerVoiceTranscriptionInput & {
   readonly managedLaunch?: ProviderManagedLaunchContext;
 };
 
@@ -290,11 +284,4 @@ export interface ProviderAdapterShape<TError> {
     readonly model: string;
     readonly effort?: string;
   }) => Effect.Effect<boolean, TError>;
-
-  /**
-   * Transcribe one captured voice clip into plain text when supported.
-   */
-  readonly transcribeVoice?: (
-    input: ProviderAdapterVoiceTranscriptionInput,
-  ) => Effect.Effect<ServerVoiceTranscriptionResult, TError>;
 }

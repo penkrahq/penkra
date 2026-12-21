@@ -69,7 +69,6 @@ import {
 import { projectSearchEntriesQueryOptions } from "~/lib/projectReactQuery";
 import { serverConfigQueryOptions, serverQueryKeys } from "~/lib/serverReactQuery";
 import { saveDefaultConnection } from "~/lib/connectionDefaults";
-import { useRefreshProviderStatusesNow } from "~/hooks/useProviderStatusRefresh";
 import { SINGLE_CHAT_PANE_SCOPE_ID } from "~/lib/chatPaneScope";
 import {
   isThreadReadAcknowledgementDeferred,
@@ -271,7 +270,6 @@ import {
   deriveLatestContextWindowSnapshot,
   deriveSelectedContextWindowSnapshot,
 } from "../lib/contextWindow";
-import { useComposerVoiceController } from "./chat/useComposerVoiceController";
 import {
   composerFooterPlanForTier,
   resolveNextComposerFooterTier,
@@ -323,8 +321,6 @@ import { ComposerActionsEmptyThread } from "./middle-panel/composer-actions-empt
 import { EffortSelectorEmptyThread } from "./middle-panel/effort-selector-empty-thread/EffortSelectorEmptyThread";
 import { FolderPromptShared } from "./middle-panel/folder-prompt-shared/FolderPromptShared";
 import { ModelSelectorEmptyThread } from "./middle-panel/model-selector-empty-thread/ModelSelectorEmptyThread";
-import { ComposerVoiceButton } from "./chat/ComposerVoiceButton";
-import { VoiceRecorderShared } from "./middle-panel/voice-recorder-shared/VoiceRecorderShared";
 import { ComposerReferenceAttachments } from "./chat/ComposerReferenceAttachments";
 import { ComposerSlashStatusDialog } from "./chat/ComposerSlashStatusDialog";
 import { ContextWindowMeter } from "./chat/ContextWindowMeter";
@@ -551,18 +547,6 @@ function formatPastedTextTitleSeed(pastedTexts: ReadonlyArray<PastedTextDraft>):
 
 // Coalesce mention-path input to keep filesystem discovery from running per keystroke.
 const COMPOSER_PATH_QUERY_DEBOUNCE_MS = 120;
-const VOICE_RECORDER_ACTION_ARM_DELAY_MS = 250;
-
-function warnVoiceGuard(event: string, details?: Record<string, unknown>) {
-  if (!import.meta.env.DEV) {
-    return;
-  }
-  if (details) {
-    console.warn(`[voice] ${event}`, details);
-    return;
-  }
-  console.warn(`[voice] ${event}`);
-}
 
 interface ChatViewProps {
   threadId: ThreadId;
@@ -2564,24 +2548,6 @@ function ChatViewContent({
     dismissedProviderHealthBannerKeys.includes(activeProviderHealthBannerDismissalKey)
       ? null
       : activeProviderStatus;
-  const voiceConnectionId = useMemo(() => {
-    const snapshot = providerConnectionsQuery.data;
-    const savedConnectionId = stickyConnectionByProvider.codex;
-    if (savedConnectionId !== null && savedConnectionId !== undefined) {
-      return snapshot?.connections.some(
-        (connection) =>
-          connection.id === savedConnectionId &&
-          connection.harness === "codex" &&
-          connection.lifecycle === "active",
-      )
-        ? savedConnectionId
-        : undefined;
-    }
-    return snapshot?.connections.find(
-      (connection) => connection.harness === "codex" && connection.lifecycle === "active",
-    )?.id;
-  }, [providerConnectionsQuery.data, stickyConnectionByProvider.codex]);
-  const refreshProviderStatuses = useRefreshProviderStatusesNow();
   const modelPickerShortcutLabel = useMemo(
     () =>
       shortcutLabelForCommand(keybindings, "modelPicker.toggle") ??
@@ -2837,66 +2803,6 @@ function ChatViewContent({
       setIsModelPickerOpen(false);
     }
   }, []);
-  const voiceSendIntentRef = useRef<{ threadId: ThreadId } | null>(null);
-  const [voiceMessageToSend, setVoiceMessageToSend] = useState<{
-    threadId: ThreadId;
-    prompt: string;
-  } | null>(null);
-  const appendVoiceTranscriptToComposer = useCallback(
-    async (targetThreadId: ThreadId, transcript: string, voiceJobId: string) => {
-      const draftStore = useComposerDraftStore.getState();
-      const nextPrompt = draftStore.applyVoiceTranscript(targetThreadId, voiceJobId, transcript);
-      if (!nextPrompt) {
-        return;
-      }
-      if (targetThreadId !== threadId) {
-        return;
-      }
-      promptRef.current = nextPrompt;
-      setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));
-      setComposerTrigger(detectComposerTrigger(nextPrompt, nextPrompt.length));
-      scheduleComposerFocus();
-      if (voiceSendIntentRef.current?.threadId === targetThreadId) {
-        setVoiceMessageToSend({ threadId: targetThreadId, prompt: nextPrompt });
-      }
-    },
-    [scheduleComposerFocus, threadId],
-  );
-  const {
-    isVoiceRecording,
-    isVoiceTranscribing,
-    voiceWaveformLevels,
-    voiceRecordingDurationLabel,
-    showVoiceNotesControl,
-    startComposerVoiceRecording,
-    submitComposerVoiceRecording,
-    cancelComposerVoiceRecording,
-  } = useComposerVoiceController({
-    activeProject,
-    activeThreadId: activeThread?.id ?? null,
-    threadId,
-    connectionId: voiceConnectionId,
-    pendingUserInputCount: pendingUserInputs.length,
-    onTranscriptReady: appendVoiceTranscriptToComposer,
-    refreshVoiceStatus: refreshProviderStatuses,
-    actionArmDelayMs: VOICE_RECORDER_ACTION_ARM_DELAY_MS,
-    failureCopy: {
-      transcriptionFailedTitle: "Couldn't transcribe voice note",
-    },
-    onGuardWarning: warnVoiceGuard,
-  });
-  const sendComposerVoiceRecording = () => {
-    const intent = { threadId };
-    voiceSendIntentRef.current = intent;
-    void submitComposerVoiceRecording().finally(() => {
-      if (voiceSendIntentRef.current === intent) voiceSendIntentRef.current = null;
-    });
-  };
-  useLayoutEffect(() => {
-    return () => {
-      voiceSendIntentRef.current = null;
-    };
-  }, [threadId]);
   const addTerminalContextToDraft = useCallback(
     (selection: TerminalContextSelection) => {
       if (!activeThread) {
@@ -3738,10 +3644,10 @@ function ChatViewContent({
         void onInterrupt();
         return;
       }
-      const composerPickerShortcutActive =
-        !isVoiceRecording &&
-        !isVoiceTranscribing &&
-        canHandleComposerPickerShortcut(event, composerFormRef.current);
+      const composerPickerShortcutActive = canHandleComposerPickerShortcut(
+        event,
+        composerFormRef.current,
+      );
       const shortcutContext = {};
 
       const command = resolveShortcutCommand(event, keybindings, {
@@ -3750,7 +3656,6 @@ function ChatViewContent({
       if (!command) return;
 
       if (command === "composer.focus.toggle") {
-        if (isVoiceRecording || isVoiceTranscribing) return;
         event.preventDefault();
         event.stopPropagation();
         toggleComposerFocus();
@@ -3802,8 +3707,6 @@ function ChatViewContent({
     hasControllableTurn,
     handleModelPickerOpenChange,
     handleTraitsPickerOpenChange,
-    isVoiceRecording,
-    isVoiceTranscribing,
     scheduleComposerFocus,
     toggleComposerFocus,
     activeThread,
@@ -3811,24 +3714,6 @@ function ChatViewContent({
     selectedModel,
     selectableModelOptionsByProvider,
     onProviderModelSelect,
-  ]);
-
-  // Preserve the original "single mic button" contract:
-  // first click starts recording, the next click submits/transcribes.
-  const toggleComposerVoiceRecording = useCallback(() => {
-    if (isVoiceTranscribing) {
-      return;
-    }
-    if (isVoiceRecording) {
-      void submitComposerVoiceRecording();
-      return;
-    }
-    void startComposerVoiceRecording();
-  }, [
-    isVoiceRecording,
-    isVoiceTranscribing,
-    startComposerVoiceRecording,
-    submitComposerVoiceRecording,
   ]);
 
   // --- Composer attachment entry points -------------------------------------
@@ -4019,7 +3904,7 @@ function ChatViewContent({
     e?.preventDefault();
     const api = readNativeApi();
     const lateSendHandlers = lateComposerSendHandlersRef.current;
-    if (!api || !lateSendHandlers || !activeThread || isVoiceTranscribing) return false;
+    if (!api || !lateSendHandlers || !activeThread) return false;
     if (activePendingProgress && !saving) {
       const activeQuestion = activePendingProgress.activeQuestion;
       const liveComposerSnapshot = composerEditorRef.current?.readSnapshot() ?? null;
@@ -4768,19 +4653,6 @@ function ChatViewContent({
     onSendRef.current = onSend;
     savePromptRef.current = () => submitComposer("save");
   });
-
-  // Transcript delivery updates the draft first. Send only after transcription
-  // ends and the editor has committed that draft, through the ordinary send path.
-  useEffect(() => {
-    if (!voiceMessageToSend || isVoiceTranscribing) return;
-    setVoiceMessageToSend(null);
-    if (
-      voiceMessageToSend.threadId === threadId &&
-      promptRef.current === voiceMessageToSend.prompt
-    ) {
-      void onSendRef.current();
-    }
-  }, [isVoiceTranscribing, threadId, voiceMessageToSend]);
 
   useLayoutEffect(
     () =>
@@ -5989,22 +5861,6 @@ function ChatViewContent({
       </span>
     </>
   );
-  const idleComposerVoiceControl =
-    showVoiceNotesControl &&
-    pendingUserInputs.length === 0 &&
-    !isVoiceRecording &&
-    !isVoiceTranscribing ? (
-      <span className="inline-flex shrink-0 @max-[280px]:hidden" data-pencil-action="voice">
-        <ComposerVoiceButton
-          disabled={isConnecting || isSendBusy}
-          isRecording={isVoiceRecording}
-          isTranscribing={isVoiceTranscribing}
-          durationLabel={voiceRecordingDurationLabel}
-          onClick={toggleComposerVoiceRecording}
-        />
-      </span>
-    ) : null;
-
   const showComposerWorkflowRunCard = workflowRunState !== null;
 
   const composerSection =
@@ -6183,12 +6039,9 @@ function ChatViewContent({
                 >
                   <ComposerFooterActions
                     applicationLeading={renderComposerLeadingControls()}
-                    applicationTrailingExpands={isVoiceRecording || isVoiceTranscribing}
                     applicationTrailing={
                       <>
-                        {!isVoiceRecording &&
-                        !isVoiceTranscribing &&
-                        composerFooterControlsPlan.showContextMeter &&
+                        {composerFooterControlsPlan.showContextMeter &&
                         runtimeUsageContextWindow ? (
                           <ContextWindowMeter
                             usage={runtimeUsageContextWindow}
@@ -6197,34 +6050,8 @@ function ChatViewContent({
                             pendingWindowLabel={contextWindowSelectionStatus.pendingSelectedLabel}
                           />
                         ) : null}
-                        {!isVoiceRecording && !isVoiceTranscribing ? composerPickerControls : null}
-                        {showVoiceNotesControl && (isVoiceRecording || isVoiceTranscribing) ? (
-                          <>
-                            <VoiceRecorderShared
-                              disabled={isConnecting || isSendBusy}
-                              isTranscribing={isVoiceTranscribing}
-                              durationLabel={voiceRecordingDurationLabel}
-                              waveformLevels={voiceWaveformLevels}
-                              onCancel={() => {
-                                if (isVoiceRecording) {
-                                  void submitComposerVoiceRecording();
-                                  return;
-                                }
-                                cancelComposerVoiceRecording();
-                              }}
-                            />
-                            <ButtonSend
-                              type="button"
-                              disabled={isConnecting || isSendBusy || isVoiceTranscribing}
-                              aria-label={
-                                isVoiceTranscribing ? "Transcribing voice note" : "Send voice note"
-                              }
-                              onClick={sendComposerVoiceRecording}
-                            />
-                          </>
-                        ) : null}
-                        {isVoiceRecording || isVoiceTranscribing ? null : activePendingProgress &&
-                          !stopping ? (
+                        {composerPickerControls}
+                        {activePendingProgress && !stopping ? (
                           <Button
                             type="submit"
                             size="sm"
@@ -6244,7 +6071,6 @@ function ChatViewContent({
                           </Button>
                         ) : hasControllableTurn || stopping ? (
                           <>
-                            {idleComposerVoiceControl}
                             <ButtonSend
                               type="button"
                               visualState={stopping ? "stopping" : "stop"}
@@ -6258,7 +6084,6 @@ function ChatViewContent({
                           </>
                         ) : canShowContinue ? (
                           <>
-                            {idleComposerVoiceControl}
                             <ButtonSend
                               type="button"
                               visualState="play"
@@ -6267,27 +6092,19 @@ function ChatViewContent({
                               onClick={() => void onContinue()}
                             />
                           </>
-                        ) : pendingUserInputs.length === 0 &&
-                          !isVoiceRecording &&
-                          !isVoiceTranscribing ? (
+                        ) : pendingUserInputs.length === 0 ? (
                           <>
-                            {idleComposerVoiceControl}
                             <ButtonSend
                               type="submit"
                               disabled={
-                                isSendBusy ||
-                                isConnecting ||
-                                isVoiceTranscribing ||
-                                !composerSendState.hasSendableContent
+                                isSendBusy || isConnecting || !composerSendState.hasSendableContent
                               }
                               aria-label={
                                 isConnecting
                                   ? "Connecting"
-                                  : isVoiceTranscribing
-                                    ? "Transcribing voice note"
-                                    : isSendBusy
-                                      ? "Sending"
-                                      : "Send message"
+                                  : isSendBusy
+                                    ? "Sending"
+                                    : "Send message"
                               }
                             />
                           </>

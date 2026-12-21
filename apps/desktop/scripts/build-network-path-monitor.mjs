@@ -1,5 +1,5 @@
-// FILE: build-apple-speech-helper.mjs
-// Purpose: Builds macOS native helpers for development and release target architectures.
+// FILE: build-network-path-monitor.mjs
+// Purpose: Builds the macOS network path monitor for development and release target architectures.
 // Layer: Desktop build tooling
 
 import { spawnSync } from "node:child_process";
@@ -11,18 +11,9 @@ import { fileURLToPath } from "node:url";
 if (process.platform !== "darwin") process.exit(0);
 
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const helper = process.argv[2] === "network" ? "network" : "speech";
-const source = join(
-  desktopRoot,
-  "native",
-  "macos",
-  helper === "network" ? "PenkraNetworkPathMonitor.swift" : "PenkraSpeechTranscriber.swift",
-);
+const source = join(desktopRoot, "native", "macos", "PenkraNetworkPathMonitor.swift");
 const outputDirectory = join(desktopRoot, "resources", "native");
-const output = join(
-  outputDirectory,
-  helper === "network" ? "penkra-network-path-monitor" : "penkra-speech-transcriber",
-);
+const output = join(outputDirectory, "penkra-network-path-monitor");
 const requestedArch = process.env.PENKRA_DESKTOP_TARGET_ARCH?.trim() || process.arch;
 
 function run(command, args) {
@@ -49,7 +40,7 @@ function compile(arch, target) {
 
 mkdirSync(outputDirectory, { recursive: true });
 if (requestedArch === "universal") {
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "penkra-speech-helper-"));
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "penkra-network-path-monitor-"));
   try {
     const arm64 = join(temporaryDirectory, "arm64");
     const x64 = join(temporaryDirectory, "x64");

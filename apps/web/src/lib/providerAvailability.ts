@@ -53,9 +53,6 @@ export function normalizeProviderStatusForLocalConfig(input: {
       checkedAt: status.checkedAt,
       ...(status.authType ? { authType: status.authType } : {}),
       ...(status.authLabel ? { authLabel: status.authLabel } : {}),
-      ...(status.voiceTranscriptionAvailable !== undefined
-        ? { voiceTranscriptionAvailable: status.voiceTranscriptionAvailable }
-        : {}),
     };
   }
 

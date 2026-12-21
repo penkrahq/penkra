@@ -147,7 +147,7 @@ function warnIfAlphaAppRunning() {
   }
 
   console.error(
-    "[desktop-dev] Penkra is still running. Close it before testing voice in Penkra Dev, or you may be looking at the wrong app/runtime.",
+    "[desktop-dev] Penkra is still running. Close it before testing in Penkra Dev, or you may be looking at the wrong app/runtime.",
   );
   console.error(`[desktop-dev] Running Penkra process IDs: ${pids.join(", ")}`);
 }

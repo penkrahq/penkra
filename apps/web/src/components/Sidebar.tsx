@@ -92,7 +92,6 @@ import { persistAppStateNow, useStore } from "../store";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import type { Space } from "../types";
 import { useWorkspacePathsStore } from "../workspacePathsStore";
-import { useVoiceSessionCoordinatorStore } from "../voiceSessionCoordinator";
 import { subscribeToSpaceUiActions } from "../spaceUiEvents";
 import {
   DEBUG_FEATURE_FLAGS_MENU_STORAGE_KEY,
@@ -465,9 +464,6 @@ export default function Sidebar() {
   // both the click handler and the install-watchdog push only notifies once.
   const lastDesktopUpdateErrorToastSignatureRef = useRef<string | null>(null);
   const selectedThreadIds = useThreadSelectionStore((s) => s.selectedThreadIds);
-  const voiceRecordingThreadId = useVoiceSessionCoordinatorStore(
-    (state) => state.capture?.origin.threadId ?? null,
-  );
   const toggleThreadSelection = useThreadSelectionStore((s) => s.toggleThread);
   const rangeSelectTo = useThreadSelectionStore((s) => s.rangeSelectTo);
   const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
@@ -544,7 +540,6 @@ export default function Sidebar() {
       const status = thread ? resolveThreadStatusForSidebar(thread) : null;
       const workStatus = resolveVisibleThreadWorkStatus({
         status,
-        isRecording: threadId === voiceRecordingThreadId,
         projectedWorkStatus: thread?.workStatus,
       });
       recordSidebarLifecycleDiagnostic({
@@ -571,7 +566,6 @@ export default function Sidebar() {
     resolveThreadStatusForSidebar,
     sidebarThreads,
     activeSidebarThreadId,
-    voiceRecordingThreadId,
   ]);
 
   const clearThreadNotification = useCallback(
@@ -905,7 +899,6 @@ export default function Sidebar() {
         canArchiveSidebarThreads([
           resolveVisibleThreadWorkStatus({
             status: threadStatus,
-            isRecording: threadId === voiceRecordingThreadId,
             projectedWorkStatus: threadSummary.workStatus,
           }),
         ]);
@@ -982,7 +975,6 @@ export default function Sidebar() {
       projectCwdById,
       resolveThreadStatusForSidebar,
       sidebarThreadSummaryById,
-      voiceRecordingThreadId,
     ],
   );
   const handleMultiSelectContextMenu = useCallback(
@@ -998,7 +990,6 @@ export default function Sidebar() {
           if (!thread) return "attention";
           return resolveVisibleThreadWorkStatus({
             status: resolveThreadStatusForSidebar(thread),
-            isRecording: id === voiceRecordingThreadId,
             projectedWorkStatus: thread.workStatus,
           });
         }),
@@ -1049,7 +1040,6 @@ export default function Sidebar() {
       resolveThreadStatusForSidebar,
       selectedThreadIds,
       sidebarThreadSummaryById,
-      voiceRecordingThreadId,
     ],
   );
 
@@ -1346,7 +1336,6 @@ export default function Sidebar() {
       projectThreads.map((thread) =>
         resolveVisibleThreadWorkStatus({
           status: resolveThreadStatusForSidebar(thread),
-          isRecording: thread.id === voiceRecordingThreadId,
           projectedWorkStatus: thread.workStatus,
         }),
       ),
@@ -1874,10 +1863,7 @@ export default function Sidebar() {
     } = projectSidebarData;
     const hasProjectContent = projectThreads.length > 0 || canShowMoreThreads;
     const pagingKey = projectThreadListPagingKey(project);
-    const projectWorkStatus: ThreadWorkStatus = resolveSidebarWorkStatus(
-      projectStatus,
-      projectThreads.some((thread) => thread.id === voiceRecordingThreadId),
-    );
+    const projectWorkStatus: ThreadWorkStatus = resolveSidebarWorkStatus(projectStatus);
     const renamingThisFolder =
       inlineRenameEditor?.kind === "folder" && inlineRenameEditor.folderId === project.id;
     const existingFolderNames = folders
@@ -2011,7 +1997,6 @@ export default function Sidebar() {
     // to that transient rollup; a neutral/seen thread must render no icon.
     const workStatus: ThreadWorkStatus = resolveVisibleThreadWorkStatus({
       status: threadStatus,
-      isRecording: thread.id === voiceRecordingThreadId,
       projectedWorkStatus: thread.workStatus,
     });
     const harness =
@@ -2812,11 +2797,6 @@ export default function Sidebar() {
                 const spaceWorkStatus = resolveSidebarWorkStatus(
                   resolveProjectStatusIndicator(
                     spaceProjectData.map((projectData) => projectData.projectStatus),
-                  ),
-                  spaceProjectData.some((projectData) =>
-                    projectData.projectThreads.some(
-                      (thread) => thread.id === voiceRecordingThreadId,
-                    ),
                   ),
                 );
                 const editingThisSpace =

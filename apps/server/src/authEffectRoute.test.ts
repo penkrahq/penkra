@@ -128,7 +128,7 @@ async function withAuthEffectServer(
           Layer.succeed(ServerAuth, serverAuth),
           Layer.succeed(SessionCredentialService, makeSessionCredentialService()),
           Layer.succeed(ProviderAdapterRegistry, {
-            getByProvider: () => Effect.die("voice adapter not used in this test"),
+            getByProvider: () => Effect.die("provider adapter not used in this test"),
             listProviders: () => Effect.succeed([]),
           }),
           Layer.succeed(ProviderInstallationRepository, {

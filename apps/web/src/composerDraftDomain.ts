@@ -105,7 +105,6 @@ export interface ComposerSubmission {
 
 export interface ComposerThreadDraftState {
   prompt: string;
-  appliedVoiceJobIds?: string[] | undefined;
   // Non-null only while composer prompt-history browsing is active: the user's
   // real draft, kept safe while `prompt` temporarily holds a recalled history
   // entry. Restored (and cleared) when a browse is interrupted by a thread
@@ -202,7 +201,6 @@ export interface ComposerDraftStoreState {
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
   setPrompt: (threadId: ThreadId, prompt: string) => void;
   applyServerThreadDraft: (threadId: ThreadId, draft: ComposerThreadDraftState) => void;
-  applyVoiceTranscript: (threadId: ThreadId, jobId: string, transcript: string) => string | null;
   setPromptHistorySavedDraft: (
     threadId: ThreadId,
     savedDraft: ComposerPromptHistorySavedDraft | null,
@@ -363,7 +361,6 @@ export function removeProjectDraftMappingsForThread(
 export function createEmptyThreadDraft(): ComposerThreadDraftState {
   return {
     prompt: "",
-    appliedVoiceJobIds: [],
     promptHistorySavedDraft: null,
     images: [],
     files: [],
@@ -656,7 +653,6 @@ function clonePromptHistorySavedDraft(
 export function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
   return (
     draft.prompt.length === 0 &&
-    (draft.appliedVoiceJobIds?.length ?? 0) === 0 &&
     draft.promptHistorySavedDraft === null &&
     draft.images.length === 0 &&
     draft.files.length === 0 &&

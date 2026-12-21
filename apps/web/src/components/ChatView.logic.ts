@@ -4,7 +4,6 @@ import {
   type ModelSelection,
   type ModelSlug,
   type RuntimeMode,
-  type ServerProviderAuthStatus,
 } from "@penkra/contracts";
 import { isGenericChatThreadTitle } from "@penkra/shared/chatThreads";
 import { canContinueLatestTurn } from "@penkra/shared/turnContinuation";
@@ -388,88 +387,6 @@ export function revokeBlobPreviewUrl(previewUrl: string | undefined): void {
     return;
   }
   URL.revokeObjectURL(previewUrl);
-}
-
-export function appendVoiceTranscriptToPrompt(
-  currentPrompt: string,
-  transcript: string,
-): string | null {
-  const trimmedTranscript = transcript.trim();
-  if (trimmedTranscript.length === 0) {
-    return null;
-  }
-  return currentPrompt.trim().length === 0
-    ? trimmedTranscript
-    : `${currentPrompt.replace(/\s+$/, "")}\n${trimmedTranscript}`;
-}
-
-export function sanitizeVoiceErrorMessage(message: string): string {
-  const normalized = message.trim();
-  if (normalized.length === 0) {
-    return "The voice note could not be transcribed.";
-  }
-
-  const firstLine = normalized.split("\n")[0]?.trim() ?? normalized;
-  const withoutInlineStack = firstLine.replace(/\s+at file:\/\/.*$/s, "").trim();
-  const withoutRemoteMethodPrefix = withoutInlineStack.replace(
-    /^Error invoking remote method ['"][^'"]+['"]:\s*/i,
-    "",
-  );
-  const withoutRepeatedErrorPrefix = withoutRemoteMethodPrefix.replace(/^(Error:\s*)+/i, "").trim();
-
-  return withoutRepeatedErrorPrefix.length > 0
-    ? withoutRepeatedErrorPrefix
-    : "The voice note could not be transcribed.";
-}
-
-export function isVoiceAuthExpiredMessage(message: string): boolean {
-  return message.toLowerCase().includes("chatgpt connection is unavailable");
-}
-
-export function describeVoiceRecordingStartError(error: unknown): string {
-  const errorRecord =
-    typeof error === "object" && error !== null ? (error as Record<string, unknown>) : null;
-  const normalizedMessage =
-    typeof errorRecord?.message === "string" ? errorRecord.message.trim() : "";
-  const errorName = typeof errorRecord?.name === "string" ? errorRecord.name : "";
-
-  if (errorName === "NotAllowedError" || errorName === "PermissionDeniedError") {
-    return "Microphone access was denied. Enable it in macOS Privacy & Security > Microphone for Penkra, then try again.";
-  }
-  if (errorName === "NotFoundError" || errorName === "DevicesNotFoundError") {
-    return "No microphone was found. Connect one and try again.";
-  }
-  if (errorName === "NotReadableError" || errorName === "TrackStartError") {
-    return "The microphone is busy or unavailable right now. Close other audio apps and try again.";
-  }
-  if (errorName === "SecurityError") {
-    return "Microphone access is blocked in this environment.";
-  }
-  if (normalizedMessage.length > 0) {
-    return sanitizeVoiceErrorMessage(normalizedMessage);
-  }
-
-  return "The microphone could not be opened.";
-}
-
-export function deriveComposerVoiceState(input: {
-  authStatus: ServerProviderAuthStatus | null | undefined;
-  voiceTranscriptionAvailable: boolean | undefined;
-  isRecording: boolean;
-  isTranscribing: boolean;
-}): {
-  canRenderVoiceNotes: boolean;
-  canStartVoiceNotes: boolean;
-  showVoiceNotesControl: boolean;
-} {
-  const canRenderVoiceNotes = input.authStatus !== "unauthenticated";
-  const canStartVoiceNotes = canRenderVoiceNotes && input.voiceTranscriptionAvailable !== false;
-
-  return {
-    canRenderVoiceNotes,
-    canStartVoiceNotes,
-    showVoiceNotesControl: canRenderVoiceNotes || input.isRecording || input.isTranscribing,
-  };
 }
 
 export function resolveCommittedProviderModel(input: {

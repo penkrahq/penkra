@@ -25,7 +25,6 @@ import type {
   AuthSessionState,
   AuthWebSocketTokenResult,
 } from "./auth";
-import type { ProviderConnectionId } from "./baseSchemas";
 import type {
   ProjectCreateLocalFilePreviewGrantInput,
   ProjectCreateLocalFilePreviewGrantResult,
@@ -56,8 +55,6 @@ import type {
   ServerUpdateSettingsResult,
   ServerSpaceNavigationState,
   ServerUpdateSpaceNavigationStateInput,
-  ServerVoiceTranscriptionInput,
-  ServerVoiceTranscriptionResult,
 } from "./server";
 import type {
   OrchestrationImportThreadInput,
@@ -700,41 +697,6 @@ export interface DesktopComposerAssetDescriptor {
   committedBytes: number;
 }
 
-export interface DesktopVoiceDraftDescriptor {
-  id: string;
-  threadId: string;
-  providerThreadId?: string;
-  cwd: string;
-  sampleRateHz: number;
-  state: "recording" | "ready";
-  committedBytes: number;
-  lastSequence: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type VoiceTranscriptionBackend =
-  | {
-      kind: "apple-speech";
-      locale: string;
-    }
-  | {
-      kind: "codex-chatgpt";
-      connectionId: ProviderConnectionId;
-    };
-
-export interface DesktopVoiceTranscriptionCapabilities {
-  appleSpeech: { locale: string } | null;
-}
-
-export interface DesktopAppleVoiceTranscriptionInput {
-  locale: string;
-  mimeType: string;
-  sampleRateHz: number;
-  durationMs: number;
-  audioBase64: string;
-}
-
 export interface DesktopComposerDraftsBridge {
   writeAsset: (input: {
     id: string;
@@ -745,16 +707,6 @@ export interface DesktopComposerDraftsBridge {
   }) => Promise<DesktopComposerAssetDescriptor>;
   readAsset: (id: string) => Promise<Uint8Array | null>;
   deleteAsset: (id: string) => Promise<void>;
-  createVoice: (input: DesktopVoiceDraftDescriptor) => Promise<void>;
-  appendVoice: (input: {
-    id: string;
-    sequence: number;
-    bytes: Uint8Array;
-  }) => Promise<DesktopVoiceDraftDescriptor>;
-  completeVoice: (id: string) => Promise<DesktopVoiceDraftDescriptor>;
-  listVoices: () => Promise<DesktopVoiceDraftDescriptor[]>;
-  readVoice: (id: string) => Promise<Uint8Array | null>;
-  deleteVoice: (id: string) => Promise<void>;
 }
 
 export type DesktopSystemPermissionKind =
@@ -841,19 +793,11 @@ export interface DesktopBridge {
     isSupported: () => Promise<boolean>;
     show: (input: DesktopNotificationInput) => Promise<boolean>;
   };
-  media?: {
-    /** Resolve the native OS grant before Chromium opens the audio device. */
-    requestMicrophoneAccess: () => Promise<boolean>;
-  };
   systemPermissions?: {
     /** The real macOS grants Computer Use needs, read from the OS each call. */
     get: () => Promise<DesktopSystemPermissions>;
     /** Register Penkra in the pane's list if needed, then open that System Settings pane. */
     open: (permission: DesktopSystemPermissionKind) => Promise<void>;
-  };
-  power?: {
-    /** Report only this renderer's voice activity; server state owns thread work. */
-    setVoiceActive: (active: boolean) => Promise<void>;
   };
   threadApi?: {
     publishState(input: {
@@ -902,15 +846,6 @@ export interface DesktopBridge {
   storageMigration: {
     readSnapshot: () => PenkraStorageSnapshot | null;
     acknowledgeSnapshot: () => Promise<void>;
-  };
-  voice?: {
-    getCapabilities: () => Promise<DesktopVoiceTranscriptionCapabilities>;
-    transcribeWithApple: (
-      input: DesktopAppleVoiceTranscriptionInput,
-    ) => Promise<ServerVoiceTranscriptionResult>;
-    transcribeWithServer: (
-      input: ServerVoiceTranscriptionInput,
-    ) => Promise<ServerVoiceTranscriptionResult>;
   };
   browserUse: {
     onOpenRequest: (listener: () => void) => () => void;
@@ -1105,9 +1040,6 @@ export interface NativeApi {
     listProviderUsage: (
       input: ServerListProviderUsageInput,
     ) => Promise<ServerListProviderUsageResult>;
-    transcribeVoice: (
-      input: ServerVoiceTranscriptionInput,
-    ) => Promise<ServerVoiceTranscriptionResult>;
   };
   provider: {
     getCatalog: (

@@ -20,7 +20,6 @@ import { QueryClient, useQueryClient } from "@tanstack/react-query";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { DesktopWindowControls } from "../components/DesktopWindowControls";
-import { DesktopVoicePowerSync } from "../components/DesktopVoicePowerSync";
 import { DesktopThreadApiBridge } from "../components/DesktopThreadApiBridge";
 import { DesktopOnboardingGate } from "../components/onboarding/DesktopOnboardingGate";
 import { FeedbackDialog } from "../components/FeedbackDialog";
@@ -58,7 +57,6 @@ import {
   readLatestWsCompatibilityIssue,
 } from "../wsTransportEvents";
 import { invalidateProjectQueriesForWorkspaceChange } from "../lib/projectReactQuery";
-import { VoiceSessionCoordinatorProvider } from "../voiceSessionCoordinator";
 import { TaskCompletionNotifications } from "../notifications/taskCompletion";
 import { useWorkspacePathsStore } from "../workspacePathsStore";
 import {} from "../threadDerivation";
@@ -148,27 +146,24 @@ function RootRouteView() {
     <>
       <DesktopOnboardingGate>
         <ToastProvider position="top-center">
-          <VoiceSessionCoordinatorProvider>
-            <AnchoredToastProvider>
-              <DesktopVoicePowerSync />
-              <DesktopThreadApiBridge />
-              <ServerConfigUpdateNotifications />
-              <EventRouter />
-              <GlobalShortcutsDialog />
-              <GlobalFeedbackDialog />
-              <GlobalWhatsNewSurface />
-              <TaskCompletionNotifications />
-              <ConnectionDefaultsMigration />
-              <MobilePairingDialog />
-              {startupHydrated ? (
-                <Outlet />
-              ) : (
-                <div className="flex min-h-screen bg-background" role="status" aria-busy="true">
-                  <SplashScreen />
-                </div>
-              )}
-            </AnchoredToastProvider>
-          </VoiceSessionCoordinatorProvider>
+          <AnchoredToastProvider>
+            <DesktopThreadApiBridge />
+            <ServerConfigUpdateNotifications />
+            <EventRouter />
+            <GlobalShortcutsDialog />
+            <GlobalFeedbackDialog />
+            <GlobalWhatsNewSurface />
+            <TaskCompletionNotifications />
+            <ConnectionDefaultsMigration />
+            <MobilePairingDialog />
+            {startupHydrated ? (
+              <Outlet />
+            ) : (
+              <div className="flex min-h-screen bg-background" role="status" aria-busy="true">
+                <SplashScreen />
+              </div>
+            )}
+          </AnchoredToastProvider>
         </ToastProvider>
       </DesktopOnboardingGate>
       {desktopWindowControls}

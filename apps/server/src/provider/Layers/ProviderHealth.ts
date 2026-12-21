@@ -110,15 +110,6 @@ const providerCommandEnv = (provider: ProviderKind): NodeJS.ProcessEnv =>
 // Generic CLI-output parsing lives in ../providerCliOutput; Claude auth-status
 // interpretation lives in ../claudeAuthStatus.
 
-function resolveVoiceTranscriptionAvailability(
-  authMethod: string | undefined,
-): boolean | undefined {
-  if (!authMethod) {
-    return undefined;
-  }
-  return authMethod === "chatgpt" || authMethod === "chatgptAuthTokens";
-}
-
 // ── Subscription type detection ─────────────────────────────────────
 //
 // Walks arbitrary JSON output from `<provider> auth status` looking for a
@@ -274,7 +265,6 @@ function extractCodexAccountTypeFromOutput(result: CommandResult): string | unde
 export function parseAuthStatusFromOutput(result: CommandResult): {
   readonly status: ServerProviderStatusState;
   readonly authStatus: ServerProviderAuthStatus;
-  readonly voiceTranscriptionAvailable?: boolean;
   readonly message?: string;
 } {
   const parsedAuth = (() => {
@@ -303,13 +293,9 @@ export function parseAuthStatusFromOutput(result: CommandResult): {
   })();
 
   if (parsedAuth.auth === true) {
-    const voiceTranscriptionAvailable = resolveVoiceTranscriptionAvailability(
-      parsedAuth.authMethod,
-    );
     return {
       status: "ready",
       authStatus: "authenticated",
-      ...(voiceTranscriptionAvailable !== undefined ? { voiceTranscriptionAvailable } : {}),
     };
   }
   if (parsedAuth.auth === false) {
@@ -657,9 +643,6 @@ export const makeCheckCodexProviderStatus = (
       version: parsedVersion,
       ...(codexAuthType ? { authType: codexAuthType } : {}),
       ...(codexLabel ? { authLabel: codexLabel } : {}),
-      ...(parsed.voiceTranscriptionAvailable !== undefined
-        ? { voiceTranscriptionAvailable: parsed.voiceTranscriptionAvailable }
-        : {}),
       checkedAt,
       ...(parsed.message ? { message: parsed.message } : {}),
     } satisfies ServerProviderStatus;
@@ -995,7 +978,6 @@ export function providerStatusesEqual(
       status.authStatus === next.authStatus &&
       (status.authType ?? null) === (next.authType ?? null) &&
       (status.authLabel ?? null) === (next.authLabel ?? null) &&
-      status.voiceTranscriptionAvailable === next.voiceTranscriptionAvailable &&
       (status.version ?? null) === (next.version ?? null) &&
       (status.message ?? null) === (next.message ?? null)
     );

@@ -12,14 +12,11 @@ import {
   AuthCreatePairingCredentialInput,
   AuthRevokeClientSessionInput,
   AuthRevokePairingLinkInput,
-  SERVER_VOICE_TRANSCRIPTION_MAX_AUDIO_BYTES,
-  ProviderConnectionId,
   ThreadId,
 } from "@penkra/contracts";
 import {
   ATTACHMENT_CANCEL_ROUTE_PATH,
   ATTACHMENT_UPLOAD_ROUTE_PATH,
-  VOICE_TRANSCRIPTION_UPLOAD_ROUTE_PATH,
 } from "@penkra/shared/binaryTransfer";
 import { EDITOR_ICON_ROUTE_PATH } from "@penkra/shared/editorIcons";
 import { threadExportBlockedReason } from "@penkra/shared/threadExport";
@@ -41,12 +38,8 @@ import { deriveAuthClientMetadata } from "./auth/utils";
 import { ServerConfig, type ServerConfigShape } from "./config";
 import { resolveCachedEditorIcon } from "./editorAppIcons";
 import { LOCAL_IMAGE_ROUTE_PATH, resolveLocalPreviewFile } from "./localImageFiles.ts";
-import { createLogger } from "./logger";
 import { ProjectFaviconResolver } from "./project/Services/ProjectFaviconResolver";
 import { ThreadReads } from "./cleanCore/ThreadReads";
-import { ProviderAdapterRegistry } from "./provider/Services/ProviderAdapterRegistry";
-import { ProviderLaunchResolver } from "./provider/Services/ProviderLaunchResolver";
-import { ProviderInstallationRepository } from "./persistence/Services/ProviderInstallations";
 import { threadArchiveChunks, threadArchiveFileName } from "./orchestration/exportThreadArchive";
 import type { ServerReadiness } from "./server/readiness";
 import { isLoopbackHost } from "./startupAccess";
@@ -76,7 +69,6 @@ import {
 } from "./trustedOrigins";
 
 const PROJECT_FAVICON_CACHE_CONTROL = "public, max-age=3600";
-const voiceLog = createLogger("voice-transcription");
 const SITE_FAVICON_CACHE_CONTROL_SUCCESS = "public, max-age=86400"; // 24 h
 const SITE_FAVICON_CACHE_CONTROL_FALLBACK = "public, max-age=3600"; // 1 h (negative result)
 const EDITOR_ICON_CACHE_CONTROL_SUCCESS = "public, max-age=86400"; // 24 h
@@ -435,30 +427,6 @@ const readEffectJson = (
             override readonly cause = cause;
           })(message),
     ),
-  );
-};
-
-const readEffectBinary = (
-  request: HttpServerRequest.HttpServerRequest,
-  maxBytes: number,
-): Effect.Effect<
-  Uint8Array,
-  { readonly message: string; readonly status: number; readonly cause?: unknown }
-> => {
-  const declaredLength = Number(request.headers["content-length"] ?? "0");
-  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    return Effect.fail({ message: "Request body too large.", status: 413 as const });
-  }
-  return request.arrayBuffer.pipe(
-    Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(maxBytes)),
-    Effect.map((buffer) => new Uint8Array(buffer)),
-    Effect.mapError((cause) => ({
-      message: isBodyCapacityError(cause)
-        ? "Request body too large."
-        : "Could not read request body.",
-      status: isBodyCapacityError(cause) ? 413 : 400,
-      cause,
-    })),
   );
 };
 
@@ -1024,138 +992,6 @@ const binaryUploadEffectHandler = Effect.gen(function* () {
     );
   }
 
-  if (url.pathname === VOICE_TRANSCRIPTION_UPLOAD_ROUTE_PATH) {
-    const provider = url.searchParams.get("provider")?.trim() ?? "";
-    const connectionId = url.searchParams.get("connectionId")?.trim() ?? "";
-    const cwd = url.searchParams.get("cwd")?.trim() ?? "";
-    const threadId = url.searchParams.get("threadId")?.trim() || undefined;
-    const mimeType = url.searchParams.get("mimeType")?.trim() ?? "";
-    const sampleRateHz = Number(url.searchParams.get("sampleRateHz"));
-    const durationMs = Number(url.searchParams.get("durationMs"));
-    voiceLog.info("voice upload received", {
-      provider,
-      hasConnectionId: connectionId.length > 0,
-      hasThreadId: threadId !== undefined,
-      hasCwd: cwd.length > 0,
-      mimeType,
-      sampleRateHz,
-      durationMs,
-      contentLength: request.headers["content-length"] ?? null,
-      contentType: request.headers["content-type"] ?? null,
-    });
-    if (
-      !provider ||
-      !connectionId ||
-      !mimeType ||
-      !Number.isSafeInteger(sampleRateHz) ||
-      !Number.isSafeInteger(durationMs)
-    ) {
-      return HttpServerResponse.jsonUnsafe(
-        { error: "Voice transcription metadata is invalid." },
-        { status: 400, headers: corsHeaders },
-      );
-    }
-    const incomingRequest = NodeHttpServerRequest.toIncomingMessage(request);
-    const rawRequestState = () => ({
-      complete: incomingRequest.complete,
-      destroyed: incomingRequest.destroyed,
-      readableAborted: incomingRequest.readableAborted,
-      readableEnded: incomingRequest.readableEnded,
-      readableLength: incomingRequest.readableLength,
-      socketBytesRead: incomingRequest.socket.bytesRead,
-    });
-    incomingRequest.once("aborted", () =>
-      voiceLog.error("voice upload request aborted", rawRequestState()),
-    );
-    incomingRequest.once("end", () =>
-      voiceLog.info("voice upload request ended", rawRequestState()),
-    );
-    incomingRequest.once("error", (error) =>
-      voiceLog.error("voice upload request errored", {
-        ...rawRequestState(),
-        error: error.message,
-      }),
-    );
-    incomingRequest.once("close", () =>
-      voiceLog.info("voice upload request closed", rawRequestState()),
-    );
-    const bytes = yield* readEffectBinary(request, SERVER_VOICE_TRANSCRIPTION_MAX_AUDIO_BYTES).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() =>
-          voiceLog.error("voice upload body read failed", {
-            status: error.status,
-            error: error.message,
-            cause:
-              error.cause instanceof Error
-                ? error.cause.message
-                : error.cause === undefined
-                  ? null
-                  : String(error.cause),
-          }),
-        ),
-      ),
-      Effect.onExit((exit) =>
-        Effect.sync(() => {
-          if (exit._tag === "Failure") {
-            voiceLog.error("voice upload body read exited", {
-              cause: Cause.pretty(exit.cause),
-            });
-          }
-        }),
-      ),
-    );
-    voiceLog.info("voice upload body read", { audioBytes: bytes.byteLength });
-    const registry = yield* ProviderAdapterRegistry;
-    const adapter = yield* registry.getByProvider(provider as never);
-    if (!adapter.transcribeVoice) {
-      return HttpServerResponse.jsonUnsafe(
-        { error: `Voice transcription is unavailable for provider '${provider}'.` },
-        { status: 400, headers: corsHeaders },
-      );
-    }
-    const installations = yield* ProviderInstallationRepository;
-    const installation = (yield* installations.list()).find(
-      (candidate) => candidate.harness === provider && candidate.lifecycle === "active",
-    );
-    if (!installation) {
-      return HttpServerResponse.jsonUnsafe(
-        { error: "Voice transcription requires an active managed provider runtime." },
-        { status: 409, headers: corsHeaders },
-      );
-    }
-    const launchResolver = yield* ProviderLaunchResolver;
-    const managedLaunch = yield* launchResolver.resolveProfile({
-      harness: provider as never,
-      connectionId: ProviderConnectionId.make(connectionId),
-      installationId: installation.id,
-      internalProviderId: null,
-      nativeStateIdentity: `voice-transcription:${connectionId}`,
-    });
-    const result = yield* adapter
-      .transcribeVoice({
-        provider: provider as never,
-        connectionId: ProviderConnectionId.make(connectionId),
-        cwd: cwd || process.cwd(),
-        ...(threadId ? { threadId: ThreadId.make(threadId) } : {}),
-        mimeType,
-        sampleRateHz,
-        durationMs,
-        audioBase64: Buffer.from(bytes).toString("base64"),
-        managedLaunch,
-      })
-      .pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() =>
-            voiceLog.error("voice adapter failed", {
-              error: error instanceof Error ? error.message : String(error),
-            }),
-          ),
-        ),
-      );
-    voiceLog.info("voice upload completed", { textLength: result.text.length });
-    return HttpServerResponse.jsonUnsafe(result, { status: 200, headers: corsHeaders });
-  }
-
   return HttpServerResponse.text("Not Found", { status: 404, headers: corsHeaders });
 }).pipe(
   Effect.catch((error) => {
@@ -1183,10 +1019,7 @@ const binaryUploadEffectHandler = Effect.gen(function* () {
 
 export const binaryUploadEffectRouteLayer = Layer.merge(
   HttpRouter.add("*", ATTACHMENT_UPLOAD_ROUTE_PATH, binaryUploadEffectHandler),
-  Layer.merge(
-    HttpRouter.add("*", ATTACHMENT_CANCEL_ROUTE_PATH, binaryUploadEffectHandler),
-    HttpRouter.add("*", VOICE_TRANSCRIPTION_UPLOAD_ROUTE_PATH, binaryUploadEffectHandler),
-  ),
+  HttpRouter.add("*", ATTACHMENT_CANCEL_ROUTE_PATH, binaryUploadEffectHandler),
 );
 
 export const attachmentsEffectRouteLayer = HttpRouter.add(

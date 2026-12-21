@@ -208,15 +208,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     isSupported: () => ipcRenderer.invoke(IPC.notificationsIsSupported),
     show: (input) => ipcRenderer.invoke(IPC.notificationsShow, input),
   },
-  media: {
-    requestMicrophoneAccess: () => ipcRenderer.invoke(IPC.mediaRequestMicrophoneAccess),
-  },
   systemPermissions: {
     get: () => ipcRenderer.invoke(IPC.systemPermissionsGet),
     open: (permission) => ipcRenderer.invoke(IPC.systemPermissionsOpen, permission),
-  },
-  power: {
-    setVoiceActive: (active) => ipcRenderer.invoke(IPC.powerSetVoiceActive, active),
   },
   threadApi: {
     publishState: (input) => ipcRenderer.send(IPC.threadApiState, input),
@@ -237,12 +231,6 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     writeAsset: (input) => ipcRenderer.invoke(IPC.composerDrafts.writeAsset, input),
     readAsset: (id) => ipcRenderer.invoke(IPC.composerDrafts.readAsset, id),
     deleteAsset: (id) => ipcRenderer.invoke(IPC.composerDrafts.deleteAsset, id),
-    createVoice: (input) => ipcRenderer.invoke(IPC.composerDrafts.createVoice, input),
-    appendVoice: (input) => ipcRenderer.invoke(IPC.composerDrafts.appendVoice, input),
-    completeVoice: (id) => ipcRenderer.invoke(IPC.composerDrafts.completeVoice, id),
-    listVoices: () => ipcRenderer.invoke(IPC.composerDrafts.listVoices),
-    readVoice: (id) => ipcRenderer.invoke(IPC.composerDrafts.readVoice, id),
-    deleteVoice: (id) => ipcRenderer.invoke(IPC.composerDrafts.deleteVoice, id),
   },
   remoteAccess: {
     getState: () => ipcRenderer.invoke(IPC.remoteAccess.getState),
@@ -362,11 +350,6 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   storageMigration: {
     readSnapshot: () => ipcRenderer.sendSync(IPC.storageMigration.read),
     acknowledgeSnapshot: () => ipcRenderer.invoke(IPC.storageMigration.acknowledge),
-  },
-  voice: {
-    getCapabilities: () => ipcRenderer.invoke(IPC.voice.capabilities),
-    transcribeWithApple: (input) => ipcRenderer.invoke(IPC.voice.transcribeWithApple, input),
-    transcribeWithServer: (input) => ipcRenderer.invoke(IPC.voice.transcribeWithServer, input),
   },
   browserUse: {
     onOpenRequest: (listener) => {

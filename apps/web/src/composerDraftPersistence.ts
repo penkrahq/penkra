@@ -114,7 +114,6 @@ type PersistedComposerPromptHistorySavedDraft =
 
 const PersistedComposerThreadDraftState = Schema.Struct({
   prompt: Schema.String,
-  appliedVoiceJobIds: Schema.optionalKey(Schema.Array(Schema.String)),
   // Set only while composer prompt-history browsing is active: the user's real
   // draft snapshot, kept safe while `prompt` temporarily holds a recalled history entry.
   promptHistorySavedDraft: Schema.optionalKey(PersistedComposerPromptHistorySavedDraft),
@@ -760,7 +759,6 @@ export function toHydratedThreadDraft(
 
   return {
     prompt: persistedDraft.prompt,
-    appliedVoiceJobIds: [...(persistedDraft.appliedVoiceJobIds ?? [])],
     promptHistorySavedDraft: hydratePromptHistorySavedDraft(persistedDraft.promptHistorySavedDraft),
     images: hydrateImagesFromPersisted(persistedDraft.attachments),
     files: hydrateFilesFromPersisted(persistedDraft.files),
@@ -816,8 +814,7 @@ export interface ComposerDraftServerAttachment {
  * just text and attachments (operator decision, 2026-10-09). Pasted-text blocks,
  * file comments, mentions, skills, assistant selections and terminal contexts are
  * part of what is being composed, so they ride too, along with the pending model
- * selection and runtime mode. Only a live voice recording and prompt-history
- * browsing stay with the window.
+ * selection and runtime mode. Only prompt-history browsing stays with the window.
  */
 export interface ComposerDraftServerPayload {
   readonly prompt: string;
@@ -838,8 +835,8 @@ export interface ComposerDraftServerPayload {
 /**
  * Serialize one thread's whole composer draft for the server (`threads.draft`,
  * TODO 2.6). Attachment/file binaries stay in the shared assets store, so the
- * payload carries the {id, name, mimeType} reference only; voice recordings and
- * prompt-history browsing stay window-local.
+ * payload carries the {id, name, mimeType} reference only; prompt-history
+ * browsing stays window-local.
  */
 export function serializeComposerThreadDraft(
   draft: ComposerThreadDraftState,

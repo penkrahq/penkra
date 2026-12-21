@@ -15,7 +15,6 @@ import {
   type ProviderSendTurnInput,
   type ProviderSession,
   type ProviderRuntimeEvent,
-  type ServerVoiceTranscriptionResult,
   type ThreadTokenUsageSnapshot,
   type ProviderUserInputAnswers,
   RuntimeItemId,
@@ -1891,18 +1890,6 @@ const makeCodexAdapter = (options?: CodexAdapterLiveOptions) =>
           }),
       });
 
-    const transcribeVoice: NonNullable<CodexAdapterShape["transcribeVoice"]> = (input) =>
-      Effect.tryPromise({
-        try: () => manager.transcribeVoice(input),
-        catch: (cause) =>
-          new ProviderAdapterRequestError({
-            provider: PROVIDER,
-            method: "voice/transcribe",
-            detail: toMessage(cause, "voice/transcribe failed"),
-            cause,
-          }),
-      }).pipe(Effect.map((result) => result satisfies ServerVoiceTranscriptionResult));
-
     const runtimeEventQueue = yield* Queue.bounded<ProviderRuntimeEvent>(
       PROVIDER_ADAPTER_RUNTIME_EVENT_BUFFER_CAPACITY,
     );
@@ -2059,7 +2046,6 @@ const makeCodexAdapter = (options?: CodexAdapterLiveOptions) =>
       readUsage,
       catalogChanges: catalogChanges.stream(),
       probeTurnEndpoint,
-      transcribeVoice,
       streamEvents: Stream.fromQueue(runtimeEventQueue),
     } satisfies CodexAdapterShape;
   });

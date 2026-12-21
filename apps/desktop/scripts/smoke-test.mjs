@@ -120,12 +120,8 @@ function readRendererCapabilities() {
     stopChild();
     return;
   }
-  if (
-    !rendererCapabilities.isSecureContext ||
-    !rendererCapabilities.hasMediaDevices ||
-    !rendererCapabilities.hasGetUserMedia
-  ) {
-    smokeFailure = `Renderer lacks secure microphone APIs: ${JSON.stringify(rendererCapabilities)}`;
+  if (!rendererCapabilities.isSecureContext) {
+    smokeFailure = `Renderer is not a secure context: ${JSON.stringify(rendererCapabilities)}`;
   }
   clearTimeout(timeout);
   stopChild();

@@ -65,7 +65,6 @@
     "release:verify-registry-trust": "node scripts/verify-desktop-registry-trust-anchors.ts",
     "release:smoke:mac-update": "node scripts/smoke-mac-update-artifact.ts",
     "release:verify": "node scripts/penkra-release-verify.mjs",
-    "qa:voice:prepare": "node scripts/prepare-voice-qa-fixture.ts",
     "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules scripts/node_modules apps/*/dist apps/*/dist-electron packages/*/dist .turbo apps/*/.turbo packages/*/.turbo"
   },
   "devDependencies": {
