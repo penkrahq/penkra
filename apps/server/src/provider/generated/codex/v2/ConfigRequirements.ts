@@ -21,6 +21,7 @@ import type { OtelRequirements } from "./OtelRequirements";
 import type { ResidencyRequirement } from "./ResidencyRequirement";
 import type { SandboxMode } from "./SandboxMode";
 import type { WindowsSandboxImplementation } from "./WindowsSandboxImplementation";
+import type { WorkspaceAnnouncement } from "./WorkspaceAnnouncement";
 
 export type ConfigRequirements = {
   /**
@@ -43,6 +44,10 @@ export type ConfigRequirements = {
   cliAuthCredentialsStore: CliAuthCredentialsStoreMode | null;
   chatgptBaseUrl: string | null;
   additionalDeveloperInstructions: string | null;
+  /**
+   * Managed workspace announcements in display order.
+   */
+  workspaceAnnouncements: Array<WorkspaceAnnouncement> | null;
   allowedApprovalPolicies: Array<AskForApproval> | null;
   allowedApprovalsReviewers: Array<ApprovalsReviewer> | null;
   allowedSandboxModes: Array<SandboxMode> | null;

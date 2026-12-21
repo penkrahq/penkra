@@ -93,6 +93,10 @@ export type ThreadStartParams = {
    * provide a turn override. Only a sole selection is the default.
    */
   environments?: Array<TurnEnvironmentParams> | null;
+  /**
+   * Start a fresh ephemeral thread without inherited instructions, MCP or built-in tools.
+   */
+  isolatedDynamicTools?: boolean;
   dynamicTools?: Array<DynamicToolSpec> | null;
   /**
    * Capability roots selected for this thread by the hosting platform.
