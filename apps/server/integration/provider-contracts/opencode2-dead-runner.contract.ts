@@ -2,7 +2,9 @@
 // when the disk filled: "Failed to drain Session ... database or disk is full"). The adapter
 // depends on these facts (OpenCodeAdapter interruptTurn and stepTurnByMessageId):
 // - the session reads busy and never goes idle, and no failure event is sent;
-// - session.interrupt answers `interrupted: false` (nothing running in this process);
+// - session.interrupt answers 500 "Storage is full" while the disk is full (2.6; Stop reports
+//   the failure at once), and `interrupted: false` once there is space (nothing running in
+//   this process; Stop ends the turn);
 // - the next prompt revives the session, and first closes out the dead step
 //   (`session.step.failed` with the dead step's assistantMessageID) before delivering.
 // macOS only: a small disk image stands in for a full disk.
@@ -26,7 +28,7 @@ const run = (command: string, args: string[]) => {
 };
 
 it.runIf(process.platform === "darwin")(
-  "a runner that dies on a full disk: busy forever, interrupt answers false, next prompt recovers",
+  "a runner that dies on a full disk: busy forever, interrupt fails until the disk has space, then answers false, next prompt recovers",
   { timeout: 120_000 },
   async () => {
     const fixture = await contractFixture("opencode");
@@ -120,17 +122,19 @@ export default { id: "fill", setup: async (ctx) => {
       assert(deadStepId, "The fill tool never ran.");
       await sleep(5000);
 
-      // Dead runner: busy with no end, nothing to interrupt, no failure event.
+      // Dead runner: busy with no end, no failure event; Stop fails at once on the full disk.
       assert.equal(openCode2SessionBusy(await client.api.session.get({ sessionID: session.id })), true);
       assert.deepEqual(
         own().filter((e) => /^session\.(execution\.(succeeded|failed|interrupted)|step\.(ended|failed))$/.test(e.type)),
         [],
       );
-      assert.equal((await client.api.session.interrupt({ sessionID: session.id })).interrupted, false);
+      await assert.rejects(client.api.session.interrupt({ sessionID: session.id }), /UnexpectedStatus: 500/);
 
-      // Disk freed: still stuck until a new prompt, which closes out the dead step first.
+      // Disk freed: nothing to interrupt, and still stuck until a new prompt, which closes out
+      // the dead step first.
       await rm(filler, { force: true });
       await sleep(2000);
+      assert.equal((await client.api.session.interrupt({ sessionID: session.id })).interrupted, false);
       assert.equal(openCode2SessionBusy(await client.api.session.get({ sessionID: session.id })), true);
       const before = events.length;
       await client.api.session.prompt({ sessionID: session.id, text: "AGAIN" });
