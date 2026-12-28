@@ -12,6 +12,7 @@ import { it } from "vitest";
 import { contractFixture, listen } from "./support.ts";
 import { Cause } from "effect";
 import { isClaudeMissingResumeConversationCause } from "../../src/provider/claudeErrorClassifier.ts";
+import { claudeContextWindowTokens } from "../../src/provider/claudeTokenUsage.ts";
 import { parseClaudeAuthStatusFromOutput } from "../../src/provider/claudeAuthStatus.ts";
 
 it("classifies the pinned CLI's signed-out auth JSON", async () => {
@@ -49,6 +50,55 @@ it("classifies the pinned CLI's signed-out auth JSON", async () => {
         stderr: "Unrelated tool authentication required",
       }).authStatus,
       "unauthenticated",
+    );
+  } finally {
+    await fixture.close();
+  }
+});
+
+it("offers only models whose context window Penkra knows, and honors that window", async () => {
+  const fixture = await contractFixture("claudeAgent");
+  const start = (model: string | undefined, config: string) =>
+    query({
+      prompt: (async function* (): AsyncGenerator<SDKUserMessage> {
+        await new Promise(() => {});
+      })(),
+      options: {
+        cwd: fixture.root,
+        pathToClaudeCodeExecutable: fixture.binary,
+        settingSources: [],
+        ...(model
+          ? {
+              model,
+              settings: {
+                autoCompactEnabled: true,
+                autoCompactWindow: claudeContextWindowTokens(model)!,
+              },
+            }
+          : {}),
+        env: fixture.environment("source", {
+          ANTHROPIC_API_KEY: "contract-only",
+          CLAUDE_CONFIG_DIR: path.join(fixture.root, config),
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        }),
+      },
+    });
+  try {
+    const listing = start(undefined, "models");
+    const offered = await listing.supportedModels().finally(() => listing.close());
+    const models = [...new Set(offered.map((row) => row.resolvedModel ?? row.value))];
+    assert(models.length > 0);
+    assert.deepEqual(
+      models.filter((model) => claudeContextWindowTokens(model) === undefined),
+      [],
+      "Add these models' published context windows to claudeTokenUsage.ts",
+    );
+    await Promise.all(
+      models.map(async (model) => {
+        const session = start(model, `window-${model}`);
+        const usage = await session.getContextUsage().finally(() => session.close());
+        assert.equal(usage.rawMaxTokens, claudeContextWindowTokens(model), model);
+      }),
     );
   } finally {
     await fixture.close();

@@ -148,7 +148,7 @@ import {
   resolveClaudeApiModelIdContextWindowMaxTokens,
   resolveClaudeEffectiveContextBudget,
   resolveEffectiveClaudeContextWindow,
-  resolveSelectedClaudeAutoCompactWindow,
+  claudeContextWindowTokens,
   snapshotFromClaudeContextUsage,
   stripClaudeContextWindowSuffix,
 } from "../claudeTokenUsage.ts";
@@ -532,13 +532,14 @@ function mapSupportedModels(models: ModelInfo[]): ProviderListModelsResult {
       continue;
     }
 
+    const contextWindowOptions = compactionThresholdOptions(claudeContextWindowTokens(slug) ?? 0);
     const descriptor: ProviderListModelsResult["models"][number] = {
       slug,
       name: claudeModelDisplayName(model, slug, defaultModelSlug === slug),
-      ...(/^(?:claude-fable-5-1|claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5)$/u.test(slug)
+      ...(contextWindowOptions.length > 0
         ? {
-            contextWindowOptions: compactionThresholdOptions(1_000_000),
-            defaultContextWindow: "400000",
+            contextWindowOptions,
+            defaultContextWindow: contextWindowOptions.find((option) => option.isDefault)?.value,
           }
         : {}),
       ...(defaultModelSlug === slug ? { isDefault: true as const } : {}),
@@ -4351,16 +4352,8 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
         const modelSelection =
           input.modelSelection?.provider === "claudeAgent" ? input.modelSelection : undefined;
         const requestedEffort = trimOrNull(modelSelection?.options?.effort ?? null);
-        const requestedAutoCompactWindow = trimOrNull(
-          modelSelection?.options?.autoCompactWindow ??
-            modelSelection?.options?.contextWindow ??
-            null,
-        );
         const effectiveClaudeModel = modelSelection?.model ?? getDefaultModel("claudeAgent");
-        const requestedAutoCompactWindowTokens = resolveSelectedClaudeAutoCompactWindow(
-          effectiveClaudeModel,
-          requestedAutoCompactWindow,
-        );
+        const requestedAutoCompactWindowTokens = claudeContextWindowTokens(effectiveClaudeModel);
         const apiModelId = modelSelection ? resolveApiModelId(modelSelection) : undefined;
         const effort = requestedEffort;
         const fastMode = modelSelection?.options?.fastMode === true;
@@ -4847,10 +4840,7 @@ function makeClaudeAdapter(options?: ClaudeAdapterLiveOptions) {
         const context = yield* requireSession(input.threadId);
         const modelSelection =
           input.modelSelection?.provider === "claudeAgent" ? input.modelSelection : undefined;
-        const requestedAutoCompactWindow = resolveSelectedClaudeAutoCompactWindow(
-          modelSelection?.model,
-          modelSelection?.options?.autoCompactWindow ?? modelSelection?.options?.contextWindow,
-        );
+        const requestedAutoCompactWindow = claudeContextWindowTokens(modelSelection?.model);
 
         if (context.turnState) {
           // Auto-close a stale synthetic turn (from background agent responses

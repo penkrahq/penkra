@@ -136,12 +136,32 @@ export function resolveClaudeApiModelIdContextWindowMaxTokens(
   );
 }
 
-export function resolveSelectedClaudeAutoCompactWindow(
-  _model: string | null | undefined,
-  _selectedAutoCompactWindow: string | null | undefined,
-): number | undefined {
-  // Legacy draft selections must not impose a smaller window on a new turn.
-  return undefined;
+/**
+ * Published context windows (platform.claude.com, "All models"). Claude's model
+ * list does not carry them. claude.contract.ts fails a provider bump when Claude
+ * offers a model that is missing here or whose size differs.
+ */
+const CLAUDE_CONTEXT_WINDOWS: Readonly<Record<string, number>> = {
+  "claude-fable-5-2": 1_000_000,
+  "claude-fable-5-1": 1_000_000,
+  "claude-fable-5": 1_000_000,
+  "claude-opus-5-6": 1_000_000,
+  "claude-opus-5-5": 1_000_000,
+  "claude-opus-5": 1_000_000,
+  "claude-opus-4-8": 1_000_000,
+  "claude-sonnet-5-6": 1_000_000,
+  "claude-sonnet-5-5": 1_000_000,
+  "claude-sonnet-5": 1_000_000,
+  "claude-haiku-5-5": 1_000_000,
+};
+
+/**
+ * The model's full window. Passed to Claude as its auto-compact window so an
+ * account-tuned smaller default does not override the size chosen in Penkra,
+ * which compacts between messages. Claude reads it only when it starts.
+ */
+export function claudeContextWindowTokens(model: string | null | undefined): number | undefined {
+  return model ? CLAUDE_CONTEXT_WINDOWS[stripClaudeContextWindowSuffix(model)] : undefined;
 }
 
 export function resolveEffectiveClaudeContextWindow(input: {
