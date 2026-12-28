@@ -21,6 +21,7 @@ import type { CommandExecutionStatus } from "./CommandExecutionStatus";
 import type { DynamicToolCallOutputContentItem } from "./DynamicToolCallOutputContentItem";
 import type { DynamicToolCallStatus } from "./DynamicToolCallStatus";
 import type { FileUpdateChange } from "./FileUpdateChange";
+import type { FunctionCallOutputKind } from "./FunctionCallOutputKind";
 import type { HookPromptFragment } from "./HookPromptFragment";
 import type { McpAppUi } from "./McpAppUi";
 import type { McpToolCallAppContext } from "./McpToolCallAppContext";
@@ -28,6 +29,7 @@ import type { McpToolCallError } from "./McpToolCallError";
 import type { McpToolCallResult } from "./McpToolCallResult";
 import type { McpToolCallStatus } from "./McpToolCallStatus";
 import type { MemoryCitation } from "./MemoryCitation";
+import type { MessageFileEnvironment } from "./MessageFileEnvironment";
 import type { PatchApplyStatus } from "./PatchApplyStatus";
 import type { SubAgentActivityKind } from "./SubAgentActivityKind";
 import type { UserInput } from "./UserInput";
@@ -56,12 +58,24 @@ export type ThreadItem = {
       memoryCitation: MemoryCitation | null;
       delivery: AgentMessageDelivery | null;
       questions: Array<AsyncUserInputQuestion> | null;
+      /**
+       * File location captured with this message. Older history may lack this information.
+       */
+      fileEnvironment: MessageFileEnvironment | null;
     }
   | {
       type: "functionCallOutput";
       id: string;
       name: string;
       namespace: string | null;
+      /**
+       * Sender-provided classification. Absent or null for unclassified outputs.
+       */
+      kind?: FunctionCallOutputKind | null;
+      /**
+       * A delivery to an active turn can be a prompt, but cannot open its summary.
+       */
+      isSteer?: boolean;
       output: FunctionCallOutputBody;
     }
   | { type: "plan"; id: string; text: string }

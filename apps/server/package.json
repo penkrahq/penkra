@@ -25,13 +25,13 @@
     "test": "vitest run --maxWorkers=5 --fileParallelism --silent=passed-only"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.354",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "@anthropic-ai/sdk": "^0.100.0",
     "@effect/platform-node": "catalog:",
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
-    "@opencode/client": "2.6.6",
+    "@opencode/client": "2.6.7",
     "@penkra/sdk": "workspace:*",
     "@pierre/diffs": "^1.2.12",
     "@xterm/headless": "^6.0.0",

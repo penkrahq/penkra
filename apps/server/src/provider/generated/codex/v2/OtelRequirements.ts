@@ -17,5 +17,6 @@ export type OtelRequirements = {
   trace_exporter: OtelExporter | null;
   metrics_exporter: OtelExporter | null;
   span_attributes: { [key in string]?: string } | null;
+  resource_attributes: { [key in string]?: string } | null;
   tracestate: { [key in string]?: { [key in string]?: string } } | null;
 };

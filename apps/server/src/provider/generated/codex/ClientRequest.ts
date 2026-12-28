@@ -31,6 +31,7 @@ import type { ConfigBatchWriteParams } from "./v2/ConfigBatchWriteParams";
 import type { ConfigReadParams } from "./v2/ConfigReadParams";
 import type { ConfigValueWriteParams } from "./v2/ConfigValueWriteParams";
 import type { ConsumeAccountRateLimitResetCreditParams } from "./v2/ConsumeAccountRateLimitResetCreditParams";
+import type { DismissOrganizationMessageParams } from "./v2/DismissOrganizationMessageParams";
 import type { EnvironmentAddParams } from "./v2/EnvironmentAddParams";
 import type { EnvironmentInfoParams } from "./v2/EnvironmentInfoParams";
 import type { EnvironmentStatusParams } from "./v2/EnvironmentStatusParams";
@@ -449,6 +450,11 @@ export type ClientRequest =
       params: AccountVoiceSettingsWriteParams;
     }
   | { method: "account/workspaceMessages/read"; id: RequestId; params: undefined }
+  | {
+      method: "account/organizationMessages/dismiss";
+      id: RequestId;
+      params: DismissOrganizationMessageParams;
+    }
   | {
       method: "account/sendAddCreditsNudgeEmail";
       id: RequestId;
