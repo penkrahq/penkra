@@ -12,6 +12,7 @@ import {
   MICROPHONE_USAGE_DESCRIPTION,
   NODE_PTY_ASAR_UNPACK_GLOBS,
   PARCEL_WATCHER_ASAR_UNPACK_GLOBS,
+  SPEECH_ENGINE_ASAR_UNPACK_GLOBS,
   REQUIRED_APPS_EXTRA_RESOURCE,
   PENKRA_ELECTRON_FUSES,
 } from "./lib/desktop-platform-build-config.ts";
@@ -43,6 +44,7 @@ describe("createDesktopPlatformBuildConfig", () => {
     assert.deepStrictEqual(config.asarUnpack, [
       ...NODE_PTY_ASAR_UNPACK_GLOBS,
       ...PARCEL_WATCHER_ASAR_UNPACK_GLOBS,
+      ...SPEECH_ENGINE_ASAR_UNPACK_GLOBS,
     ]);
     assert.deepStrictEqual(config.extraResources, [
       REQUIRED_APPS_EXTRA_RESOURCE,
@@ -114,6 +116,7 @@ describe("createDesktopPlatformBuildConfig", () => {
     assert.deepStrictEqual(config.asarUnpack, [
       ...NODE_PTY_ASAR_UNPACK_GLOBS,
       ...PARCEL_WATCHER_ASAR_UNPACK_GLOBS,
+      ...SPEECH_ENGINE_ASAR_UNPACK_GLOBS,
     ]);
   });
 

@@ -201,6 +201,8 @@ export interface ComposerDraftStoreState {
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
   setPrompt: (threadId: ThreadId, prompt: string) => void;
   applyServerThreadDraft: (threadId: ThreadId, draft: ComposerThreadDraftState) => void;
+  /** Adds spoken text after what the draft holds and returns the new prompt. */
+  appendVoiceTranscript: (threadId: ThreadId, transcript: string) => string;
   setPromptHistorySavedDraft: (
     threadId: ThreadId,
     savedDraft: ComposerPromptHistorySavedDraft | null,

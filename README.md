@@ -58,6 +58,7 @@ Penkra includes tools that agent threads can use out of the box:
 - **Terminal** — full terminal access via xterm.js with GPU rendering
 - **File operations** — read, write, and search files with proper scoping
 - **Git integration** — view diffs, stage changes, and commit
+- **Voice notes** — speak into the composer; audio is turned into text on your computer
 - **Scheduling** — set timers, cron jobs, and automation policies
 
 ## For developers

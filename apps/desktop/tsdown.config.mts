@@ -49,6 +49,15 @@ export default defineConfig([
   },
   {
     ...shared,
+    entry: ["src/speechEngineRunner.ts"],
+    // The engine's library can only be imported as an ES module.
+    format: "esm",
+    outExtensions: () => ({ js: ".mjs" }),
+    platform: "node",
+    outputOptions: { codeSplitting: false },
+  },
+  {
+    ...shared,
     entry: ["src/preload.ts"],
     // Electron sandboxed preloads cannot require build-time sibling chunks.
     // Keep every preload self-contained even when more shared imports are added.

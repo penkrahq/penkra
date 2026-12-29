@@ -6,7 +6,7 @@
 import { APP_DATA_USAGE_DESCRIPTION, APPLE_EVENTS_USAGE_DESCRIPTION } from "./macos-privacy.ts";
 
 export const MICROPHONE_USAGE_DESCRIPTION =
-  "Penkra needs microphone access so websites and Apps you open in Penkra can use your microphone when you allow it.";
+  "Penkra needs microphone access to turn your voice into text on this Mac, and for websites and Apps you open in Penkra when you allow it.";
 export const MAC_ENTITLEMENTS_PATH = "apps/desktop/resources/entitlements.mac.plist";
 export const MAC_INHERITED_ENTITLEMENTS_PATH =
   "apps/desktop/resources/entitlements.mac.inherit.plist";
@@ -17,6 +17,23 @@ export const PARCEL_WATCHER_ASAR_UNPACK_GLOBS = [
   "node_modules/@parcel/watcher/**",
   "node_modules/@parcel/watcher-*/**",
 ] as const;
+/** The speech engine loads its native libraries by path, which cannot reach inside the archive. */
+export const SPEECH_ENGINE_ASAR_UNPACK_GLOBS = [
+  "apps/desktop/dist-electron/speechEngineRunner.mjs",
+  "node_modules/transcribe-cpp/**",
+  "node_modules/@transcribe-cpp/**",
+  "node_modules/koffi/**",
+  "node_modules/@koromix/**",
+] as const;
+/**
+ * The speech engine needs a recent Visual C++ runtime and crashes on an old one. Windows looks
+ * beside Penkra.exe first, so the build machine's copy ships there.
+ */
+export const WINDOWS_CPP_RUNTIME_EXTRA_FILES = [
+  "msvcp140.dll",
+  "vcruntime140.dll",
+  "vcruntime140_1.dll",
+].map((file) => ({ from: `C:/Windows/System32/${file}`, to: file }));
 export const REQUIRED_APPS_EXTRA_RESOURCE = {
   from: "apps/desktop/prod-resources/required-apps",
   to: "required-apps",
@@ -65,7 +82,11 @@ export function createDesktopPlatformBuildConfig(
   input: CreateDesktopPlatformBuildConfigInput,
 ): DesktopPlatformBuildConfig {
   const nativePackaging = {
-    asarUnpack: [...NODE_PTY_ASAR_UNPACK_GLOBS, ...PARCEL_WATCHER_ASAR_UNPACK_GLOBS],
+    asarUnpack: [
+      ...NODE_PTY_ASAR_UNPACK_GLOBS,
+      ...PARCEL_WATCHER_ASAR_UNPACK_GLOBS,
+      ...SPEECH_ENGINE_ASAR_UNPACK_GLOBS,
+    ],
     extraResources: [REQUIRED_APPS_EXTRA_RESOURCE, BROWSER_EXTENSIONS_EXTRA_RESOURCE],
   };
 
@@ -77,6 +98,7 @@ export function createDesktopPlatformBuildConfig(
     }
     return {
       ...nativePackaging,
+      extraFiles: WINDOWS_CPP_RUNTIME_EXTRA_FILES,
       win: {
         target: [input.target],
         icon: "icon.ico",

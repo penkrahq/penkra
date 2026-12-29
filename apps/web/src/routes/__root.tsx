@@ -20,6 +20,7 @@ import { QueryClient, useQueryClient } from "@tanstack/react-query";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { DesktopWindowControls } from "../components/DesktopWindowControls";
+import { DesktopVoicePowerSync } from "../components/DesktopVoicePowerSync";
 import { DesktopThreadApiBridge } from "../components/DesktopThreadApiBridge";
 import { DesktopOnboardingGate } from "../components/onboarding/DesktopOnboardingGate";
 import { FeedbackDialog } from "../components/FeedbackDialog";
@@ -147,6 +148,7 @@ function RootRouteView() {
       <DesktopOnboardingGate>
         <ToastProvider position="top-center">
           <AnchoredToastProvider>
+            <DesktopVoicePowerSync />
             <DesktopThreadApiBridge />
             <ServerConfigUpdateNotifications />
             <EventRouter />

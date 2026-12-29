@@ -5,7 +5,7 @@ import { ThreadRowInlineEdit } from "./ThreadRowInlineEdit";
 const meta = {
   component: ThreadRowInlineEdit,
   args: {
-    defaultValue: "Investigate sync state",
+    defaultValue: "Investigate voice state",
     onCancel: () => undefined,
     onSubmit: () => undefined,
   },

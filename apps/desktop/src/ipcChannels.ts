@@ -37,8 +37,10 @@ export const DESKTOP_IPC_CHANNELS = {
   updateInstall: "desktop:update-install",
   notificationsIsSupported: "desktop:notifications-is-supported",
   notificationsShow: "desktop:notifications-show",
+  mediaRequestMicrophoneAccess: "desktop:media-request-microphone-access",
   systemPermissionsGet: "desktop:system-permissions-get",
   systemPermissionsOpen: "desktop:system-permissions-open",
+  powerSetVoiceActive: "desktop:power-set-voice-active",
   threadApiState: "desktop:thread-api-state",
   threadHomeView: "desktop:thread-home-view",
   threadHomeLeave: "desktop:thread-home-leave",
@@ -49,6 +51,10 @@ export const DESKTOP_IPC_CHANNELS = {
     writeAsset: "desktop:composer-drafts-write-asset",
     readAsset: "desktop:composer-drafts-read-asset",
     deleteAsset: "desktop:composer-drafts-delete-asset",
+    createVoice: "desktop:composer-drafts-create-voice",
+    appendVoice: "desktop:composer-drafts-append-voice",
+    claimLeftoverVoices: "desktop:composer-drafts-claim-leftover-voices",
+    deleteVoice: "desktop:composer-drafts-delete-voice",
   },
   accountAuth: {
     getState: "desktop:account-auth-get-state",
@@ -67,6 +73,10 @@ export const DESKTOP_IPC_CHANNELS = {
   zoomFactorChanged: "desktop:zoom-factor-changed",
   wsUrl: "desktop:get-ws-url",
   wsUrlChanged: "desktop:ws-url-changed",
+  voice: {
+    prepare: "desktop:voice-prepare",
+    transcribe: "desktop:voice-transcribe",
+  },
   storageMigration: {
     read: "desktop:storage-migration-read",
     acknowledge: "desktop:storage-migration-acknowledge",

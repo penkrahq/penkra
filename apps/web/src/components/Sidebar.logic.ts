@@ -151,7 +151,7 @@ const THREAD_STATUS_PRIORITY: Record<ThreadStatusPill["label"], number> = {
   Completed: 1,
 };
 
-export type SidebarWorkStatus = "idle" | "running" | "done" | "attention";
+export type SidebarWorkStatus = "idle" | "running" | "done" | "attention" | "recording";
 
 export function canArchiveSidebarThreads(statuses: ReadonlyArray<SidebarWorkStatus>): boolean {
   return statuses.length > 0 && statuses.every((status) => status === "idle");
@@ -173,7 +173,11 @@ export function canArchiveSidebarFolder(statuses: ReadonlyArray<SidebarWorkStatu
   return statuses.every((status) => status === "idle" || status === "done");
 }
 
-export function resolveSidebarWorkStatus(status: ThreadStatusPill | null): SidebarWorkStatus {
+export function resolveSidebarWorkStatus(
+  status: ThreadStatusPill | null,
+  isRecording = false,
+): SidebarWorkStatus {
+  if (isRecording) return "recording";
   if (status === null) return "idle";
   if (status.label === "Working" || status.label === "Connecting") return "running";
   if (status.label === "Completed") return "done";
@@ -182,11 +186,12 @@ export function resolveSidebarWorkStatus(status: ThreadStatusPill | null): Sideb
 
 export function resolveVisibleThreadWorkStatus(input: {
   status: ThreadStatusPill | null;
+  isRecording?: boolean;
   projectedWorkStatus?: SidebarThreadRow["workStatus"];
 }): SidebarWorkStatus {
   // `projectedWorkStatus` remains useful for sorting and compact shell state,
   // but it is not visit-aware enough to drive the visible row icon.
-  return resolveSidebarWorkStatus(input.status);
+  return resolveSidebarWorkStatus(input.status, input.isRecording);
 }
 
 type ThreadStatusInput = Pick<

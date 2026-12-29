@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, win32 as windowsPath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export type PackagedDesktopPlatform = "linux" | "mac" | "win";
 
@@ -669,6 +669,49 @@ export function resolveNativePackagedDesktopPlatform(
   return "linux";
 }
 
+/**
+ * Load the speech engine's native libraries with the packaged app's own runtime. Nothing in a
+ * startup touches them, so a missing or unloadable library would otherwise surface at a user's mic.
+ */
+function verifyPackagedSpeechEngine(extractionRoot: string, launch: LaunchCommand): void {
+  const engines = findFiles(extractionRoot, (candidate) =>
+    /app\.asar\.unpacked[/\\]node_modules[/\\]transcribe-cpp[/\\]dist[/\\]index\.js$/.test(
+      candidate,
+    ),
+  );
+  if (engines.length !== 1) {
+    throw new Error(`Expected one unpacked speech engine, found ${engines.length}.`);
+  }
+  let executable = launch.macAppExecutable ?? launch.command;
+  if (process.platform === "linux") {
+    const name = /^BIN="\$APPDIR\/([^"]+)"/m.exec(readFileSync(join(launch.cwd, "AppRun"), "utf8"));
+    if (!name) throw new Error("AppRun does not name the packaged executable.");
+    executable = join(launch.cwd, name[1]!);
+  }
+  const probe = join(extractionRoot, "speech-engine-probe.mjs");
+  writeFileSync(
+    probe,
+    `const engine = await import(${JSON.stringify(pathToFileURL(engines[0]!).href)});
+const backends = engine.getAvailableBackends().map((backend) => backend.kind ?? backend.name);
+if (backends.length === 0) throw new Error("No speech backend loaded.");
+console.log(backends.join(", "));
+`,
+  );
+  const result = spawnSync(executable, [probe], {
+    cwd: launch.cwd,
+    encoding: "utf8",
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    timeout: 60_000,
+    windowsHide: true,
+  });
+  if (result.status !== 0) {
+    throw new Error(
+      `The packaged speech engine did not load (exit ${result.status ?? result.signal ?? "unknown"}): ${result.error?.message ?? result.stderr.trim()}`,
+    );
+  }
+  console.log(`Packaged speech engine loaded: ${result.stdout.trim()}`);
+}
+
 export async function verifyPackagedDesktopStartup(
   options: PackagedDesktopStartupOptions,
 ): Promise<void> {
@@ -690,6 +733,7 @@ export async function verifyPackagedDesktopStartup(
   try {
     const launch = prepareLaunch(options, extractionRoot);
     macAppExecutable = launch.macAppExecutable ?? null;
+    verifyPackagedSpeechEngine(extractionRoot, launch);
     const stateRoot = join(temporaryRoot, "state");
     const env = createPackagedDesktopSmokeEnvironment(stateRoot, options);
     logPath = resolvePackagedDesktopSmokeLogPath(stateRoot);

@@ -1,4 +1,4 @@
-import { IconCircle, IconPlus } from "@tabler/icons-react";
+import { IconCircle, IconMicrophone, IconPlus } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
 import { IconActionTooltip } from "~/components/foundations/icon-action-tooltip/IconActionTooltip";
@@ -9,9 +9,11 @@ import { HarnessSelectorShared } from "../harness-selector-shared/HarnessSelecto
 export interface ComposerActionsProps {
   applicationLeading?: ReactNode;
   applicationTrailing?: ReactNode;
+  applicationTrailingExpands?: boolean;
   disabled?: boolean;
   onAttach?: () => void;
   onMode?: () => void;
+  onVoice?: () => void;
   pencilComponentId?: "JwTiI" | "BtaMG";
   showHarness?: boolean;
 }
@@ -19,9 +21,11 @@ export interface ComposerActionsProps {
 export function ComposerActions({
   applicationLeading,
   applicationTrailing,
+  applicationTrailingExpands = false,
   disabled = false,
   onAttach,
   onMode,
+  onVoice,
   pencilComponentId = "JwTiI",
   showHarness = true,
 }: ComposerActionsProps) {
@@ -34,9 +38,17 @@ export function ComposerActions({
         {applicationLeading ? (
           <div className="flex min-w-0 shrink items-center gap-1">{applicationLeading}</div>
         ) : null}
-        <span className="min-w-0 flex-1" />
+        {applicationTrailingExpands ? null : <span className="min-w-0 flex-1" />}
         {applicationTrailing ? (
-          <div className="flex shrink-0 items-center gap-1">{applicationTrailing}</div>
+          <div
+            className={
+              applicationTrailingExpands
+                ? "flex min-w-0 flex-1 items-center gap-1"
+                : "flex shrink-0 items-center gap-1"
+            }
+          >
+            {applicationTrailing}
+          </div>
         ) : null}
       </div>
     );
@@ -64,6 +76,14 @@ export function ComposerActions({
         {...(onMode === undefined ? {} : { onClick: onMode })}
       >
         <IconCircle className="size-[13px]" />
+      </IconActionTooltip>
+      <IconActionTooltip
+        ariaLabel="Voice input"
+        label="Voice input"
+        shortcut=""
+        {...(onVoice === undefined ? {} : { onClick: onVoice })}
+      >
+        <IconMicrophone />
       </IconActionTooltip>
       <ButtonSend disabled={disabled} />
     </div>

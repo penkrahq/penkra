@@ -657,6 +657,15 @@ export const createComposerDraftStoreState =
         return { draftsByThreadId: nextDraftsByThreadId };
       });
     },
+    appendVoiceTranscript: (threadId, transcript) => {
+      const existing = get().draftsByThreadId[threadId] ?? createEmptyThreadDraft();
+      const currentPrompt = existing.prompt.trimEnd();
+      const prompt = currentPrompt.length > 0 ? `${currentPrompt}\n\n${transcript}` : transcript;
+      set((state) => ({
+        draftsByThreadId: { ...state.draftsByThreadId, [threadId]: { ...existing, prompt } },
+      }));
+      return prompt;
+    },
     setPromptHistorySavedDraft: (threadId, savedDraft) => {
       if (threadId.length === 0) {
         return;
